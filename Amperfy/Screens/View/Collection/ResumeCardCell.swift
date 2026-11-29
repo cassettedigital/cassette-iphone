@@ -97,9 +97,9 @@ final class ResumeCardCell: BasicCollectionCell {
     return view
   }()
 
-  /// The record's name, the card title's capitals, growing up a line, then cut.
-  private let nameLabel: UILabel = {
-    let label = UILabel()
+  /// The record's name, the card title's capitals, growing up a line, then cut at a whole word.
+  private let nameLabel: WholeWordNameLabel = {
+    let label = WholeWordNameLabel()
     label.numberOfLines = 2
     label.lineBreakMode = .byTruncatingTail
     return label
@@ -395,11 +395,8 @@ final class ResumeCardCell: BasicCollectionCell {
 
   /// `resumeLine` is the song (HomeVC works it out); nil hides it.
   func display(container: PlayableContainable, resumeLine: String?) {
-    nameLabel.attributedText = NSAttributedString.cassette(
-      container.name,
-      .cardTitle,
-      color: UIColor.cassette(.textPrimary)
-    )
+    // HomeVC sets the card again on every apply: the label cuts again only when the name changes
+    nameLabel.name = container.name
     artistLabel.isHidden = Self.artistName(of: container) == nil
     songLabel.attributedText = NSAttributedString.cassette(
       resumeLine ?? "",
@@ -642,5 +639,65 @@ private final class CoverHostView: UIView {
     CATransaction.setDisableActions(true)
     melt.frame = bounds
     CATransaction.commit()
+  }
+}
+
+// MARK: - WholeWordNameLabel
+
+/// The Resume card's record name. A name too long for its lines ends on the last whole word that
+/// fits, the ellipsis right after it ("THE…", never "THE DRIVE…"), as on Android. It cuts in its own
+/// layout pass, so it follows its own width (B's narrows once the cover takes its room, after the
+/// cell's pass). UIKit's own cut stays as the fallback for one word longer than a whole line.
+private final class WholeWordNameLabel: UILabel {
+  /// The name in full; the label shows it, or its cut.
+  var name = "" {
+    didSet {
+      guard name != oldValue else { return }
+      fittedWidth = nil
+      attributedText = Self.nameText(name)
+      setNeedsLayout()
+    }
+  }
+
+  /// The width the text was last cut for, so a pass that would cut the same sets nothing.
+  private var fittedWidth: CGFloat?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let width = bounds.width
+    guard width > 0, width != fittedWidth else { return }
+    fittedWidth = width
+    attributedText = Self.cut(name, width: width, lines: numberOfLines)
+  }
+
+  private static func nameText(_ name: String) -> NSAttributedString {
+    NSAttributedString.cassette(name, .cardTitle, color: UIColor.cassette(.textPrimary))
+  }
+
+  private static func cut(_ name: String, width: CGFloat, lines: Int) -> NSAttributedString {
+    let full = nameText(name)
+    guard lines > 0, lineCount(full, width: width) > lines else { return full }
+    let words = name.split(separator: " ").map(String.init)
+    // no stray mark before the ellipsis either: "THE DRIVER:" ends "THE DRIVER…"
+    let strays = CharacterSet(charactersIn: ",;:-/&\u{2013}\u{2014}")
+    for count in stride(from: words.count - 1, through: 1, by: -1) {
+      var kept = words.prefix(count).joined(separator: " ")
+      while let last = kept.unicodeScalars.last, strays.contains(last) {
+        kept.removeLast()
+      }
+      guard !kept.isEmpty else { continue }
+      let candidate = nameText(kept + "\u{2026}")
+      if lineCount(candidate, width: width) <= lines { return candidate }
+    }
+    return full
+  }
+
+  private static func lineCount(_ text: NSAttributedString, width: CGFloat) -> Int {
+    let height = text.boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading],
+      context: nil
+    ).height
+    return Int((height / UIFont.cassette(.cardTitle).lineHeight).rounded())
   }
 }
