@@ -150,16 +150,25 @@ const tasteType = Object.fromEntries(
     return [k, { face: tasteFace(r.face), weight: r.weight, size: r.size, line: v.line ?? 1.05, track: +((r.kern ?? 0) / r.size).toFixed(5), upper: !!r.upper, ...(r.italic ? { italic: true } : {}) }];
   }),
 );
-// the eighteen roles each name a taste role (generated for the web) or, for the phones' tab bar, the kit's own
+// the twenty-two roles each name a taste role (generated for the web) or, for the phones' tab bar, the kit's own
 for (const [k] of Object.entries(T.roles).filter(([k]) => k !== "$about")) {
   if (!(k in tasteType) && !(k in t.type) && k !== "tab") throw new Error(`taste.roles.${k} names no type role`);
 }
-if (Object.keys(T.roles).filter((k) => k !== "$about").length !== 18) throw new Error("taste.roles holds the eighteen roles");
+if (Object.keys(T.roles).filter((k) => k !== "$about").length !== 22) throw new Error("taste.roles holds the twenty-two roles");
 // a fixed size, or a fluid one held between two: by the window (vw) or by the page's size container (cqi)
 const sizeOf = (z) => (typeof z === "number" ? `${z}px` : `clamp(${z.min}px, ${z.vw != null ? `${z.vw}vw` : `${z.cqi}cqi`}, ${z.max}px)`);
 const smallest = (z) => (typeof z === "number" ? z : z.min);
 for (const [k, v] of Object.entries(tasteType)) {
   if (smallest(v.size) < T.floor) throw new Error(`taste.type.${k} goes under the ${T.floor}px floor`);
+}
+// a role's compact step (`compact`, the founder's B for the name role, 2026-11-28): the role in the compact frames and
+// where a frame says it's narrow, one of the roles' own sizes below the role's own, never a new size
+const roleSizes = new Set(Object.values(tasteType).flatMap((r) => (typeof r.size === "number" ? [r.size] : [])));
+for (const [k, v] of Object.entries(tasteType)) {
+  if (v.compact == null) continue;
+  if (typeof v.size !== "number" || v.compact >= v.size) throw new Error(`taste.type.${k}.compact must be smaller than its fixed size`);
+  if (!roleSizes.has(v.compact)) throw new Error(`taste.type.${k}.compact (${v.compact}) is no role's size: a compact step is one of the roles' own sizes`);
+  if (v.compact < T.floor) throw new Error(`taste.type.${k}.compact goes under the ${T.floor}px floor`);
 }
 
 // the app icon's material, as CSS: one string per layer (the taste pages' --icon-* below, and app-icon.generated.ts)
@@ -196,6 +205,7 @@ for (const [k, v] of Object.entries(tasteType)) {
     continue;
   }
   tc.push(`  --t-${kebab(k)}: ${v.italic ? "italic " : ""}${v.weight} ${sizeOf(v.size)} / ${v.line} var(--f-${v.face});`);
+  if (v.compact != null) tc.push(`  --t-${kebab(k)}-compact: ${v.italic ? "italic " : ""}${v.weight} ${v.compact}px / ${v.line} var(--f-${v.face});`);
   if (v.track != null) tc.push(`  --t-${kebab(k)}-track: ${v.track}em;`);
   // a size held by the page's size container is measured against the nearest box, so the same role draws a size apart in
   // a narrower box on the same page. The role as the page's frame measures it (the frame's width, reached at the frame
@@ -298,6 +308,30 @@ const RH = t.rhythm;
 const CT = t.control;
 const M = t.motion;
 const LA = t.layers;
+// the wash behind a record (the now-playing round): the iPhone player's numbers, checked as numbers in their ranges
+const WA = t.wash;
+{
+  const r = WA.room, l = WA.light, g = WA.glass;
+  const { neutral, ...shares } = r;
+  if (!t.color[neutral]) throw new Error(`wash.room.neutral (${neutral}) names the colour role an unread cover stands in with (tintNeutral)`);
+  for (const [k, v] of Object.entries({ ...shares, centre: l.centre, playing: l.playing, paused: l.paused })) if (!(v >= 0 && v <= 1)) throw new Error(`wash: ${k} (${v}) is a share between 0 and 1`);
+  if (!(r.saturationMin < r.saturationMax)) throw new Error("wash.room: saturationMin is under saturationMax");
+  if (!(t.color[g.surface])) throw new Error(`wash.glass.surface (${g.surface}) is a colour role`);
+  if (!g.stops.every(([a, at], i) => a >= 0 && a <= 1 && at >= 0 && at <= 1 && (i === 0 || at > g.stops[i - 1][1] && a >= g.stops[i - 1][0]))) throw new Error("wash.glass.stops: [alpha, at] pairs, both 0 to 1, each further on and no thinner");
+}
+const washCss = [
+  "  /* the wash behind a record (tokens.json wash: the iPhone Now Playing's own numbers). The room's math reads",
+  "     system.generated.ts; the light: a blur of a share of the copy's side, scaled past the host; the glass: the",
+  "     sunken paper's alpha at each stop, from the cover's end */",
+  `  --wash-light-scale: ${WA.light.scale};`,
+  `  --wash-light-centre: ${WA.light.centre * 100}%;`,
+  `  --wash-light-blur: ${+(WA.light.blur / WA.light.downsample).toFixed(4)};`,
+  `  --wash-light-playing: ${WA.light.playing};`,
+  `  --wash-light-paused: ${WA.light.paused};`,
+  ...WA.glass.stops.flatMap(([a, at], i) => [`  --wash-glass-${i}: ${+(a * 100).toFixed(2)}%;`, `  --wash-glass-${i}-at: ${+(at * 100).toFixed(2)}%;`]),
+  `  --wash-lift: ${WA.motion.lift}ms;`,
+  `  --wash-change: ${WA.motion.change}ms;`,
+];
 const DN = t.density;
 const CR = t.corner;
 if (CR.card.page !== T.radius.card) throw new Error(`corner.card.page (${CR.card.page}) is the website's card corner, taste.radius.card (${T.radius.card})`);
@@ -353,6 +387,9 @@ const sys = [
   `  --layout-rail-folded: ${LY.railFolded}px;`,
   `  --layout-measure: ${LY.measure};`,
   `  --layout-lede: ${LY.lede};`,
+  `  --layout-reading-margin: ${LY.readingMargin}px;`,
+  `  --layout-reading-column: ${LY.readingColumn}px;`,
+  `  --layout-reading-measure: ${LY.readingMeasure};`,
   `  --layout-sticky-gap: ${LY.stickyGap}px;`,
   `  --layout-mast-room: ${LY.mastRoom}px;`,
   "  /* rhythm (reading: D11, the guides' and essays' room between sections) */",
@@ -376,6 +413,7 @@ const sys = [
   `  --corner-panel: ${CR.panel}px;`,
   "  /* layers */",
   ...Object.entries(LA).filter(([k]) => k !== "$about").map(([k, v]) => `  --layer-${kebab(k)}: ${v};`),
+  ...washCss,
   "}",
   "",
   "/* the compact density: the account panes and the Mac and Windows windows (their frames stamp it) */",
@@ -389,6 +427,7 @@ const sys = [
   "@media (prefers-reduced-motion: reduce) {",
   "  :root {",
   ...Object.keys(M.durations).map((k) => `    --motion-${kebab(k)}: 0ms;`),
+  "    --wash-lift: 0ms;",
   "  }",
   "}",
   "",
@@ -416,6 +455,8 @@ const scales = {
       }),
   ),
   type: { floor: T.floor, appFloor: T.appFloor },
+  // the room's neutral resolved to its colour, so the web's room math reads one value
+  wash: { room: { ...WA.room, neutral: t.color[WA.room.neutral].hex }, light: WA.light, glass: WA.glass, motion: WA.motion },
 };
 put(
   "packages/cassette-kit/src/system.generated.ts",
@@ -436,7 +477,21 @@ sw.push("  }", "  /// A corner as a share of the side: multiply by the part's wi
 for (const [k, v] of Object.entries(t.shape)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
 sw.push("  }", "  public enum Opacity {");
 for (const [k, v] of Object.entries(t.opacity)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
-sw.push("  }", "  public enum Space {");
+sw.push("  }");
+// the wash behind a record (tokens.json wash): the numbers AmbientCoverBackdrop and CoverTintMath.room hold by hand today
+sw.push(
+  "  /// One wash behind a record: the room (the record's colour at one strength), the light (the cover, blurred and",
+  "  /// scaled past the host) and the glass (the sunken paper, thinnest by the cover). nowplaying/spec.md.",
+  "  public enum Wash {",
+  ...Object.entries(WA.room).map(([k, v]) => (k === "neutral" ? `    /// The warm neutral an unread cover stands in with: the colour role ${v} (CoverTint.neutral).\n    public static let roomNeutral: UInt32 = Color.${v}` : `    public static let room${k[0].toUpperCase()}${k.slice(1)}: Double = ${v}`)),
+  ...Object.entries(WA.light).map(([k, v]) => `    public static let light${k[0].toUpperCase()}${k.slice(1)}: CGFloat = ${v}`),
+  "    /// The glass's alpha at each stop, from the cover's end (0) to the far end (1).",
+  `    public static let glassStops: [(alpha: CGFloat, location: CGFloat)] = [${WA.glass.stops.map(([a, at]) => `(${a}, ${at})`).join(", ")}]`,
+  `    public static let lift: Double = ${WA.motion.lift / 1000}`,
+  `    public static let change: Double = ${WA.motion.change / 1000}`,
+  "  }",
+);
+sw.push("  public enum Space {");
 for (const [k, v] of Object.entries(t.space.names)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
 sw.push("    /// The one spacing list: every gap is one of these.", `    public static let list: [CGFloat] = [${t.space.list.join(", ")}]`);
 // The type roles are `Roles`, as in Taste below: Swift refuses a type member named `Type` (BUG-547). Each
@@ -564,6 +619,17 @@ for (const [k, v] of Object.entries(t.type)) {
 kt.push("    }");
 // the parts' measurements and the shared opacities, as in the Swift file, so Android's pills, discs and
 // headings read the kit instead of being hand-copied again
+kt.push(
+  "    /** One wash behind a record (tokens.json wash; nowplaying/spec.md): the room, the light and the glass. */",
+  "    object Wash {",
+  ...Object.entries(WA.room).map(([k, v]) => (k === "neutral" ? `        /** The warm neutral an unread cover stands in with: the colour role ${v}. */\n        val roomNeutral = Color.${v}` : `        const val room${k[0].toUpperCase()}${k.slice(1)}: Float = ${v}f`)),
+  ...Object.entries(WA.light).map(([k, v]) => `        const val light${k[0].toUpperCase()}${k.slice(1)}: Float = ${v}f`),
+  "        /** The glass's alpha at each stop, from the cover's end (0) to the far end (1), as alpha, location pairs. */",
+  `        val glassStops: List<Pair<Float, Float>> = listOf(${WA.glass.stops.map(([a, at]) => `${a}f to ${at}f`).join(", ")})`,
+  `        const val liftMs: Int = ${WA.motion.lift}`,
+  `        const val changeMs: Int = ${WA.motion.change}`,
+  "    }",
+);
 kt.push("    object Opacity {");
 for (const [k, v] of Object.entries(t.opacity)) kt.push(`        const val ${k}: Float = ${v}f`);
 kt.push("    }", "    object Component {");

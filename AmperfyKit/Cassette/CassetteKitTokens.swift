@@ -76,6 +76,28 @@ public enum CassetteKitTokens {
     public static let scrim: CGFloat = 0.5
     public static let disabled: CGFloat = 0.4
   }
+  /// One wash behind a record: the room (the record's colour at one strength), the light (the cover, blurred and
+  /// scaled past the host) and the glass (the sunken paper, thinnest by the cover). nowplaying/spec.md.
+  public enum Wash {
+    public static let roomSaturationMin: Double = 0.4
+    public static let roomSaturationMax: Double = 0.65
+    public static let roomLightness: Double = 0.45
+    public static let roomGreyBelow: Double = 0.08
+    public static let roomGreyHue: Double = 0.09
+    public static let roomGreySaturation: Double = 0.25
+    /// The warm neutral an unread cover stands in with: the colour role tintNeutral (CoverTint.neutral).
+    public static let roomNeutral: UInt32 = Color.tintNeutral
+    public static let lightDownsample: CGFloat = 32
+    public static let lightBlur: CGFloat = 8
+    public static let lightScale: CGFloat = 1.4
+    public static let lightCentre: CGFloat = 0.42
+    public static let lightPlaying: CGFloat = 0.75
+    public static let lightPaused: CGFloat = 0.62
+    /// The glass's alpha at each stop, from the cover's end (0) to the far end (1).
+    public static let glassStops: [(alpha: CGFloat, location: CGFloat)] = [(0.5, 0), (0.62, 0.42), (0.86, 0.62), (0.9, 1)]
+    public static let lift: Double = 0.9
+    public static let change: Double = 0.6
+  }
   public enum Space {
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8
@@ -270,6 +292,10 @@ public enum CassetteKitTokens {
       public static let line = TypeRole(face: "New York", weight: 400, minSize: 15, maxSize: 15, line: 1.45, trackEm: 0, upper: false)
       public static let figures = TypeRole(face: "DM Mono", weight: 500, minSize: 11, maxSize: 11, line: 1.3, trackEm: 0.08, upper: false)
       public static let emphasis = TypeRole(face: "Barlow Condensed", weight: 800, minSize: 34, maxSize: 60, line: 0.9, trackEm: 0, upper: true)
+      public static let lede = TypeRole(face: "New York", weight: 400, minSize: 18, maxSize: 22, line: 1.45, trackEm: 0, upper: false)
+      public static let claim = TypeRole(face: "New York", weight: 600, minSize: 20, maxSize: 24, line: 1.25, trackEm: -0.005, upper: false)
+      public static let quote = TypeRole(face: "New York", weight: 400, minSize: 21, maxSize: 27, line: 1.33, trackEm: -0.005, upper: false)
+      public static let bigQuote = TypeRole(face: "New York", weight: 400, minSize: 30, maxSize: 56, line: 1.1, trackEm: -0.012, upper: false)
     }
   }
   /// The page's frame (tokens.json `layout`).
@@ -291,8 +317,10 @@ public enum CassetteKitTokens {
     public static let sectionMax: CGFloat = 80
     public static let shelfMin: CGFloat = 24
     public static let shelfMax: CGFloat = 32
-    public static let readingMin: CGFloat = 72
-    public static let readingMax: CGFloat = 128
+    public static let readingMin: CGFloat = 64
+    public static let readingMax: CGFloat = 96
+    public static let pointMin: CGFloat = 44
+    public static let pointMax: CGFloat = 72
     public static let underLargeMin: CGFloat = 16
     public static let underLargeMax: CGFloat = 24
     public static let underSmallMin: CGFloat = 12
