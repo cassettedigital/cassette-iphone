@@ -126,6 +126,8 @@ final class ArtistCircleCollectionCell: BasicCollectionCell {
     // is constrained to a fixed square (the metrics' diameter), so the mask is set
     // from the constant instead of racing layout passes in layoutSubviews.
     entityImage.layer.cornerRadius = metrics.diameter / 2.0
+    // the kit's ring, so a near-black artist keeps their edge on the dark paper
+    entityImage.cassetteKeepsRing()
     contentView.backgroundColor = UIColor.cassette(.surfaceBase)
     contentView.addSubview(artworkContainer)
     artworkContainer.addSubview(entityImage)

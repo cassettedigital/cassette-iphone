@@ -213,6 +213,24 @@ extension UIView {
   }
 }
 
+extension UIView {
+  /// The kit's tile ring round a picture (tokens.json `component.tile.ring`): a hairline of the paper's ink
+  /// at the kit's strength, 1pt, as the website draws it (1px) and Android (1dp), so a near-black picture keeps
+  /// its edge on the dark paper and a cream one on the light (IOS-17, design wave 6). It was one device pixel
+  /// on the iPhone, a third as wide, and a near-black artist's circle all but vanished on the dark paper.
+  public func cassetteRing() {
+    layer.borderWidth = 1
+    layer.borderColor = UIColor.cassette(.textPrimary)
+      .withAlphaComponent(CassetteKitTokens.Component.Tile.ring)
+      .resolvedColor(with: traitCollection).cgColor
+  }
+
+  /// `cassetteRing` now and on every light or dark change. Call it once for a view, where the view is made.
+  public func cassetteKeepsRing() {
+    cassetteOnAppearanceChange { $0.cassetteRing() }
+  }
+}
+
 extension UIColor {
   /// Convenience initializer for the Cassette palette. Hex literal in
   /// the form `0xRRGGBB`. Always opaque.

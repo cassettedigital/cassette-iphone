@@ -296,16 +296,13 @@ final class ResumeCardCell: BasicCollectionCell {
         cornerRadius: Self.artworkCorner
       )
     }
-    // One device pixel of ink: 6% around the card (the mock's inset hairline), 8% around
-    // the artwork (the album cards' highlight).
+    // One device pixel of ink, 6%, around the card (the mock's inset hairline).
     let pixel = 1.0 / max(traitCollection.displayScale, 1.0)
     cardView.layer.borderWidth = pixel
     cardView.cassetteOnAppearanceChange {
       $0.layer.borderColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.06).cgColor
     }
-    artworkView.layer.borderWidth = pixel
-    artworkView.layer.borderColor = UIColor.cassette(.textPrimary)
-      .withAlphaComponent(0.08).cgColor
+    // the artwork's ring is the picture view's own (EntityImageView, the kit's tile ring)
     accessibilityLabel = ["Resume \(container.name)", resumeLine]
       .compactMap { $0 }
       .joined(separator: ", ")

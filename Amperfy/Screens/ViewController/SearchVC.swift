@@ -2229,6 +2229,8 @@ final class SearchArtistCircleCell: UICollectionViewCell {
     imageView.layer.cornerRadius = SearchArtistShelfCell.diameter / 2
     imageView.layer.masksToBounds = true
     imageView.isHidden = true
+    // the kit's ring, as on every other artist circle
+    imageView.cassetteKeepsRing()
     return imageView
   }()
 
@@ -2443,6 +2445,8 @@ final class CatalogHitCell: UITableViewCell {
     art.clipsToBounds = true
     art.backgroundColor = CassetteTheme.UIColors.bg3
     art.layer.cornerCurve = .continuous
+    // the kit's ring, as on every other picture (an artist's circle included)
+    art.cassetteKeepsRing()
 
     titleLabel.font = UIFont.cassette(.rowTitle)
     titleLabel.textColor = .cassette(.textPrimary)

@@ -245,12 +245,7 @@ class AlbumCollectionCell: BasicCollectionCell {
       container: container,
       cornerRadius: .verySmall
     )
-    // cassette redesign (Surface 3): subtle content-level highlight — a
-    // hairline ink ring that lifts dark covers off the dark background.
-    // Content styling the OS doesn't provide; not a material.
-    entityImage.layer.borderWidth = 1.0 / max(traitCollection.displayScale, 1.0)
-    entityImage.layer.borderColor = UIColor.cassette(.textPrimary)
-      .withAlphaComponent(0.08).cgColor
+    // the cover's ring is the picture view's own (EntityImageView, the kit's tile ring)
     if showsPlayOverlay { setupPlayOverlayIfNeeded() }
     playOverlay?.isHidden = !showsPlayOverlay
     updateArtworkImageConstraint(indexPath: initialIndexPath)
