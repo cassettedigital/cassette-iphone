@@ -493,9 +493,11 @@ enum CoverTintMath {
   /// colour, at a middle lightness the light and the dark glass both sit over. A grey cover
   /// gives the warm neutral's room.
   static func room(_ base: UInt32) -> UInt32 {
+    // the kit's wash (tokens.json `wash`, nowplaying/spec.md): the room is the same on every surface
+    typealias W = CassetteKitTokens.Wash
     let (h, s, _) = hsl(base)
-    if s < 0.08 { return hslToRGB(0.09, 0.25, 0.45) }
-    return hslToRGB(h, min(max(s, 0.4), 0.65), 0.45)
+    if s < W.roomGreyBelow { return hslToRGB(W.roomGreyHue, W.roomGreySaturation, W.roomLightness) }
+    return hslToRGB(h, min(max(s, W.roomSaturationMin), W.roomSaturationMax), W.roomLightness)
   }
 
   /// The cover's colour, as light as it needs to be to read as text on the page.

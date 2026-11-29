@@ -6,34 +6,65 @@
 //  Home screen. Sourced from the lastPlayedDate FRCs via HomeManager (live
 //  queue first, then most recently played).
 //
-//  phone-taste (approved phone mock, 2026-10-20): the card is lit by its own record.
-//  No glass: a bg3 card with a hairline, the record's glow behind the content (the same
-//  tiny pre-blurred cover Now Playing uses, CoverGlowView `.resumeCard`, never blurred at
-//  render time), the artwork's shadow and the RESUME kicker in the record's colour
-//  (CoverTint), a song on line 2, and the 52pt cream play disc. The mock's `.resume`,
-//  `.resumeText` and `.bigPlay`.
+//  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
+//  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
+//  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
+//  growing up a line; the artist in the italic answer, in the record's ink; the song in the mini
+//  player's title role (never mono); a quiet progress line while the position is known; one play
+//  disc, on the cover's corner. No RESUME label (the section already says it) and no shadow from
+//  the wash. Two layouts while the founder picks: A `beside`, B `ground` (ResumeCardLayout).
 //
 
 import AmperfyKit
 import UIKit
 
+// MARK: - ResumeCardLayout
+
+/// The two shapes the founder is choosing between (nowplaying/spec.md section 3, as wave 5 built
+/// them in the windows). A `beside`: the cover at the card's start, words beside it. B `ground`:
+/// the cover at the card's end, the card's whole height, its near edge melting into the wash.
+/// Picked with the launch argument `-cassette.resumeLayout ground`; `beside` otherwise, until the
+/// founder chooses and the other goes.
+enum ResumeCardLayout {
+  case beside
+  case ground
+
+  static var current: ResumeCardLayout {
+    UserDefaults.standard.string(forKey: "cassette.resumeLayout") == "ground" ? .ground : .beside
+  }
+}
+
 // MARK: - ResumeCardCell
 
 final class ResumeCardCell: BasicCollectionCell {
-  /// The mock's `.resume`: 76pt artwork plus 12pt of padding above and below.
-  static let cardHeight: CGFloat = artworkSide + 2 * contentPadding
-  private static let artworkSide: CGFloat = 76
-  /// The play disc ending a wide card: the kit's card step (C-play-sizes, design wave 6).
+  /// One height for both layouts: A's cover and its padding; B's cover is the whole height.
+  static let cardHeight: CGFloat = 136
+  /// A: the card's padding round the cover, and the gap to the words.
+  private static let padding: CGFloat = 12
+  private static let gap: CGFloat = 16
+  private static let besideCover: CGFloat = cardHeight - 2 * padding
+  /// B: the words' room from the card's edges, and from the cover's side.
+  private static let groundPadding: CGFloat = 12
+  private static let groundCoverGap: CGFloat = 8
+  /// B: how much of the cover, from its near edge, melts into the wash.
+  private static let groundMelt: CGFloat = 0.45
+  /// The play disc ending a wide card: the kit's card step (C-play-sizes).
   private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
-  /// The mock's `.resume` padding and gap.
-  private static let contentPadding: CGFloat = 12
-  private static let contentGap: CGFloat = 14
-  private static let artworkCorner: CornerRadius = .small
+  /// The disc sits on the cover's corner, this far in from its trailing edge and its foot.
+  private static let discInset: CGFloat = 12
+  private static let progressHeight: CGFloat = 3
+  /// The progress line's track: the paper's ink at this strength (the kit's track).
+  private static let progressTrack: CGFloat = 0.14
+  private static let artworkCorner: CornerRadius = .verySmall
 
+  private let layout = ResumeCardLayout.current
+
+  /// Plays (or pauses, while this record plays) from the disc. Home resumes the record.
   var onPlayTapped: (() -> ())?
+  /// Whether the player's current song belongs to this card's record (Home knows how to ask).
+  var isCurrentRecord: (() -> Bool)?
 
-  /// The card itself: bg3 at the lit-card radius, clipped so the glow and the artwork's
-  /// shadow stay inside it. Its hairline is set in `display` (it needs the display scale).
+  /// The card: the lit-card corner, clipped, its hairline the glass's rim.
   private let cardView: UIView = {
     let view = UIView()
     view.translatesAutoresizingMaskIntoConstraints = false
@@ -44,86 +75,83 @@ final class ResumeCardCell: BasicCollectionCell {
     return view
   }()
 
-  /// The record's glow and its warm scrim, the card's backmost layer.
-  private let glowView: CoverGlowView = {
-    let view = CoverGlowView(recipe: .resumeCard)
+  /// The wash behind the whole card.
+  private let washView: RecordWashView = {
+    let view = RecordWashView()
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
 
-  /// Carries the artwork's tinted drop shadow (the artwork view clips its own corners, so
-  /// it cannot cast one itself).
-  private let artworkShadowHost: ResumeArtworkShadowView = {
-    let view = ResumeArtworkShadowView()
+  /// Holds the cover, so the cover settles in and (B) melts as one.
+  private let coverHost: CoverHostView = {
+    let view = CoverHostView()
     view.translatesAutoresizingMaskIntoConstraints = false
-    view.artworkRadius = ResumeCardCell.artworkCorner.asCGFloat
     return view
   }()
 
-  // cassette Patch 104: the broken artwork crop came from
-  // `EntityImageView(frame: .zero)` - the view loads its nib content with
-  // autoresizing masks scaled from the init frame, so a zero frame laid the
-  // inner image out as garbage. Seed it with the real artwork square (the
-  // constraints below keep it at that size).
   private let artworkView: EntityImageView = {
     let view = EntityImageView(
-      frame: CGRect(
-        x: 0,
-        y: 0,
-        width: ResumeCardCell.artworkSide,
-        height: ResumeCardCell.artworkSide
-      )
+      frame: CGRect(x: 0, y: 0, width: ResumeCardCell.cardHeight, height: ResumeCardCell.cardHeight)
     )
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
 
-  private let kickerLabel: UILabel = {
+  /// The record's name, the card title's capitals, growing up a line, then cut.
+  private let nameLabel: UILabel = {
     let label = UILabel()
-    label.numberOfLines = 1
+    label.numberOfLines = 2
+    label.lineBreakMode = .byTruncatingTail
     return label
   }()
 
-  private let titleLabel: UILabel = {
+  /// The artist, the italic answer in the record's ink.
+  private let artistLabel: UILabel = {
     let label = UILabel()
     label.numberOfLines = 1
     label.lineBreakMode = .byTruncatingTail
     return label
   }()
 
-  /// Line 2: a song (see HomeVC.resumeLine), DM Mono at the 13pt floor, ink2.
-  private let lineLabel: UILabel = {
+  /// The song, the mini player's title role in the quiet ink (never mono).
+  private let songLabel: UILabel = {
     let label = UILabel()
-    label.font = UIFont.cassette(.cardSubtitle)
-    label.textColor = UIColor.cassette(.textSecondary)
     label.numberOfLines = 1
     label.lineBreakMode = .byTruncatingTail
     return label
   }()
+
+  /// While the position is known: the track in the paper's ink, the played part in the record's.
+  private let progressTrack: UIView = {
+    let view = UIView()
+    view.translatesAutoresizingMaskIntoConstraints = false
+    view.layer.cornerRadius = ResumeCardCell.progressHeight / 2
+    view.clipsToBounds = true
+    view.isHidden = true
+    return view
+  }()
+
+  private let progressFill = UIView()
+  /// The played share, 0 to 1; nil while the card doesn't know where the song is.
+  private var progress: Double?
 
   private lazy var textStack: UIStackView = {
-    let stack = UIStackView(arrangedSubviews: [kickerLabel, titleLabel, lineLabel])
+    let stack = UIStackView(arrangedSubviews: [nameLabel, artistLabel, songLabel, progressTrack])
     stack.translatesAutoresizingMaskIntoConstraints = false
     stack.axis = .vertical
     stack.alignment = .fill
-    stack.spacing = 4
+    stack.spacing = 2
+    stack.setCustomSpacing(4, after: nameLabel)
+    stack.setCustomSpacing(10, after: songLabel)
     return stack
   }()
 
-  // The cream disc shared with the detail header, at the mock's 52pt with a ~22pt glyph,
-  // nudged right for optical centring (the mock's padding-left 3px).
   private lazy var playButton: UIButton = {
     let button = LibraryElementDetailTableHeaderView.makeDetailPlayCTA(
       diameter: Self.playDiameter,
       glyphScale: 0.43
     )
-    button.configuration?.contentInsets = NSDirectionalEdgeInsets(
-      top: 0,
-      leading: 3,
-      bottom: 0,
-      trailing: 0
-    )
-    button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)
+    button.addAction(UIAction { [weak self] _ in self?.discTapped() }, for: .touchUpInside)
     return button
   }()
 
@@ -140,7 +168,7 @@ final class ResumeCardCell: BasicCollectionCell {
 
   private let checkingLabel: UILabel = {
     let label = UILabel()
-    label.font = UIFont.cassette(.metadata)
+    label.font = UIFont.cassette(.miniTitle)
     label.textColor = UIColor.cassette(.textSecondary)
     label.text = "Checking for updates"
     return label
@@ -164,6 +192,11 @@ final class ResumeCardCell: BasicCollectionCell {
   /// Replaced on every new record and on reuse: a tint read for an earlier record is
   /// dropped when it lands (the PopupPlayer staleness guard).
   private var tintToken = UUID()
+  /// The record's ink for the artist line and the played part.
+  private var tint: CoverTint = .neutral
+  private var isPlaying = false
+  /// Reads the player once a second while the card is on screen.
+  private var playbackTimer: Timer?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -201,13 +234,15 @@ final class ResumeCardCell: BasicCollectionCell {
   override func prepareForReuse() {
     super.prepareForReuse()
     onPlayTapped = nil
+    isCurrentRecord = nil
     setChecking(false)
     displayedContainerID = nil
     shownPlaylist = nil
     coverKey = nil
     tintToken = UUID()
-    glowView.clear()
+    washView.clear()
     applyTint(.neutral)
+    setPlayback(playing: false, progress: nil)
   }
 
   /// Swap between the resume content and the "Checking for updates" state, in
@@ -216,8 +251,7 @@ final class ResumeCardCell: BasicCollectionCell {
   func setChecking(_ checking: Bool) {
     checkingStack.isHidden = !checking
     if checking { checkingSpinner.startAnimating() } else { checkingSpinner.stopAnimating() }
-    artworkView.isHidden = checking
-    artworkShadowHost.isHidden = checking
+    coverHost.isHidden = checking
     textStack.isHidden = checking
     playButton.isHidden = checking
     isUserInteractionEnabled = !checking
@@ -226,84 +260,170 @@ final class ResumeCardCell: BasicCollectionCell {
   private func setupSubviews() {
     contentView.backgroundColor = .clear
     contentView.addSubview(cardView)
-    cardView.addSubview(glowView)
-    cardView.addSubview(artworkShadowHost)
-    cardView.addSubview(artworkView)
+    cardView.addSubview(washView)
+    cardView.addSubview(coverHost)
+    coverHost.addSubview(artworkView)
     cardView.addSubview(textStack)
     cardView.addSubview(playButton)
     cardView.addSubview(checkingStack)
+    progressTrack.addSubview(progressFill)
 
-    let pad = Self.contentPadding
-    let gap = Self.contentGap
-    NSLayoutConstraint.activate([
+    var constraints: [NSLayoutConstraint] = [
       cardView.topAnchor.constraint(equalTo: contentView.topAnchor),
       cardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
       cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
 
-      glowView.topAnchor.constraint(equalTo: cardView.topAnchor),
-      glowView.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
-      glowView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
-      glowView.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
+      washView.topAnchor.constraint(equalTo: cardView.topAnchor),
+      washView.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
+      washView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
+      washView.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
 
       checkingStack.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
       checkingStack.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
 
-      artworkView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: pad),
-      artworkView.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-      artworkView.widthAnchor.constraint(equalToConstant: Self.artworkSide),
-      artworkView.heightAnchor.constraint(equalToConstant: Self.artworkSide),
+      artworkView.topAnchor.constraint(equalTo: coverHost.topAnchor),
+      artworkView.bottomAnchor.constraint(equalTo: coverHost.bottomAnchor),
+      artworkView.leadingAnchor.constraint(equalTo: coverHost.leadingAnchor),
+      artworkView.trailingAnchor.constraint(equalTo: coverHost.trailingAnchor),
 
-      artworkShadowHost.leadingAnchor.constraint(equalTo: artworkView.leadingAnchor),
-      artworkShadowHost.trailingAnchor.constraint(equalTo: artworkView.trailingAnchor),
-      artworkShadowHost.topAnchor.constraint(equalTo: artworkView.topAnchor),
-      artworkShadowHost.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor),
+      progressTrack.heightAnchor.constraint(equalToConstant: Self.progressHeight),
 
-      playButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -pad),
-      playButton.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
       playButton.widthAnchor.constraint(equalToConstant: Self.playDiameter),
       playButton.heightAnchor.constraint(equalToConstant: Self.playDiameter),
-
-      textStack.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: gap),
-      textStack.trailingAnchor.constraint(
-        lessThanOrEqualTo: playButton.leadingAnchor,
-        constant: -gap
+      playButton.trailingAnchor.constraint(
+        equalTo: coverHost.trailingAnchor,
+        constant: -Self.discInset
       ),
-      textStack.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-    ])
+      playButton.bottomAnchor.constraint(
+        equalTo: coverHost.bottomAnchor,
+        constant: -Self.discInset
+      ),
+    ]
+    switch layout {
+    case .beside:
+      washView.coverEnd = .leading
+      constraints += [
+        coverHost.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: Self.padding),
+        coverHost.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
+        coverHost.widthAnchor.constraint(equalToConstant: Self.besideCover),
+        coverHost.heightAnchor.constraint(equalToConstant: Self.besideCover),
+        textStack.leadingAnchor.constraint(equalTo: coverHost.trailingAnchor, constant: Self.gap),
+        textStack.trailingAnchor.constraint(
+          equalTo: cardView.trailingAnchor,
+          constant: -Self.padding
+        ),
+        textStack.bottomAnchor.constraint(equalTo: coverHost.bottomAnchor),
+        roomAbove(textStack.topAnchor.constraint(greaterThanOrEqualTo: coverHost.topAnchor)),
+      ]
+    case .ground:
+      washView.coverEnd = .trailing
+      artworkView.showsRing = false
+      coverHost.melts(over: Self.groundMelt)
+      constraints += [
+        coverHost.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
+        coverHost.topAnchor.constraint(equalTo: cardView.topAnchor),
+        coverHost.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
+        coverHost.widthAnchor.constraint(equalTo: coverHost.heightAnchor),
+        textStack.leadingAnchor.constraint(
+          equalTo: cardView.leadingAnchor,
+          constant: Self.groundPadding
+        ),
+        textStack.trailingAnchor.constraint(
+          equalTo: coverHost.leadingAnchor,
+          constant: -Self.groundCoverGap
+        ),
+        textStack.bottomAnchor.constraint(
+          equalTo: cardView.bottomAnchor,
+          constant: -Self.groundPadding
+        ),
+        roomAbove(textStack.topAnchor.constraint(
+          greaterThanOrEqualTo: cardView.topAnchor,
+          constant: Self.groundPadding
+        )),
+      ]
+    }
+    NSLayoutConstraint.activate(constraints)
+    // the card's hairline: the glass's rim, ink at 6%
+    cardView.cassetteOnAppearanceChange {
+      $0.layer.borderWidth = 1.0 / max($0.traitCollection.displayScale, 1.0)
+      $0.layer.borderColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.06).cgColor
+    }
+    progressTrack.cassetteOnAppearanceChange {
+      $0.backgroundColor = UIColor.cassette(.textPrimary)
+        .withAlphaComponent(ResumeCardCell.progressTrack)
+    }
     applyTint(.neutral)
   }
 
-  /// `resumeLine` is the card's second line, a song (HomeVC works it out); nil hides it.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // the card lays the progress line out in its own pass, after this one: size it first
+    contentView.layoutIfNeeded()
+    layoutProgress()
+  }
+
+  /// The words' room above them gives way a point or two before a two-line name loses a line:
+  /// below the labels' hold on their own height (750), so the solver never squeezes a label.
+  private func roomAbove(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
+    constraint.priority = UILayoutPriority(700)
+    return constraint
+  }
+
+  private func layoutProgress() {
+    let share = CGFloat(min(max(progress ?? 0, 0), 1))
+    progressFill.frame = CGRect(
+      x: 0,
+      y: 0,
+      width: progressTrack.bounds.width * share,
+      height: Self.progressHeight
+    )
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    playbackTimer?.invalidate()
+    playbackTimer = nil
+    guard window != nil else { return }
+    readPlayer()
+    let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.readPlayer() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    playbackTimer = timer
+  }
+
+  /// `resumeLine` is the song (HomeVC works it out); nil hides it.
   func display(container: PlayableContainable, resumeLine: String?) {
-    titleLabel.attributedText = NSAttributedString.cassette(
+    nameLabel.attributedText = NSAttributedString.cassette(
       container.name,
       .cardTitle,
       color: UIColor.cassette(.textPrimary)
     )
-    lineLabel.text = resumeLine
-    lineLabel.isHidden = (resumeLine ?? "").isEmpty
+    artistLabel.isHidden = Self.artistName(of: container) == nil
+    songLabel.attributedText = NSAttributedString.cassette(
+      resumeLine ?? "",
+      .miniTitle,
+      color: UIColor.cassette(.textSecondary)
+    )
+    songLabel.isHidden = (resumeLine ?? "").isEmpty
     let setting = appDelegate.storage.settings.accounts.getSetting(container.account?.info).read
-    // HomeVC redraws the card on every apply (so line 2 follows the track); the artwork
-    // only reloads when the record changes, so it never blinks (a playlist's picked
-    // cover would otherwise refetch).
+    // HomeVC redraws the card on every apply (so the song follows the track); the artwork
+    // only reloads when the record changes, so it never blinks.
     let containerID = HomeManager.stableID(for: container)
     if containerID != displayedContainerID {
       displayedContainerID = containerID
       artworkView.display(
         theme: setting.themePreference,
         container: container,
+        // B's cover has no corner that shows: its near corners melt and the card clips the rest
         cornerRadius: Self.artworkCorner
       )
+      settleCover()
     }
-    // One device pixel of ink, 6%, around the card (the mock's inset hairline).
-    let pixel = 1.0 / max(traitCollection.displayScale, 1.0)
-    cardView.layer.borderWidth = pixel
-    cardView.cassetteOnAppearanceChange {
-      $0.layer.borderColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.06).cgColor
-    }
-    // the artwork's ring is the picture view's own (EntityImageView, the kit's tile ring)
-    accessibilityLabel = ["Resume \(container.name)", resumeLine]
+    shownArtist = Self.artistName(of: container)
+    applyTint(tint)
+    accessibilityLabel = ["Resume \(container.name)", shownArtist, resumeLine]
       .compactMap { $0 }
       .joined(separator: ", ")
     shownPlaylist = (container as? Playlist).map { ($0, setting.artworkDisplayPreference) }
@@ -311,6 +431,87 @@ final class ResumeCardCell: BasicCollectionCell {
       of: container,
       artworkPreference: setting.artworkDisplayPreference
     ))
+    readPlayer()
+  }
+
+  private var shownArtist: String?
+
+  /// The artist line: an album's artist; a playlist or an artist has none of its own.
+  private static func artistName(of container: PlayableContainable) -> String? {
+    guard let album = container as? Album, let name = album.artist?.name,
+          !name.isEmpty else { return nil }
+    return name
+  }
+
+  /// The cover settles in once when a new record arrives: up 8 from 0.985, on the kit's spring.
+  /// Never a fade; with Reduce Motion it simply appears.
+  private func settleCover() {
+    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+    coverHost.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.985, y: 0.985)
+    UIView.animate(
+      withDuration: CassetteKitTokens.Motion.cover,
+      delay: 0,
+      usingSpringWithDamping: 0.78,
+      initialSpringVelocity: 0
+    ) {
+      self.coverHost.transform = .identity
+    }
+  }
+
+  // MARK: - Playback
+
+  /// The disc pauses while this record plays; otherwise Home resumes it.
+  private func discTapped() {
+    if isPlaying {
+      appDelegate.player.pause()
+      readPlayer()
+    } else {
+      onPlayTapped?()
+    }
+  }
+
+  /// Whether this record plays, and where its song is, from the player.
+  private func readPlayer() {
+    let player = appDelegate.player
+    guard isCurrentRecord?() == true else {
+      setPlayback(playing: false, progress: nil)
+      return
+    }
+    // after a relaunch the player hasn't loaded the song until it plays: the song's saved place
+    // and length stand in, so a paused card still shows where it stopped
+    let song = player.currentlyPlaying
+    let loaded = player.duration > 0
+    let duration = loaded ? player.duration : Double(song?.duration ?? 0)
+    let elapsed = loaded ? player.elapsedTime : Double(song?.playProgress ?? 0)
+    let known = duration > 0 ? elapsed / duration : nil
+    setPlayback(playing: player.isPlaying, progress: known)
+  }
+
+  private func setPlayback(playing: Bool, progress: Double?) {
+    if playing != isPlaying {
+      isPlaying = playing
+      var config = playButton.configuration
+      config?.image = playing ? CassetteIcon.pause.symbolImage : CassetteIcon.play.symbolImage
+      playButton.configuration = config
+      playButton.accessibilityLabel = playing ? "Pause" : "Play"
+    }
+    washView.isPlaying = playing
+    let wasShown = !progressTrack.isHidden
+    progressTrack.isHidden = progress == nil
+    let previous = self.progress
+    self.progress = progress
+    guard let progress else { return }
+    // the played part moves on a 1s linear step while it plays; a jump back (a new song) doesn't
+    // animate, and nothing moves with Reduce Motion
+    let moves = playing && wasShown && (previous ?? 0) <= progress && !UIAccessibility
+      .isReduceMotionEnabled
+    if moves {
+      UIView.animate(withDuration: 1, delay: 0, options: [.curveLinear, .beginFromCurrentState]) {
+        self.layoutProgress()
+      }
+    } else {
+      layoutProgress()
+    }
   }
 
   // MARK: - The record's light
@@ -370,7 +571,7 @@ final class ResumeCardCell: BasicCollectionCell {
     applyTint(.neutral)
     switch source {
     case let .file(path):
-      glowView.show(coverPath: path)
+      washView.show(coverPath: path)
       if let hit = CoverTint.cached(coverPath: path) {
         applyTint(hit)
         return
@@ -387,60 +588,59 @@ final class ResumeCardCell: BasicCollectionCell {
         }.value
         guard let self, tintToken == token else { return }
         guard let image else {
-          glowView.clear()
+          washView.clear()
           return
         }
-        glowView.show(image: image, key: key)
+        washView.show(image: image, key: key)
         let tint = await CoverTint.resolve(image: image, key: key)
         guard tintToken == token else { return }
         applyTint(tint)
       }
     case .none:
-      glowView.clear()
+      washView.clear()
     }
   }
 
-  /// The RESUME kicker (ink mixed 75/25 with the record's colour) and the artwork's
-  /// shadow (the record's colour mixed 45% with black).
+  /// The record's ink: the artist line and the played part; the wash's room.
   private func applyTint(_ tint: CoverTint) {
-    kickerLabel.attributedText = NSAttributedString.cassette(
-      "Resume",
-      .kicker,
-      color: tint.kickerInk(inkShare: 0.75)
-    )
-    artworkShadowHost.shadowTint = tint.shadow(0.45)
+    self.tint = tint
+    if let shownArtist {
+      artistLabel.attributedText = NSAttributedString.cassette(
+        shownArtist,
+        .answerCompact,
+        color: tint.text
+      )
+    }
+    progressFill.backgroundColor = tint.text
+    washView.setTint(tint)
   }
 }
 
-// MARK: - ResumeArtworkShadowView
+// MARK: - CoverHostView
 
-/// A clear view the size of the Resume artwork that casts its shadow: the mock's
-/// `box-shadow: 0 10px 24px` in the record's colour, with a path so it stays cheap.
-private final class ResumeArtworkShadowView: UIView {
-  var artworkRadius: CGFloat = 0 {
-    didSet { setNeedsLayout() }
-  }
+/// The cover's holder. In B its near edge melts into the wash: a mask, transparent to opaque over
+/// the first `share` of its width, sized in the holder's own layout pass so it always matches the
+/// cover (sized in the cell's pass, it could take a zero frame and hide the whole cover).
+private final class CoverHostView: UIView {
+  private var melt: CAGradientLayer?
 
-  var shadowTint: UIColor = .clear {
-    didSet { layer.shadowColor = shadowTint.cgColor }
-  }
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    backgroundColor = .clear
-    isUserInteractionEnabled = false
-    layer.shadowOpacity = 1
-    layer.shadowRadius = 12
-    layer.shadowOffset = CGSize(width: 0, height: 10)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
+  func melts(over share: CGFloat) {
+    let mask = CAGradientLayer()
+    mask.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+    mask.locations = [0, NSNumber(value: Double(share))]
+    mask.startPoint = CGPoint(x: 0, y: 0.5)
+    mask.endPoint = CGPoint(x: 1, y: 0.5)
+    mask.frame = bounds
+    layer.mask = mask
+    melt = mask
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: artworkRadius).cgPath
+    guard let melt else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    melt.frame = bounds
+    CATransaction.commit()
   }
 }

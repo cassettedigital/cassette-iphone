@@ -700,6 +700,9 @@ final class HomeVC: UICollectionViewController {
         // Reflect an in-flight pull-to-refresh: the card shows "Checking for
         // updates" in place instead of a height-changing pull spinner.
         cell.setChecking(isCheckingForUpdates)
+        // the card shows its record playing (a pause disc, the wash's light up, the progress line)
+        // while the player's song belongs to it
+        cell.isCurrentRecord = { [weak self] in self?.currentSong(in: containable) != nil }
         cell.onPlayTapped = { [weak self] in
           guard let self else { return }
           // Patch 110 (2b): resume the persisted queue at its last position

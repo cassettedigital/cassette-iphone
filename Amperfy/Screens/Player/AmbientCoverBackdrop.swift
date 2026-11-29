@@ -75,7 +75,10 @@ enum AmbientBackdropCache {
   static func tiny(for key: String, image: UIImage) async -> UIImage {
     if let hit = cache.object(forKey: key as NSString) { return hit }
     let small = await Task.detached(priority: .utility) {
-      image.ambientDownsampledBlurred(maxDimension: 32, blurRadius: 8)
+      image.ambientDownsampledBlurred(
+        maxDimension: CassetteKitTokens.Wash.lightDownsample,
+        blurRadius: Double(CassetteKitTokens.Wash.lightBlur)
+      )
     }.value
     cache.setObject(small, forKey: key as NSString)
     return small
@@ -164,8 +167,14 @@ struct AmbientCoverBackdrop: View {
           Image(uiImage: tiny)
             .resizable()
             .scaledToFill()
-            .frame(width: geo.size.width * 1.4, height: geo.size.height * 1.4)
-            .position(x: geo.size.width / 2, y: geo.size.height * 0.42)
+            .frame(
+              width: geo.size.width * CassetteKitTokens.Wash.lightScale,
+              height: geo.size.height * CassetteKitTokens.Wash.lightScale
+            )
+            .position(
+              x: geo.size.width / 2,
+              y: geo.size.height * CassetteKitTokens.Wash.lightCentre
+            )
             // Patch 114: NO `.blur` here — the tiny image is already blurred
             // off-main in AmbientBackdropCache, so first open compiles no
             // render-time blur shader on the main thread (the audio-glitch
@@ -173,8 +182,14 @@ struct AmbientCoverBackdrop: View {
             // Over the coloured room and under the glass (2026-11-01), so the cover
             // shows strongly: the glass, not a dimmed cover, keeps the rows legible.
             // Slight lift while playing, settling when paused.
-            .opacity(model.isPlaying ? 0.75 : 0.62)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.9), value: model.isPlaying)
+            .opacity(
+              model.isPlaying ? CassetteKitTokens.Wash.lightPlaying : CassetteKitTokens.Wash
+                .lightPaused
+            )
+            .animation(
+              reduceMotion ? nil : .easeInOut(duration: CassetteKitTokens.Wash.lift),
+              value: model.isPlaying
+            )
         }
         .transition(.opacity)
         .id(model.coverID)
@@ -187,18 +202,22 @@ struct AmbientCoverBackdrop: View {
       // The glass: thinnest around the cover, so the record's colour shows most there, and
       // thick under the title and the controls, where the words need the paper's contrast
       // (4.5:1 for the quiet type on light and on dark, measured on pale and dark covers).
+      // the kit's glass stops (`CassetteKitTokens.Wash.glassStops`); with Up Next showing, the
+      // first two thicken to 0.80 and 0.82, the player's own state
       LinearGradient(
-        stops: [
-          .init(color: glass.opacity(model.isListShown ? 0.8 : 0.5), location: 0),
-          .init(color: glass.opacity(model.isListShown ? 0.82 : 0.62), location: 0.42),
-          .init(color: glass.opacity(0.86), location: 0.62),
-          .init(color: glass.opacity(0.9), location: 1),
-        ],
+        stops: CassetteKitTokens.Wash.glassStops.enumerated().map { index, stop in
+          let listed: [CGFloat] = [0.8, 0.82]
+          let alpha = model.isListShown && index < listed.count ? listed[index] : stop.alpha
+          return .init(color: glass.opacity(alpha), location: stop.location)
+        },
         startPoint: .top,
         endPoint: .bottom
       )
     }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: model.room)
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: CassetteKitTokens.Wash.change),
+      value: model.room
+    )
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: model.isListShown)
     .ignoresSafeArea()
     .task(id: model.coverID) {
@@ -260,18 +279,6 @@ struct CoverGlowRecipe {
       (.surfaceBase, 1.0, 1.0),
     ]),
     bottomFade: 0.35
-  )
-
-  /// The Home Resume card (`.resume .ambient`, `.resume::after`).
-  static let resumeCard = CoverGlowRecipe(
-    sizeFactor: 1.2,
-    topFactor: -1.2,
-    topOffset: 0,
-    alpha: 0.75,
-    scrim: .horizontal([
-      (.surfaceBase, 0.25, 0),
-      (.surfaceBase, 0.7, 0.7),
-    ])
   )
 
   /// The Search top result (`.topResult .ambient`, `.topResult::after`).
@@ -549,5 +556,185 @@ struct CoverGlowLayer: View {
         tiny = loaded
       }
     }
+  }
+}
+
+// MARK: - RecordWashView
+
+/// One wash behind a record on a card (nowplaying/spec.md, the kit's `Wash`; the iPhone player's
+/// own recipe, AmbientCoverBackdrop, laid along a card instead of down a sheet). Three layers:
+/// - the room: the record's colour at one strength (`CoverTint.room`);
+/// - the light: the cover's tiny pre-blurred copy (the player's `AmbientBackdropCache`), a square
+///   `lightScale` times the card's long side, centred `lightCentre` of the way from the cover's end,
+///   at `lightPlaying` or `lightPaused`;
+/// - the glass: the paper's sunken colour, thinnest at the cover's end (`glassStops`).
+/// No shadow, no saturation change, no tint over the light.
+@MainActor
+final class RecordWashView: UIView {
+  /// The end of the card the cover sits at; the glass runs away from it.
+  enum CoverEnd {
+    case leading
+    case trailing
+  }
+
+  var coverEnd: CoverEnd = .leading {
+    didSet {
+      setNeedsLayout()
+      applyGlass()
+    }
+  }
+
+  /// The light lifts while the record plays (`lift`, ease-in-out); with Reduce Motion it just changes.
+  var isPlaying = false {
+    didSet {
+      guard isPlaying != oldValue else { return }
+      applyLight(animated: true)
+    }
+  }
+
+  private let roomView = UIView()
+  private let lightView: UIImageView = {
+    let view = UIImageView()
+    view.contentMode = .scaleAspectFill
+    view.isHidden = true
+    return view
+  }()
+
+  private let glassLayer = CAGradientLayer()
+  private var loadToken = UUID()
+  private var currentKey: String?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    clipsToBounds = true
+    roomView.backgroundColor = CoverTint.neutral.room
+    addSubview(roomView)
+    addSubview(lightView)
+    layer.addSublayer(glassLayer)
+    applyGlass()
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (
+      self: Self,
+      _: UITraitCollection
+    ) in
+      self.applyGlass()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    roomView.frame = bounds
+    let w = bounds.width
+    let h = bounds.height
+    let side = max(w, h) * CassetteKitTokens.Wash.lightScale
+    let along = CassetteKitTokens.Wash.lightCentre
+    let centre = coverEnd == .leading ? w * along : w * (1 - along)
+    lightView.frame = CGRect(x: centre - side / 2, y: h / 2 - side / 2, width: side, height: side)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    glassLayer.frame = bounds
+    CATransaction.commit()
+  }
+
+  /// The record's colour: its room (or the warm neutral), changing over `change`.
+  func setTint(_ tint: CoverTint) {
+    let room = tint.room
+    if UIAccessibility.isReduceMotionEnabled || window == nil {
+      roomView.backgroundColor = room
+    } else {
+      UIView
+        .animate(withDuration: CassetteKitTokens.Wash.change) {
+          self.roomView.backgroundColor = room
+        }
+    }
+  }
+
+  /// The light from a cover on disk, read and blurred off the main thread (the player's cache).
+  func show(coverPath: String?) {
+    guard let coverPath, !coverPath.isEmpty else { clear(); return }
+    let key = CoverTint.cacheKey(forCoverPath: coverPath)
+    guard begin(key: key) else { return }
+    let token = loadToken
+    if let hit = AmbientBackdropCache.cachedTiny(for: key) {
+      apply(hit)
+      return
+    }
+    Task { [weak self] in
+      let decoded = await Task.detached(priority: .utility) {
+        AmbientSourceDecoder.thumbnail(contentsOfFile: coverPath, maxPixelSize: 64)
+      }.value
+      guard let self, loadToken == token else { return }
+      guard let decoded else { clear(); return }
+      let tiny = await AmbientBackdropCache.tiny(for: key, image: decoded)
+      guard loadToken == token else { return }
+      apply(tiny)
+    }
+  }
+
+  /// The light from an image already in hand, cached under `key`.
+  func show(image: UIImage?, key: String) {
+    guard let image else { clear(); return }
+    guard begin(key: key) else { return }
+    let token = loadToken
+    if let hit = AmbientBackdropCache.cachedTiny(for: key) {
+      apply(hit)
+      return
+    }
+    Task { [weak self] in
+      let tiny = await AmbientBackdropCache.tiny(for: key, image: image)
+      guard let self, loadToken == token else { return }
+      apply(tiny)
+    }
+  }
+
+  /// No light: the room and the glass alone.
+  func clear() {
+    currentKey = nil
+    loadToken = UUID()
+    lightView.image = nil
+    lightView.isHidden = true
+  }
+
+  private func begin(key: String) -> Bool {
+    guard key != currentKey else { return false }
+    currentKey = key
+    loadToken = UUID()
+    return true
+  }
+
+  /// The light arrives at its strength at once: it isn't faded in (motion, not fades).
+  private func apply(_ tiny: UIImage) {
+    lightView.image = tiny
+    lightView.isHidden = false
+    applyLight(animated: false)
+  }
+
+  private func applyLight(animated: Bool) {
+    let alpha = isPlaying ? CassetteKitTokens.Wash.lightPlaying : CassetteKitTokens.Wash.lightPaused
+    guard animated, !UIAccessibility.isReduceMotionEnabled, window != nil else {
+      lightView.alpha = alpha
+      return
+    }
+    UIView
+      .animate(withDuration: CassetteKitTokens.Wash.lift, delay: 0, options: [.curveEaseInOut]) {
+        self.lightView.alpha = alpha
+      }
+  }
+
+  private func applyGlass() {
+    let glass = UIColor.cassette(.surfaceSunken).resolvedColor(with: traitCollection)
+    let stops = CassetteKitTokens.Wash.glassStops
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    glassLayer.colors = stops.map { glass.withAlphaComponent($0.alpha).cgColor }
+    glassLayer.locations = stops.map { NSNumber(value: Double($0.location)) }
+    glassLayer.startPoint = coverEnd == .leading ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 1, y: 0.5)
+    glassLayer.endPoint = coverEnd == .leading ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0, y: 0.5)
+    CATransaction.commit()
   }
 }

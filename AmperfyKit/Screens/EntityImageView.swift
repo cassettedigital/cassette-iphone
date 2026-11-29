@@ -316,8 +316,18 @@ open class EntityImageView: UIView {
   /// The kit's tile ring (tokens.json `component.tile.ring`): a hairline of the paper's ink at 8%
   /// round every picture, so a near-black cover keeps its edge on the dark paper and a cream one
   /// on the light (IOS-17, design wave 6). Resolved for the appearance it is drawn in.
+  /// Off for a picture that has no edge of its own: a cover melting into a wash (the Resume card's
+  /// ground layout).
+  public var showsRing = true {
+    didSet { applyRing() }
+  }
+
   private func applyRing() {
-    cassetteRing()
+    if showsRing {
+      cassetteRing()
+    } else {
+      layer.borderWidth = 0
+    }
   }
 
   override open func traitCollectionDidChange(_ previous: UITraitCollection?) {
