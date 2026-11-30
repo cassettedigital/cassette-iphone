@@ -11,7 +11,7 @@
 //  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
 //  growing up a line; the artist in the italic answer, in the record's ink; the song in the mini
 //  player's title role (never mono); a quiet progress line while the position is known; one play
-//  disc, on the cover's corner. No RESUME label (the section already says it) and no shadow from
+//  disc, on the card's right side, centred, as today's card has it. No RESUME label (the section already says it) and no shadow from
 //  the wash. The cover at the card's start, the words beside it: layout A, `beside`, the founder's
 //  pick of 2026-11-29.
 //
@@ -30,8 +30,8 @@ final class ResumeCardCell: BasicCollectionCell {
   private static let cover: CGFloat = cardHeight - 2 * padding
   /// The play disc ending a wide card: the kit's card step (C-play-sizes).
   private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
-  /// The disc sits on the cover's corner, this far in from its trailing edge and its foot.
-  private static let discInset: CGFloat = 12
+  /// The play glyph sits this far right of centre, so the triangle looks centred (today's card).
+  private static let playGlyphNudge: CGFloat = 3
   private static let progressHeight: CGFloat = 3
   /// The progress line's track: the paper's ink at this strength (the kit's track).
   private static let progressTrack: CGFloat = 0.14
@@ -122,6 +122,7 @@ final class ResumeCardCell: BasicCollectionCell {
       diameter: Self.playDiameter,
       glyphScale: 0.43
     )
+    button.configuration?.contentInsets = Self.discInsets(playing: false)
     button.addAction(UIAction { [weak self] _ in self?.discTapped() }, for: .touchUpInside)
     return button
   }()
@@ -258,10 +259,8 @@ final class ResumeCardCell: BasicCollectionCell {
       artworkView.heightAnchor.constraint(equalToConstant: Self.cover),
 
       textStack.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: Self.gap),
-      textStack.trailingAnchor.constraint(
-        equalTo: cardView.trailingAnchor,
-        constant: -Self.padding
-      ),
+      // the words, and the progress line under them, stop a gap before the disc's column
+      textStack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -Self.gap),
       textStack.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor),
       roomAbove(textStack.topAnchor.constraint(greaterThanOrEqualTo: artworkView.topAnchor)),
 
@@ -269,14 +268,12 @@ final class ResumeCardCell: BasicCollectionCell {
 
       playButton.widthAnchor.constraint(equalToConstant: Self.playDiameter),
       playButton.heightAnchor.constraint(equalToConstant: Self.playDiameter),
+      // the disc on the card's right side, centred: nothing sits on the cover
       playButton.trailingAnchor.constraint(
-        equalTo: artworkView.trailingAnchor,
-        constant: -Self.discInset
+        equalTo: cardView.trailingAnchor,
+        constant: -Self.padding
       ),
-      playButton.bottomAnchor.constraint(
-        equalTo: artworkView.bottomAnchor,
-        constant: -Self.discInset
-      ),
+      playButton.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
     ])
     // the card's hairline: the glass's rim, ink at 6%
     cardView.cassetteOnAppearanceChange {
@@ -417,11 +414,17 @@ final class ResumeCardCell: BasicCollectionCell {
     setPlayback(playing: player.isPlaying, progress: known)
   }
 
+  /// The play glyph nudged right of centre; the pause glyph centred.
+  private static func discInsets(playing: Bool) -> NSDirectionalEdgeInsets {
+    NSDirectionalEdgeInsets(top: 0, leading: playing ? 0 : playGlyphNudge, bottom: 0, trailing: 0)
+  }
+
   private func setPlayback(playing: Bool, progress: Double?) {
     if playing != isPlaying {
       isPlaying = playing
       var config = playButton.configuration
       config?.image = playing ? CassetteIcon.pause.symbolImage : CassetteIcon.play.symbolImage
+      config?.contentInsets = Self.discInsets(playing: playing)
       playButton.configuration = config
       playButton.accessibilityLabel = playing ? "Pause" : "Play"
     }
