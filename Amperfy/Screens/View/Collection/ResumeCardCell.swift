@@ -12,42 +12,22 @@
 //  growing up a line; the artist in the italic answer, in the record's ink; the song in the mini
 //  player's title role (never mono); a quiet progress line while the position is known; one play
 //  disc, on the cover's corner. No RESUME label (the section already says it) and no shadow from
-//  the wash. Two layouts while the founder picks: A `beside`, B `ground` (ResumeCardLayout).
+//  the wash. The cover at the card's start, the words beside it: layout A, `beside`, the founder's
+//  pick of 2026-11-29.
 //
 
 import AmperfyKit
 import UIKit
 
-// MARK: - ResumeCardLayout
-
-/// The two shapes the founder is choosing between (nowplaying/spec.md section 3, as wave 5 built
-/// them in the windows). A `beside`: the cover at the card's start, words beside it. B `ground`:
-/// the cover at the card's end, the card's whole height, its near edge melting into the wash.
-/// Picked with the launch argument `-cassette.resumeLayout ground`; `beside` otherwise, until the
-/// founder chooses and the other goes.
-enum ResumeCardLayout {
-  case beside
-  case ground
-
-  static var current: ResumeCardLayout {
-    UserDefaults.standard.string(forKey: "cassette.resumeLayout") == "ground" ? .ground : .beside
-  }
-}
-
 // MARK: - ResumeCardCell
 
 final class ResumeCardCell: BasicCollectionCell {
-  /// One height for both layouts: A's cover and its padding; B's cover is the whole height.
+  /// The cover and its padding.
   static let cardHeight: CGFloat = 136
-  /// A: the card's padding round the cover, and the gap to the words.
+  /// The card's padding round the cover, and the gap to the words.
   private static let padding: CGFloat = 12
   private static let gap: CGFloat = 16
-  private static let besideCover: CGFloat = cardHeight - 2 * padding
-  /// B: the words' room from the card's edges, and from the cover's side.
-  private static let groundPadding: CGFloat = 12
-  private static let groundCoverGap: CGFloat = 8
-  /// B: how much of the cover, from its near edge, melts into the wash.
-  private static let groundMelt: CGFloat = 0.45
+  private static let cover: CGFloat = cardHeight - 2 * padding
   /// The play disc ending a wide card: the kit's card step (C-play-sizes).
   private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
   /// The disc sits on the cover's corner, this far in from its trailing edge and its foot.
@@ -56,8 +36,6 @@ final class ResumeCardCell: BasicCollectionCell {
   /// The progress line's track: the paper's ink at this strength (the kit's track).
   private static let progressTrack: CGFloat = 0.14
   private static let artworkCorner: CornerRadius = .verySmall
-
-  private let layout = ResumeCardLayout.current
 
   /// Plays (or pauses, while this record plays) from the disc. Home resumes the record.
   var onPlayTapped: (() -> ())?
@@ -78,13 +56,6 @@ final class ResumeCardCell: BasicCollectionCell {
   /// The wash behind the whole card.
   private let washView: RecordWashView = {
     let view = RecordWashView()
-    view.translatesAutoresizingMaskIntoConstraints = false
-    return view
-  }()
-
-  /// Holds the cover, so the cover settles in and (B) melts as one.
-  private let coverHost: CoverHostView = {
-    let view = CoverHostView()
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
@@ -251,7 +222,7 @@ final class ResumeCardCell: BasicCollectionCell {
   func setChecking(_ checking: Bool) {
     checkingStack.isHidden = !checking
     if checking { checkingSpinner.startAnimating() } else { checkingSpinner.stopAnimating() }
-    coverHost.isHidden = checking
+    artworkView.isHidden = checking
     textStack.isHidden = checking
     playButton.isHidden = checking
     isUserInteractionEnabled = !checking
@@ -261,14 +232,13 @@ final class ResumeCardCell: BasicCollectionCell {
     contentView.backgroundColor = .clear
     contentView.addSubview(cardView)
     cardView.addSubview(washView)
-    cardView.addSubview(coverHost)
-    coverHost.addSubview(artworkView)
+    cardView.addSubview(artworkView)
     cardView.addSubview(textStack)
     cardView.addSubview(playButton)
     cardView.addSubview(checkingStack)
     progressTrack.addSubview(progressFill)
 
-    var constraints: [NSLayoutConstraint] = [
+    NSLayoutConstraint.activate([
       cardView.topAnchor.constraint(equalTo: contentView.topAnchor),
       cardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
       cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -282,68 +252,32 @@ final class ResumeCardCell: BasicCollectionCell {
       checkingStack.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
       checkingStack.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
 
-      artworkView.topAnchor.constraint(equalTo: coverHost.topAnchor),
-      artworkView.bottomAnchor.constraint(equalTo: coverHost.bottomAnchor),
-      artworkView.leadingAnchor.constraint(equalTo: coverHost.leadingAnchor),
-      artworkView.trailingAnchor.constraint(equalTo: coverHost.trailingAnchor),
+      artworkView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: Self.padding),
+      artworkView.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
+      artworkView.widthAnchor.constraint(equalToConstant: Self.cover),
+      artworkView.heightAnchor.constraint(equalToConstant: Self.cover),
+
+      textStack.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: Self.gap),
+      textStack.trailingAnchor.constraint(
+        equalTo: cardView.trailingAnchor,
+        constant: -Self.padding
+      ),
+      textStack.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor),
+      roomAbove(textStack.topAnchor.constraint(greaterThanOrEqualTo: artworkView.topAnchor)),
 
       progressTrack.heightAnchor.constraint(equalToConstant: Self.progressHeight),
 
       playButton.widthAnchor.constraint(equalToConstant: Self.playDiameter),
       playButton.heightAnchor.constraint(equalToConstant: Self.playDiameter),
       playButton.trailingAnchor.constraint(
-        equalTo: coverHost.trailingAnchor,
+        equalTo: artworkView.trailingAnchor,
         constant: -Self.discInset
       ),
       playButton.bottomAnchor.constraint(
-        equalTo: coverHost.bottomAnchor,
+        equalTo: artworkView.bottomAnchor,
         constant: -Self.discInset
       ),
-    ]
-    switch layout {
-    case .beside:
-      washView.coverEnd = .leading
-      constraints += [
-        coverHost.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: Self.padding),
-        coverHost.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-        coverHost.widthAnchor.constraint(equalToConstant: Self.besideCover),
-        coverHost.heightAnchor.constraint(equalToConstant: Self.besideCover),
-        textStack.leadingAnchor.constraint(equalTo: coverHost.trailingAnchor, constant: Self.gap),
-        textStack.trailingAnchor.constraint(
-          equalTo: cardView.trailingAnchor,
-          constant: -Self.padding
-        ),
-        textStack.bottomAnchor.constraint(equalTo: coverHost.bottomAnchor),
-        roomAbove(textStack.topAnchor.constraint(greaterThanOrEqualTo: coverHost.topAnchor)),
-      ]
-    case .ground:
-      washView.coverEnd = .trailing
-      artworkView.showsRing = false
-      coverHost.melts(over: Self.groundMelt)
-      constraints += [
-        coverHost.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
-        coverHost.topAnchor.constraint(equalTo: cardView.topAnchor),
-        coverHost.bottomAnchor.constraint(equalTo: cardView.bottomAnchor),
-        coverHost.widthAnchor.constraint(equalTo: coverHost.heightAnchor),
-        textStack.leadingAnchor.constraint(
-          equalTo: cardView.leadingAnchor,
-          constant: Self.groundPadding
-        ),
-        textStack.trailingAnchor.constraint(
-          equalTo: coverHost.leadingAnchor,
-          constant: -Self.groundCoverGap
-        ),
-        textStack.bottomAnchor.constraint(
-          equalTo: cardView.bottomAnchor,
-          constant: -Self.groundPadding
-        ),
-        roomAbove(textStack.topAnchor.constraint(
-          greaterThanOrEqualTo: cardView.topAnchor,
-          constant: Self.groundPadding
-        )),
-      ]
-    }
-    NSLayoutConstraint.activate(constraints)
+    ])
     // the card's hairline: the glass's rim, ink at 6%
     cardView.cassetteOnAppearanceChange {
       $0.layer.borderWidth = 1.0 / max($0.traitCollection.displayScale, 1.0)
@@ -413,7 +347,6 @@ final class ResumeCardCell: BasicCollectionCell {
       artworkView.display(
         theme: setting.themePreference,
         container: container,
-        // B's cover has no corner that shows: its near corners melt and the card clips the rest
         cornerRadius: Self.artworkCorner
       )
       settleCover()
@@ -444,14 +377,14 @@ final class ResumeCardCell: BasicCollectionCell {
   /// Never a fade; with Reduce Motion it simply appears.
   private func settleCover() {
     guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
-    coverHost.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.985, y: 0.985)
+    artworkView.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.985, y: 0.985)
     UIView.animate(
       withDuration: CassetteKitTokens.Motion.cover,
       delay: 0,
       usingSpringWithDamping: 0.78,
       initialSpringVelocity: 0
     ) {
-      self.coverHost.transform = .identity
+      self.artworkView.transform = .identity
     }
   }
 
@@ -613,41 +546,12 @@ final class ResumeCardCell: BasicCollectionCell {
   }
 }
 
-// MARK: - CoverHostView
-
-/// The cover's holder. In B its near edge melts into the wash: a mask, transparent to opaque over
-/// the first `share` of its width, sized in the holder's own layout pass so it always matches the
-/// cover (sized in the cell's pass, it could take a zero frame and hide the whole cover).
-private final class CoverHostView: UIView {
-  private var melt: CAGradientLayer?
-
-  func melts(over share: CGFloat) {
-    let mask = CAGradientLayer()
-    mask.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
-    mask.locations = [0, NSNumber(value: Double(share))]
-    mask.startPoint = CGPoint(x: 0, y: 0.5)
-    mask.endPoint = CGPoint(x: 1, y: 0.5)
-    mask.frame = bounds
-    layer.mask = mask
-    melt = mask
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    guard let melt else { return }
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    melt.frame = bounds
-    CATransaction.commit()
-  }
-}
-
 // MARK: - WholeWordNameLabel
 
 /// The Resume card's record name. A name too long for its lines ends on the last whole word that
 /// fits, the ellipsis right after it ("THE…", never "THE DRIVE…"), as on Android. It cuts in its own
-/// layout pass, so it follows its own width (B's narrows once the cover takes its room, after the
-/// cell's pass). UIKit's own cut stays as the fallback for one word longer than a whole line.
+/// layout pass, so it follows the width it is finally given, not the one the cell's pass first saw.
+/// UIKit's own cut stays as the fallback for one word longer than a whole line.
 private final class WholeWordNameLabel: UILabel {
   /// The name in full; the label shows it, or its cut.
   var name = "" {

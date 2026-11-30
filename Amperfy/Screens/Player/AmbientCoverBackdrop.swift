@@ -565,25 +565,12 @@ struct CoverGlowLayer: View {
 /// own recipe, AmbientCoverBackdrop, laid along a card instead of down a sheet). Three layers:
 /// - the room: the record's colour at one strength (`CoverTint.room`);
 /// - the light: the cover's tiny pre-blurred copy (the player's `AmbientBackdropCache`), a square
-///   `lightScale` times the card's long side, centred `lightCentre` of the way from the cover's end,
-///   at `lightPlaying` or `lightPaused`;
+///   `lightScale` times the card's long side, centred `lightCentre` of the way along from the card's
+///   leading end, where the cover sits, at `lightPlaying` or `lightPaused`;
 /// - the glass: the paper's sunken colour, thinnest at the cover's end (`glassStops`).
 /// No shadow, no saturation change, no tint over the light.
 @MainActor
 final class RecordWashView: UIView {
-  /// The end of the card the cover sits at; the glass runs away from it.
-  enum CoverEnd {
-    case leading
-    case trailing
-  }
-
-  var coverEnd: CoverEnd = .leading {
-    didSet {
-      setNeedsLayout()
-      applyGlass()
-    }
-  }
-
   /// The light lifts while the record plays (`lift`, ease-in-out); with Reduce Motion it just changes.
   var isPlaying = false {
     didSet {
@@ -633,7 +620,7 @@ final class RecordWashView: UIView {
     let h = bounds.height
     let side = max(w, h) * CassetteKitTokens.Wash.lightScale
     let along = CassetteKitTokens.Wash.lightCentre
-    let centre = coverEnd == .leading ? w * along : w * (1 - along)
+    let centre = w * along
     lightView.frame = CGRect(x: centre - side / 2, y: h / 2 - side / 2, width: side, height: side)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -733,8 +720,8 @@ final class RecordWashView: UIView {
     CATransaction.setDisableActions(true)
     glassLayer.colors = stops.map { glass.withAlphaComponent($0.alpha).cgColor }
     glassLayer.locations = stops.map { NSNumber(value: Double($0.location)) }
-    glassLayer.startPoint = coverEnd == .leading ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 1, y: 0.5)
-    glassLayer.endPoint = coverEnd == .leading ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0, y: 0.5)
+    glassLayer.startPoint = CGPoint(x: 0, y: 0.5)
+    glassLayer.endPoint = CGPoint(x: 1, y: 0.5)
     CATransaction.commit()
   }
 }
