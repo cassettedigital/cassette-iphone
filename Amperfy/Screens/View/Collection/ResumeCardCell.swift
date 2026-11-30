@@ -9,8 +9,8 @@
 //  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
 //  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
 //  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
-//  growing up a line; the artist in the italic answer, in the record's ink; the song in the mini
-//  player's title role (never mono); a quiet progress line while the position is known; one play
+//  growing up a line; the artist in the italic answer, in the record's ink; under them, a quiet
+//  progress line while the position is known, its room held so the words never move; one play
 //  disc, on the card's right side, centred, as today's card has it. No RESUME label (the section already says it) and no shadow from
 //  the wash. The cover at the card's start, the words beside it: layout A, `beside`, the founder's
 //  pick of 2026-11-29.
@@ -84,21 +84,15 @@ final class ResumeCardCell: BasicCollectionCell {
     return label
   }()
 
-  /// The song, the mini player's title role in the quiet ink (never mono).
-  private let songLabel: UILabel = {
-    let label = UILabel()
-    label.numberOfLines = 1
-    label.lineBreakMode = .byTruncatingTail
-    return label
-  }()
-
   /// While the position is known: the track in the paper's ink, the played part in the record's.
+  /// Hidden by its alpha, never taken out of the stack, so the name and the artist hold their place
+  /// whether it shows or not.
   private let progressTrack: UIView = {
     let view = UIView()
     view.translatesAutoresizingMaskIntoConstraints = false
     view.layer.cornerRadius = ResumeCardCell.progressHeight / 2
     view.clipsToBounds = true
-    view.isHidden = true
+    view.alpha = 0
     return view
   }()
 
@@ -107,13 +101,13 @@ final class ResumeCardCell: BasicCollectionCell {
   private var progress: Double?
 
   private lazy var textStack: UIStackView = {
-    let stack = UIStackView(arrangedSubviews: [nameLabel, artistLabel, songLabel, progressTrack])
+    let stack = UIStackView(arrangedSubviews: [nameLabel, artistLabel, progressTrack])
     stack.translatesAutoresizingMaskIntoConstraints = false
     stack.axis = .vertical
     stack.alignment = .fill
     stack.spacing = 2
     stack.setCustomSpacing(4, after: nameLabel)
-    stack.setCustomSpacing(10, after: songLabel)
+    stack.setCustomSpacing(10, after: artistLabel)
     return stack
   }()
 
@@ -324,20 +318,14 @@ final class ResumeCardCell: BasicCollectionCell {
     playbackTimer = timer
   }
 
-  /// `resumeLine` is the song (HomeVC works it out); nil hides it.
-  func display(container: PlayableContainable, resumeLine: String?) {
+  /// The record: its name and its artist (HomeVC redraws the card on every apply).
+  func display(container: PlayableContainable) {
     // HomeVC sets the card again on every apply: the label cuts again only when the name changes
     nameLabel.name = container.name
     artistLabel.isHidden = Self.artistName(of: container) == nil
-    songLabel.attributedText = NSAttributedString.cassette(
-      resumeLine ?? "",
-      .miniTitle,
-      color: UIColor.cassette(.textSecondary)
-    )
-    songLabel.isHidden = (resumeLine ?? "").isEmpty
     let setting = appDelegate.storage.settings.accounts.getSetting(container.account?.info).read
-    // HomeVC redraws the card on every apply (so the song follows the track); the artwork
-    // only reloads when the record changes, so it never blinks.
+    // HomeVC redraws the card on every apply; the artwork only reloads when the record changes,
+    // so it never blinks.
     let containerID = HomeManager.stableID(for: container)
     if containerID != displayedContainerID {
       displayedContainerID = containerID
@@ -350,7 +338,7 @@ final class ResumeCardCell: BasicCollectionCell {
     }
     shownArtist = Self.artistName(of: container)
     applyTint(tint)
-    accessibilityLabel = ["Resume \(container.name)", shownArtist, resumeLine]
+    accessibilityLabel = ["Resume \(container.name)", shownArtist]
       .compactMap { $0 }
       .joined(separator: ", ")
     shownPlaylist = (container as? Playlist).map { ($0, setting.artworkDisplayPreference) }
@@ -429,8 +417,8 @@ final class ResumeCardCell: BasicCollectionCell {
       playButton.accessibilityLabel = playing ? "Pause" : "Play"
     }
     washView.isPlaying = playing
-    let wasShown = !progressTrack.isHidden
-    progressTrack.isHidden = progress == nil
+    let wasShown = progressTrack.alpha > 0
+    progressTrack.alpha = progress == nil ? 0 : 1
     let previous = self.progress
     self.progress = progress
     guard let progress else { return }

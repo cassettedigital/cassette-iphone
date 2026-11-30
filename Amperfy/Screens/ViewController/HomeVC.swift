@@ -693,10 +693,7 @@ final class HomeVC: UICollectionViewController {
           for: indexPath
         ) as! ResumeCardCell
         let containable = item.playableContainable
-        // HomeManager works the line out once per recompute, so redrawing the card on
-        // every apply costs nothing.
-        let line = sharedHome.resumeLine.flatMap { $0.stableID == item.stableID ? $0.text : nil }
-        cell.display(container: containable, resumeLine: line ?? containable.subtitle)
+        cell.display(container: containable)
         // Reflect an in-flight pull-to-refresh: the card shows "Checking for
         // updates" in place instead of a height-changing pull spinner.
         cell.setChecking(isCheckingForUpdates)

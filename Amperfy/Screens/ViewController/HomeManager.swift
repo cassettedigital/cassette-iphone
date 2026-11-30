@@ -322,16 +322,6 @@ class HomeManager: NSObject {
   private var moreLikeCache: (key: LatelyMixKey, at: Date, ids: [String])?
   private static let moreLikeLifetime: TimeInterval = 5 * 60
 
-  /// phone-taste: the Resume card's second line, for the record now on the card.
-  struct ResumeLine {
-    /// `stableID(for:)` of the record it belongs to.
-    let stableID: String
-    let text: String?
-  }
-
-  /// Built once per recompute (not per apply), so redrawing the card is free.
-  private(set) var resumeLine: ResumeLine?
-
   init(
     account: Account,
     storage: PersistentStorage,
@@ -721,7 +711,6 @@ class HomeManager: NSObject {
     data = [:]
     reachShelf = nil
     allShelvesCount = 0
-    resumeLine = nil
     resumeStartSong = nil
     var mixes = [MadeForYouMix]()
     for row in cloudHome.drawnRows where !sections.contains(row.section) {
@@ -741,12 +730,8 @@ class HomeManager: NSObject {
           HomeItem(section: row.section, stableID: Self.stableID(for: $0), playableContainable: $0)
         }
       }
-      if row.section == .resume, let container = row.items.first {
+      if row.section == .resume, row.items.first != nil {
         resumeStartSong = row.song
-        resumeLine = ResumeLine(
-          stableID: Self.stableID(for: container),
-          text: cloudResumeLine(for: container, song: row.song, isOnPhone: isOnPhone)
-        )
       }
     }
     preferPlayerForResume(sections: &sections, isOnPhone: isOnPhone)
@@ -769,10 +754,6 @@ class HomeManager: NSObject {
     else { return }
     data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
     resumeStartSong = nil
-    resumeLine = ResumeLine(
-      stableID: Self.stableID(for: live),
-      text: cloudResumeLine(for: live, song: nil, isOnPhone: isOnPhone)
-    )
   }
 
   /// The made-for-you row's playlists from the cloud's Home (Lately first), kept as Home's
@@ -815,21 +796,6 @@ class HomeManager: NSObject {
   /// The reaching row's Nostalgia mix, by its id.
   func reachMix(id: String) -> MadeForYouMix? {
     reachShelf?.mix.flatMap { $0.id == id ? $0 : nil }
-  }
-
-  /// Resume's second line: the song playing now when it belongs to the card's record, else
-  /// the song the cloud says was played last, else the record's latest played song here.
-  private func cloudResumeLine(
-    for container: PlayableContainable,
-    song: Song?,
-    isOnPhone: OnPhoneCheck
-  )
-    -> String? {
-    if let playing = player.currentMusicItem?.asSong, Self.song(playing, belongsTo: container) {
-      return playing.title
-    }
-    if let song { return song.title }
-    return latestPlayableSongTitle(in: container, isOnPhone: isOnPhone) ?? container.subtitle
   }
 
   // MARK: - Play scoring (Home Shelves v1 foundation)
@@ -1007,14 +973,9 @@ class HomeManager: NSObject {
         stableID: Self.stableID(for: resumeContainer),
         playableContainable: resumeContainer
       )]
-      resumeLine = ResumeLine(
-        stableID: Self.stableID(for: resumeContainer),
-        text: resumeLineText(for: resumeContainer, isOnPhone: isOnPhone)
-      )
       merged.remove(at: resumeIndex)
     } else {
       data[.resume] = []
-      resumeLine = nil
     }
 
     data[.recent] = merged.prefix(Self.shelfCarouselCap).map {
@@ -1023,23 +984,7 @@ class HomeManager: NSObject {
     notifySnapshot()
   }
 
-  // MARK: - Resume line
-
-  /// The Resume card's second line answers "where was I" with a song: the song playing
-  /// now when it belongs to the card's record; else the record's most recently played
-  /// song that the card's play disc can actually play (on this phone, or cached while
-  /// offline in Server Mode; plays from other devices count, via CloudPlayReconciler);
-  /// else the record's own subtitle. Two bounded fetches, never a walk of the record.
-  private func resumeLineText(
-    for container: PlayableContainable,
-    isOnPhone: OnPhoneCheck
-  )
-    -> String? {
-    if let song = player.currentMusicItem?.asSong, Self.song(song, belongsTo: container) {
-      return song.title
-    }
-    return latestPlayableSongTitle(in: container, isOnPhone: isOnPhone) ?? container.subtitle
-  }
+  // MARK: - The Resume card's record
 
   /// Whether `song` belongs to `container`: the same album, a song by the artist (its own
   /// artist or its album's), or a song in the playlist. A playlist is asked with a count
@@ -1064,45 +1009,6 @@ class HomeManager: NSObject {
       return ((try? context.count(for: request)) ?? 0) > 0
     }
     return false
-  }
-
-  /// How many of the record's most recently played songs to look through for one the
-  /// disc can play. Enough for an album; for a big artist or playlist whose recent plays
-  /// are all elsewhere, the line falls back to the record's subtitle.
-  private static let resumeLineCandidateLimit = 25
-
-  /// The title of the record's most recently played song among those the play disc plays
-  /// (`OneTapPlay.playables`: an album's or an artist's own songs, a playlist's songs),
-  /// keeping only songs on the phone (or cached while offline in Server Mode).
-  private func latestPlayableSongTitle(
-    in container: PlayableContainable,
-    isOnPhone: OnPhoneCheck
-  )
-    -> String? {
-    let scope: NSPredicate
-    if let album = container as? Album {
-      scope = NSPredicate(format: "album == %@", album.managedObject)
-    } else if let artist = container as? Artist {
-      scope = NSPredicate(format: "artist == %@", artist.managedObject)
-    } else if let playlist = container as? Playlist {
-      scope = NSPredicate(format: "ANY playlistItems.playlist == %@", playlist.managedObject)
-    } else {
-      return nil
-    }
-    var predicates = [scope, NSPredicate(format: "lastPlayedDate != nil")]
-    if isOnPhone.owned == nil, isOfflineMode {
-      predicates.append(NSPredicate(format: "relFilePath != nil"))
-    }
-    let request: NSFetchRequest<SongMO> = SongMO.fetchRequest()
-    request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
-    request.sortDescriptors = [NSSortDescriptor(key: "lastPlayedDate", ascending: false)]
-    request.fetchLimit = Self.resumeLineCandidateLimit
-    let candidates = (try? storage.main.context.fetch(request)) ?? []
-    for songMO in candidates {
-      let song = Song(managedObject: songMO)
-      if isOnPhone.contains(song) { return song.title }
-    }
-    return nil
   }
 
   /// cassette (BUG-436): whether a Home item has anything on this phone. Albums and
