@@ -9,7 +9,7 @@
 //  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
 //  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
 //  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
-//  growing up a line; the artist in the italic answer, in the record's ink; under them, a quiet
+//  growing up to three lines, then cut at a whole word; the artist in the italic answer, in the record's ink; under them, a quiet
 //  progress line while the position is known, its room held so the words never move; one play
 //  disc, on the card's right side, centred, as today's card has it. No RESUME label (the section already says it) and no shadow from
 //  the wash. The cover at the card's start, the words beside it: layout A, `beside`, the founder's
@@ -68,10 +68,11 @@ final class ResumeCardCell: BasicCollectionCell {
     return view
   }()
 
-  /// The record's name, the card title's capitals, growing up a line, then cut at a whole word.
+  /// The record's name, the card title's capitals, growing up to three lines (the founder,
+  /// 2026-11-29), then cut at a whole word.
   private let nameLabel: WholeWordNameLabel = {
     let label = WholeWordNameLabel()
-    label.numberOfLines = 2
+    label.numberOfLines = 3
     label.lineBreakMode = .byTruncatingTail
     return label
   }()
@@ -288,7 +289,7 @@ final class ResumeCardCell: BasicCollectionCell {
     layoutProgress()
   }
 
-  /// The words' room above them gives way a point or two before a two-line name loses a line:
+  /// The words' room above them gives way a point or two before a three-line name loses a line:
   /// below the labels' hold on their own height (750), so the solver never squeezes a label.
   private func roomAbove(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
     constraint.priority = UILayoutPriority(700)
