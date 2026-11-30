@@ -9,11 +9,12 @@
 //  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
 //  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
 //  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
-//  growing up to three lines, then cut at a whole word; the artist in the italic answer, in the record's ink; under them, a quiet
-//  progress line while the position is known, its room held so the words never move; one play
-//  disc, on the card's right side, centred, as today's card has it. No RESUME label (the section already says it) and no shadow from
-//  the wash. The cover at the card's start, the words beside it: layout A, `beside`, the founder's
-//  pick of 2026-11-29.
+//  up to three lines, then cut at a whole word; the artist in the italic answer, in the record's
+//  ink; under them, a quiet progress line while the position is known, its room held so the words
+//  never move. The words' block is centred on the card, on the play disc's line; the disc sits on
+//  the card's right side, as today's card has it. No RESUME label (the section already says it)
+//  and no shadow from the wash. The cover at the card's start, the words beside it: layout A,
+//  `beside`, the founder's pick of 2026-11-29.
 //
 
 import AmperfyKit
@@ -30,6 +31,13 @@ final class ResumeCardCell: BasicCollectionCell {
   private static let cover: CGFloat = cardHeight - 2 * padding
   /// The play disc ending a wide card: the kit's card step (C-play-sizes).
   private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
+  /// The empty room between the name's line top and its capitals: the words' block is centred on
+  /// what shows (the capitals down to the progress line), not on the air above the first line.
+  private static let nameCapInset: CGFloat = {
+    let font = UIFont.cassette(.cardTitle)
+    return max(font.ascender - font.capHeight, 0)
+  }()
+
   /// The play glyph sits this far right of centre, so the triangle looks centred (today's card).
   private static let playGlyphNudge: CGFloat = 3
   private static let progressHeight: CGFloat = 3
@@ -108,7 +116,7 @@ final class ResumeCardCell: BasicCollectionCell {
     stack.alignment = .fill
     stack.spacing = 2
     stack.setCustomSpacing(4, after: nameLabel)
-    stack.setCustomSpacing(10, after: artistLabel)
+    stack.setCustomSpacing(8, after: artistLabel)
     return stack
   }()
 
@@ -256,8 +264,17 @@ final class ResumeCardCell: BasicCollectionCell {
       textStack.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: Self.gap),
       // the words, and the progress line under them, stop a gap before the disc's column
       textStack.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -Self.gap),
-      textStack.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor),
-      roomAbove(textStack.topAnchor.constraint(greaterThanOrEqualTo: artworkView.topAnchor)),
+      // the words' block (the name, the artist, the progress line's held room) centred on the card,
+      // on the disc's line; a long name grows it both ways, never past the cover's top or foot
+      centred(textStack.centerYAnchor.constraint(
+        equalTo: artworkView.centerYAnchor,
+        constant: -Self.nameCapInset / 2
+      )),
+      roomAbove(textStack.topAnchor.constraint(
+        greaterThanOrEqualTo: artworkView.topAnchor,
+        constant: -Self.nameCapInset
+      )),
+      textStack.bottomAnchor.constraint(lessThanOrEqualTo: artworkView.bottomAnchor),
 
       progressTrack.heightAnchor.constraint(equalToConstant: Self.progressHeight),
 
@@ -289,10 +306,17 @@ final class ResumeCardCell: BasicCollectionCell {
     layoutProgress()
   }
 
-  /// The words' room above them gives way a point or two before a three-line name loses a line:
-  /// below the labels' hold on their own height (750), so the solver never squeezes a label.
+  /// The capitals' limit at the cover's top gives way a point or two before a three-line name
+  /// loses a line: below the labels' hold on their own height (750), so the solver never squeezes a
+  /// label. The foot never gives: the progress line never drops below the cover.
   private func roomAbove(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
     constraint.priority = UILayoutPriority(700)
+    return constraint
+  }
+
+  /// The block's centre gives way first, to the cover's top and foot.
+  private func centred(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
+    constraint.priority = UILayoutPriority(650)
     return constraint
   }
 
