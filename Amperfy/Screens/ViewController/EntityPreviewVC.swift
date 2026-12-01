@@ -79,16 +79,22 @@ class EntityPreviewActionBuilder {
   /// cassette: "Share Song…" (CASSETTE_SHARING.md): the share sheet, then Apple's share sheet. Songs only,
   /// never a radio stream or a podcast; it needs the network, because the link is saved in the cloud.
   private var isShareSong = false
+  /// Set by a record's own page (album, artist, playlist, genre): its PLAY and SHUFFLE keys
+  /// sit right behind the menu, so the menu doesn't repeat them. Android's record sheet
+  /// follows the same rule (CassetteRecordSheet.ON_ITS_PAGE): one part everywhere.
+  private let onItsPage: Bool
 
   init(
     container: PlayableContainable,
     on rootView: UIViewController,
+    onItsPage: Bool = false,
     playContextCb: GetPlayContextCallback? = nil,
     playerIndexCb: GetPlayerIndexCallback? = nil
   ) {
     self.appDelegate = (UIApplication.shared.delegate as! AppDelegate)
     self.entityContainer = container
     self.rootView = rootView
+    self.onItsPage = onItsPage
     self.playContextCb = playContextCb
     self.playerIndexCb = playerIndexCb
   }
@@ -106,10 +112,10 @@ class EntityPreviewActionBuilder {
     var gotoActions = [UIMenuElement]()
     var elementHandlingActions = [UIMenuElement]()
 
-    if isPlay {
+    if isPlay, !onItsPage {
       playActions.append(createPlayAction())
     }
-    if isShuffle {
+    if isShuffle, !onItsPage {
       playActions.append(createPlayShuffledAction())
     }
     // cassette Polish 2 (G4): Instant Mix removed from every context menu.

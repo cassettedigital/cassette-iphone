@@ -112,7 +112,8 @@ class GenreDetailVC: MultiSourceTableViewController {
       if CassetteLibraryFilterProvider.shared.isOnDeviceOnly {
         return self.onPhoneOptionsMenuActions()
       }
-      return EntityPreviewActionBuilder(container: self.genre, on: self).createMenuActions()
+      return EntityPreviewActionBuilder(container: self.genre, on: self, onItsPage: true)
+        .createMenuActions()
     }
     navigationItem.rightBarButtonItem = optionsButton
 
@@ -344,31 +345,11 @@ class GenreDetailVC: MultiSourceTableViewController {
 
   /// phone-taste: the options menu on the phone. Every action takes the page's own list of
   /// songs on the phone (`listedSongs`), never `genre.playables`, which is every song the
-  /// hub has in the genre. Same actions and wording as the shared menu for a genre.
+  /// hub has in the genre. Same actions and wording as the shared menu on a record's own
+  /// page: no Play or Shuffle, since the page's keys sit right behind the menu.
   private func onPhoneOptionsMenuActions() -> [UIMenuElement] {
     let settings = appDelegate.storage.settings.user
-    var playActions: [UIMenuElement] = [
-      UIAction(title: "Play", image: .play) { [weak self] _ in
-        guard let self else { return }
-        withListedSongs { songs in
-          self.appDelegate.player.play(context: PlayContext(
-            containable: self.genre,
-            playables: songs
-          ))
-        }
-      },
-    ]
-    if settings.isPlayerShuffleButtonEnabled {
-      playActions.append(UIAction(title: "Shuffle", image: .shuffle) { [weak self] _ in
-        guard let self else { return }
-        withListedSongs { songs in
-          self.appDelegate.player
-            .playShuffled(context: PlayContext(containable: self.genre, playables: songs))
-        }
-      })
-    }
     var actions: [UIMenuElement] = [
-      UIMenu(options: .displayInline, children: playActions),
       // the two queue verbs, as in every other menu (EntityPreviewVC.createMusicQueueAction)
       UIMenu(options: .displayInline, children: [
         UIAction(title: "Play Next", image: .userQueueInsert) { [weak self] _ in

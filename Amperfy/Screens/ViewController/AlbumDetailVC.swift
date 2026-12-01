@@ -50,7 +50,8 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
     placement: .underBar,
     menu: { [weak self] in
       guard let self else { return [] }
-      return EntityPreviewActionBuilder(container: album, on: self).createMenuActions()
+      return EntityPreviewActionBuilder(container: album, on: self, onItsPage: true)
+        .createMenuActions()
     },
     playContext: { [weak self] in self?.albumPlayContext() }
   )

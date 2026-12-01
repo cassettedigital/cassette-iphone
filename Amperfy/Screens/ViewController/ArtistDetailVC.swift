@@ -291,7 +291,8 @@ class ArtistDetailVC: MultiSourceTableViewController {
     optionsButton = UIBarButtonItem.createOptionsBarButton()
     optionsButton.menu = UIMenu.lazyMenu { [weak self] in
       guard let self else { return [] }
-      return EntityPreviewActionBuilder(container: artist, on: self).createMenuActions()
+      return EntityPreviewActionBuilder(container: artist, on: self, onItsPage: true)
+        .createMenuActions()
     }
     collapsedPlayButton = UIBarButtonItem(
       image: UIImage(systemName: "play.fill"),

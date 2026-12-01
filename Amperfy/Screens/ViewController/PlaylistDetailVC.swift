@@ -119,7 +119,8 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     placement: .underBar,
     menu: { [weak self] in
       guard let self else { return [] }
-      var actions = EntityPreviewActionBuilder(container: playlist, on: self).createMenuActions()
+      var actions = EntityPreviewActionBuilder(container: playlist, on: self, onItsPage: true)
+        .createMenuActions()
       if appDelegate.storage.settings.user.isOnlineMode, !playlist.isSmartPlaylist {
         actions.append(UIAction(title: "Edit") { [weak self] _ in
           self?.openEditView()
