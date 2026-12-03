@@ -208,6 +208,10 @@ enum RecordName {
 /// label draws its text `drop` lower and stands that much taller than the website's box: the
 /// capitals land where the website's do and nothing is clipped. Its holder sizes it to the box and
 /// lets the foot hang over the gap below, as the website's line box does.
+///
+/// With a drop it measures and draws its text itself, the way `RecordName` counted its lines:
+/// UILabel leaves out a line that misses its rect by a fraction of a point, and a two-line name
+/// showed only its first line.
 final class StackedNameLabel: UILabel {
   var drop: CGFloat = 0 {
     didSet {
@@ -217,18 +221,40 @@ final class StackedNameLabel: UILabel {
     }
   }
 
-  override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines lines: Int) -> CGRect {
-    var rect = super.textRect(
-      forBounds: bounds.inset(by: UIEdgeInsets(top: drop, left: 0, bottom: 0, right: 0)),
-      limitedToNumberOfLines: lines
+  /// The text's height at `width`, every line, plus the drop.
+  private func height(at width: CGFloat) -> CGFloat {
+    guard let text = attributedText, width > 0 else { return 0 }
+    let box = text.boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin],
+      context: nil
     )
-    rect.origin.y -= drop
-    rect.size.height += drop
-    return rect
+    return ceil(box.height + drop)
+  }
+
+  override var intrinsicContentSize: CGSize {
+    let width = preferredMaxLayoutWidth > 0 ? preferredMaxLayoutWidth : bounds.width
+    guard drop > 0, width > 0 else { return super.intrinsicContentSize }
+    return CGSize(width: width, height: height(at: width))
+  }
+
+  override func sizeThatFits(_ size: CGSize) -> CGSize {
+    guard drop > 0 else { return super.sizeThatFits(size) }
+    return CGSize(width: size.width, height: height(at: size.width))
   }
 
   override func drawText(in rect: CGRect) {
-    super.drawText(in: rect.inset(by: UIEdgeInsets(top: drop, left: 0, bottom: 0, right: 0)))
+    guard drop > 0, let text = attributedText else { return super.drawText(in: rect) }
+    text.draw(
+      with: CGRect(
+        x: bounds.minX,
+        y: bounds.minY + drop,
+        width: bounds.width,
+        height: .greatestFiniteMagnitude
+      ),
+      options: [.usesLineFragmentOrigin],
+      context: nil
+    )
   }
 }
 
