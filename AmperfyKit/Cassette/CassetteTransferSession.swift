@@ -239,6 +239,26 @@ extension CassetteTransferSession: URLSessionDownloadDelegate {
       os_log("download finished with no/invalid metadata", log: self.log, type: .error)
       return
     }
+    // Only a good answer is a song (BUG-1255). The computer's error answers (the empty 502s its
+    // gateway gave while its music server was down, 11-30 to 12-02) were saved as 0-byte songs
+    // and marked as on the phone; on a refresh, one replaced the good copy. Anything but a 2xx
+    // with a file is left where it is (the system removes it), the copy on the phone untouched,
+    // and the song is asked for again on the next pass.
+    let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+    let attributes = try? FileManager.default.attributesOfItem(atPath: location.path)
+    let bytes = attributes?[.size] as? Int64 ?? 0
+    guard (200 ..< 300).contains(status), bytes > 0 else {
+      os_log(
+        "download for %{public}@ answered %d with %lld bytes: not saved",
+        log: self.log,
+        type: .error,
+        meta.cassetteLocalId,
+        status,
+        bytes
+      )
+      clearInFlight(meta.cassetteLocalId)
+      return
+    }
     #if DEBUG
       print("Cassette transfer: download finished for \(meta.cassetteLocalId), moving into place")
     #endif

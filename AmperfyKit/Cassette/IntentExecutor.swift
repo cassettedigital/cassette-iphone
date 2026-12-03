@@ -489,6 +489,13 @@ public final class IntentExecutor {
       guard let owned = try? manager.fetchOne(cassetteLocalId: entry.cassetteLocalId)
       else { continue } // not actually on this device, or the fetch failed — nothing to check
       let version = entry.audioVersion
+      // An empty copy is the app's own broken one (BUG-1255: an error answer saved as a song):
+      // it comes again, whatever it was made from.
+      if !manager.hasGoodCopy(owned) {
+        let ext = (owned.filePath as NSString).pathExtension
+        if !ext.isEmpty { changed.append((entry, version, owned.mbid, ext)) }
+        continue
+      }
       switch CassetteFreshness.decide(
         madeFrom: owned.contentFingerprint,
         version: version,
@@ -1807,7 +1814,8 @@ public final class IntentExecutor {
 
     var enqueued = 0
     for track in tracks {
-      if manager.exists(cassetteLocalId: track.cassetteLocalId) { continue }
+      // on the phone as a copy that plays; an empty one is fetched again (BUG-1255)
+      if manager.hasGoodCopy(cassetteLocalId: track.cassetteLocalId) { continue }
       do {
         let url = try await backendApi
           .cassetteDownloadUrl(forSubsonicTrackId: track.subsonicTrackId)
@@ -1850,7 +1858,7 @@ public final class IntentExecutor {
     // Complete the intent once everything it covers is on disk. Otherwise
     // leave it `syncing`; a later poll (or the next foreground) finalizes it
     // as background downloads land.
-    let allOwned = tracks.allSatisfy { manager.exists(cassetteLocalId: $0.cassetteLocalId) }
+    let allOwned = tracks.allSatisfy { manager.hasGoodCopy(cassetteLocalId: $0.cassetteLocalId) }
     if allOwned {
       print("Cassette poll: intent \(intent.id) - all tracks owned, marking complete")
       try? await api.updateIntent(id: intent.id, state: "complete")

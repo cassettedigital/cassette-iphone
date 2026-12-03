@@ -286,6 +286,22 @@ public final class DeviceOwnershipManager {
     ((try? fetchOne(cassetteLocalId: cassetteLocalId)) ?? nil) != nil
   }
 
+  /// Whether the song is on the phone as a copy that can play: its row, and a file with something
+  /// in it. An empty file is the app's own broken copy (BUG-1255: an error answer from the
+  /// computer saved as a song), not the person's music, so it counts as not on the phone and the
+  /// sync fetches it again.
+  public func hasGoodCopy(cassetteLocalId: String) -> Bool {
+    guard let row = (try? fetchOne(cassetteLocalId: cassetteLocalId)) ?? nil else { return false }
+    return hasGoodCopy(row)
+  }
+
+  /// Whether an owned row's file is there and holds something (`hasGoodCopy(cassetteLocalId:)`).
+  public func hasGoodCopy(_ row: DeviceOwnershipMO) -> Bool {
+    let url = fileStorage.musicDirectory().appendingPathComponent(row.filePath)
+    let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+    return bytes > 0
+  }
+
   /// Fast, tight-predicate lookup by Subsonic track id. The `subsonicTrackId`
   /// attribute is fetch-indexed (v51), so this is cheap enough for the
   /// playback-dispatch hot path. Returns nil if no row matches.
@@ -328,9 +344,9 @@ public final class DeviceOwnershipManager {
   public func localFileURL(forSubsonicTrackId id: String) -> URL? {
     guard !id.isEmpty, let row = try? fetchOne(subsonicTrackId: id) else { return nil }
     let url = fileStorage.musicDirectory().appendingPathComponent(row.filePath)
-    guard FileManager.default.fileExists(atPath: url.path) else {
-      // Stale ownership row: recorded but the backing file is gone. Fall back
-      // to streaming rather than handing the player a missing file.
+    guard hasGoodCopy(row) else {
+      // Stale ownership row: recorded but the backing file is gone or empty (BUG-1255). Fall
+      // back to streaming rather than handing the player a missing or empty file.
       os_log(
         "owned row for %{public}@ has no file on disk (%{public}@) — falling back",
         log: self.log,
