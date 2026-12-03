@@ -264,7 +264,7 @@ final class MixDetailVC: MultiSourceTableViewController {
 
 // MARK: - MixHeroView
 
-/// The mix page's hero: the record page's room for a made-for-you playlist. Laid out by
+/// The mix page's hero: the record page's stacked head for a made-for-you playlist. Laid out by
 /// hand (`layout(width:topInset:)` returns its height); lit by `applyLight`.
 @MainActor
 final class MixHeroView: UIView {
@@ -346,7 +346,8 @@ final class MixHeroView: UIView {
     metaLabel.attributedText = NSAttributedString.cassette(
       Self.metaText(songs: songs).uppercased(),
       .meta,
-      color: .cassette(.textSecondary)
+      color: .cassette(.textSecondary),
+      alignment: .center
     )
     addSubview(metaLabel)
 
@@ -396,22 +397,19 @@ final class MixHeroView: UIView {
       label.frame = CGRect(x: Self.gutter, y: y, width: textWidth, height: ceil(height))
       y = label.frame.maxY
     }
-    // E-record-head (`RecordName`): the name sits on the foot of a room three lines tall, so the
-    // line, facts and keys hold; past three lines it steps down to the section heading's voice,
-    // then wraps for every line it needs and the room grows. Never cut.
-    let fit = fitTitle(width: textWidth)
-    let titleHeight = ceil(titleLabel.sizeThatFits(CGSize(
-      width: textWidth,
-      height: .greatestFiniteMagnitude
-    )).height)
-    let room = max(fit.room, titleHeight)
+    // E-record-head (`RecordName.stacked`): the website's stacked title, fitted big, centred and
+    // balanced, its box exactly its lines (no room held); past three lines it steps down to the
+    // section heading's voice and wraps for every line it needs. Never cut. The label stands a
+    // drop taller than its box and hangs it over the gap below, as the website's line box does.
+    let name = RecordName.stacked(mix.title, width: textWidth, color: .cassette(.textPrimary))
+    RecordName.show(name, in: titleLabel)
     titleLabel.frame = CGRect(
-      x: Self.gutter,
-      y: y + room - titleHeight,
-      width: textWidth,
-      height: titleHeight
+      x: (width - name.width) / 2,
+      y: y,
+      width: name.width,
+      height: ceil(name.height + name.drop)
     )
-    y += room
+    y += name.height
     if !answerLabel.isHidden {
       y += 6
       place(answerLabel)

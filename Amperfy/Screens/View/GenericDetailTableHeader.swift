@@ -29,11 +29,13 @@ import UIKit
 /// album, playlist, mix and artist heads fit their name here (a station's name wraps in full under
 /// its cover, as the website's station page does: no room, never cut).
 ///
-/// The name sits on the foot of a room three of its lines tall, so what's under it stays in one
-/// place from record to record and extra lines climb. A name that needs more than three lines
-/// steps down to the section heading's voice (the shout), its floor. Past that it wraps for every
-/// line it needs and the room grows with it: never an ellipsis on a record's own page. Shelves and
-/// grids still cut a long name to their lines.
+/// On the artist head the name sits on the foot of a room three of its lines tall, so what's under
+/// it stays in one place and extra lines climb (`fit`). The album, playlist and mix heads draw the
+/// website's stacked title instead, fitted big and holding no room (`stacked`, the navigator's
+/// call on 2026-12-02: the room left a hole under the cover for every short name). Either way a
+/// name that needs more than three lines steps down to the section heading's voice (the shout),
+/// its floor, and wraps for every line it needs: never an ellipsis on a record's own page.
+/// Shelves and grids still cut a long name to their lines.
 enum RecordName {
   struct Fit {
     /// The name, in its voice or at the floor.
@@ -73,6 +75,160 @@ enum RecordName {
     label.numberOfLines = 0
     // after the text, so the label's own mode rules every line
     label.lineBreakMode = .byWordWrapping
+    (label as? StackedNameLabel)?.drop = 0
+  }
+
+  // MARK: The stacked head
+
+  /// A record head with the cover on top, as the website draws it below 760 (album.module.css; the
+  /// founder, 2026-11-17: once it stacks, the whole top is centred; and 2026-12-02, "I kinda liked
+  /// the dramatic header"). The album, playlist and mix heads draw their name here; the artist head
+  /// keeps its room (`fit`).
+  ///
+  /// The name is fitted to its column as the website's stacked title is: as big as its longest
+  /// word and its length allow, from 36 up to its length's cap, on lines 0.86 of its size apart
+  /// and balanced, centred. Past three lines it steps down to the section heading's voice, its
+  /// floor, and wraps for every line it needs. Nothing is held for it: the name meets the cover
+  /// and a long one pushes the songs down. Never cut.
+  struct Stacked {
+    /// The name, centred, in its fitted size or at the floor.
+    let text: NSAttributedString
+    /// The website's box: every line at its line height.
+    let height: CGFloat
+    /// The narrowest width that keeps the same lines (the website's `text-wrap: balance`).
+    let width: CGFloat
+    /// How much higher TextKit sets a line's capitals than the website does (`StackedNameLabel`).
+    let drop: CGFloat
+  }
+
+  /// The website's stacked title size for `name` in a column `width` wide (album.module.css
+  /// `.title` below 760, with shape.ts `titleFit`): clamp(36, the longest word's and the length's
+  /// fit, the length's cap x 0.6 and never past 76). Lengths count as the website's do.
+  static func stackedSize(_ name: String, width: CGFloat) -> CGFloat {
+    let longestWord = name.split(whereSeparator: \.isWhitespace).map(\.utf16.count).max() ?? 0
+    let word = CGFloat(max(4, longestWord))
+    let length = CGFloat(max(1, name.utf16.count))
+    let cap: CGFloat = length <= 12 ? 132 : length <= 24 ? 104 : length <= 40 ? 76 : 56
+    let fitted = min(width / (word * 0.5), width * 3.6 / length)
+    return max(36, min(fitted, min(cap * 0.6, 76)))
+  }
+
+  /// The stacked title's lines before it steps down (tokens.json hold.stackedLines).
+  static let stackedLines = 3
+
+  static func stacked(_ name: String, width: CGFloat, color: UIColor) -> Stacked {
+    let size = stackedSize(name, width: width)
+    // the website's title: ExtraBold capitals tracked -0.012em, lines 0.86 apart
+    let voice = UIFont.cassetteDisplay(size: size, weight: .extraBold)
+    let whole = stackedText(
+      name.uppercased(),
+      font: voice,
+      kern: -0.012 * size,
+      line: 0.86,
+      color: color
+    )
+    if lineCount(whole, width: width, line: 0.86 * size) <= stackedLines {
+      return stacked(whole, width: width, font: voice, line: 0.86 * size)
+    }
+    // the floor: the section heading's voice, lines 0.92 apart (the website's --t-head-small-page)
+    let floor = UIFont.cassette(.shout)
+    let text = stackedText(
+      CassetteTextStyle.shout.isUppercased ? name.uppercased() : name,
+      font: floor,
+      kern: CassetteTextStyle.shout.kern,
+      line: 0.92,
+      color: color
+    )
+    return stacked(text, width: width, font: floor, line: 0.92 * floor.pointSize)
+  }
+
+  /// Shows a stacked name in `label`: centred, every line, never cut.
+  static func show(_ stacked: Stacked, in label: StackedNameLabel) {
+    label.attributedText = stacked.text
+    label.numberOfLines = 0
+    label.lineBreakMode = .byWordWrapping
+    label.drop = stacked.drop
+  }
+
+  private static func stacked(
+    _ text: NSAttributedString,
+    width: CGFloat,
+    font: UIFont,
+    line: CGFloat
+  )
+    -> Stacked {
+    let lines = lineCount(text, width: width, line: line)
+    // balance: the narrowest width that still takes the same lines
+    var low = width / CGFloat(max(1, lines))
+    var high = width
+    while high - low > 1 {
+      let mid = (low + high) / 2
+      if lineCount(text, width: mid, line: line) <= lines { high = mid } else { low = mid }
+    }
+    // TextKit sits a short line's capitals on its foot; CSS centres the face's height on it
+    let drop = max(0, (font.ascender - font.descender - line) / 2)
+    return Stacked(text: text, height: CGFloat(lines) * line, width: ceil(high), drop: drop)
+  }
+
+  private static func stackedText(
+    _ words: String,
+    font: UIFont,
+    kern: CGFloat,
+    line: CGFloat,
+    color: UIColor
+  )
+    -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    paragraph.minimumLineHeight = line * font.pointSize
+    paragraph.maximumLineHeight = line * font.pointSize
+    paragraph.lineBreakMode = .byWordWrapping
+    return NSAttributedString(string: words, attributes: [
+      .font: font,
+      .foregroundColor: color,
+      .kern: kern,
+      .paragraphStyle: paragraph,
+    ])
+  }
+
+  private static func lineCount(_ text: NSAttributedString, width: CGFloat, line: CGFloat) -> Int {
+    let height = text.boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin],
+      context: nil
+    ).height
+    return max(1, Int((height / line).rounded()))
+  }
+}
+
+// MARK: - StackedNameLabel
+
+/// A name on the website's line pitch. With lines shorter than the face (0.86 of its size), TextKit
+/// sets each line's capitals on its foot, `drop` higher than CSS sets them in the same box. So the
+/// label draws its text `drop` lower and stands that much taller than the website's box: the
+/// capitals land where the website's do and nothing is clipped. Its holder sizes it to the box and
+/// lets the foot hang over the gap below, as the website's line box does.
+final class StackedNameLabel: UILabel {
+  var drop: CGFloat = 0 {
+    didSet {
+      guard drop != oldValue else { return }
+      invalidateIntrinsicContentSize()
+      setNeedsDisplay()
+    }
+  }
+
+  override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines lines: Int) -> CGRect {
+    var rect = super.textRect(
+      forBounds: bounds.inset(by: UIEdgeInsets(top: drop, left: 0, bottom: 0, right: 0)),
+      limitedToNumberOfLines: lines
+    )
+    rect.origin.y -= drop
+    rect.size.height += drop
+    return rect
+  }
+
+  override func drawText(in rect: CGRect) {
+    super.drawText(in: rect.inset(by: UIEdgeInsets(top: drop, left: 0, bottom: 0, right: 0)))
   }
 }
 
@@ -84,9 +240,10 @@ enum RecordName {
 enum DetailHeroStyle {
   /// Today's centred header (Genre, Podcast, Playlist edit).
   case classic
-  /// The record room (album, playlist): the 240pt cover centred up top between the back
-  /// and more buttons, then a left-aligned caps title, the answer line in the record's
-  /// colour and the tracked meta line.
+  /// The record head (album, playlist), the website's stacked head: the 240pt cover centred up
+  /// top between the back and more buttons, then centred under it the name fitted big
+  /// (`RecordName.stacked`), the answer line in the record's colour, the tracked meta line and
+  /// the keys.
   case room
   /// The artist page: a full-bleed photo when the artist has their own, else a fan of
   /// their newest covers, else today's circle; the name in large caps.
@@ -332,8 +489,8 @@ class GenericDetailTableHeader: UIView {
     )
   )
 
-  private let titleLabel: UILabel = {
-    let label = UILabel()
+  private let titleLabel: StackedNameLabel = {
+    let label = StackedNameLabel()
     label.font = UIFont.cassette(.heroTitle)
     label.textColor = UIColor.cassette(.textPrimary)
     label.numberOfLines = 2
@@ -513,20 +670,23 @@ class GenericDetailTableHeader: UIView {
     static let fanToHead: CGFloat = 22
   }
 
-  /// How the hero is drawn right now: the configured style resolved against the width
-  /// and, for an artist, what is on the phone.
-  /// The name's room in a lit record head (R2-head.long-name, the founder's pick on
-  /// 2026-11-24, "B. Grows up"): three lines tall, the name sat on its foot so extra lines climb
-  /// and the artist line, facts and keys never move. Only the lit record head (`.room`) keeps it;
-  /// every other head hugs its name.
+  /// The name's holder. On the artist head it is the name's room (R2-head.long-name, the
+  /// founder's pick on 2026-11-24, "B. Grows up"): three lines tall, the name sat on its foot so
+  /// extra lines climb. On the album and playlist heads (`.room`) it is the website's stacked
+  /// title's box, holding nothing more (`RecordName.Stacked`). Every other head hugs its name.
   private let titleRoom = UIView()
   private var titleRoomHeight: NSLayoutConstraint?
-  /// The lit head's whole name, refitted to its room whenever the width is known.
+  /// The name in its room, sat on the foot (the artist head, the classic head).
+  private var roomConstraints: [NSLayoutConstraint] = []
+  /// The stacked name: centred in its box at its balanced width, its foot hanging over the gap.
+  private var stackedConstraints: [NSLayoutConstraint] = []
+  private var stackedWidth: NSLayoutConstraint?
+  /// The lit head's whole name, refitted whenever the width is known.
   private var roomName: String?
-  /// The voice the name is set in while it fits three lines: the page title on an album or
-  /// playlist, the hero name on an artist.
-  private var roomStyle: CassetteTextStyle = .pageTitle
-  private var roomLineHeight: CGFloat = 0.92
+  /// The artist head's voice while the name fits three lines (the album and playlist heads fit
+  /// their own size, `RecordName.stacked`).
+  private var roomStyle: CassetteTextStyle = .heroName
+  private var roomLineHeight: CGFloat = 0.9
 
   private enum HeroLayout {
     case classic
@@ -664,13 +824,24 @@ class GenericDetailTableHeader: UIView {
     let room = titleRoom.heightAnchor.constraint(greaterThanOrEqualToConstant: 0)
     room.priority = UILayoutPriority(999)
     titleRoomHeight = room
-    NSLayoutConstraint.activate([
+    roomConstraints = [
       titleLabel.bottomAnchor.constraint(equalTo: titleRoom.bottomAnchor),
       titleLabel.leadingAnchor.constraint(equalTo: titleRoom.leadingAnchor),
       titleLabel.trailingAnchor.constraint(equalTo: titleRoom.trailingAnchor),
       titleLabel.topAnchor.constraint(greaterThanOrEqualTo: titleRoom.topAnchor),
       hug,
-    ])
+    ]
+    // the stacked name: the box is the website's, the label a drop taller (StackedNameLabel)
+    let stackedWidth = titleLabel.widthAnchor.constraint(equalToConstant: 0)
+    stackedWidth.priority = UILayoutPriority(999)
+    self.stackedWidth = stackedWidth
+    stackedConstraints = [
+      titleLabel.topAnchor.constraint(equalTo: titleRoom.topAnchor),
+      titleLabel.centerXAnchor.constraint(equalTo: titleRoom.centerXAnchor),
+      titleLabel.widthAnchor.constraint(lessThanOrEqualTo: titleRoom.widthAnchor),
+      stackedWidth,
+    ]
+    NSLayoutConstraint.activate(roomConstraints)
     contentColumn.addArrangedSubview(titleRoom)
     contentColumn.addArrangedSubview(nameTextField)
     contentColumn.addArrangedSubview(subtitleButton)
@@ -954,6 +1125,7 @@ class GenericDetailTableHeader: UIView {
           lineText,
           .answer,
           color: tint.text,
+          alignment: layout == .room ? .center : .natural,
           lineHeightMultiple: 1.05
         )
         // E-record-head (design wave 6): on a lit record head the artist is one line, cut with an
@@ -1014,7 +1186,8 @@ class GenericDetailTableHeader: UIView {
       infoLabel.attributedText = NSAttributedString.cassette(
         infoText,
         .meta,
-        color: .cassette(.textSecondary)
+        color: .cassette(.textSecondary),
+        alignment: layout == .room ? .center : .natural
       )
     } else {
       infoLabel.attributedText = nil
@@ -1045,10 +1218,11 @@ class GenericDetailTableHeader: UIView {
       contentColumn.setCustomSpacing(CassetteTheme.Spacing.lg, after: infoLabel)
     }
 
-    // phone-taste: the lit styles read left-aligned under a centred cover. Their labels
-    // carry natural alignment in their attributed text (with the line height), so the
+    // The album and playlist heads are centred under their cover, as the website's stacked head
+    // is (the founder, 2026-11-17 and 2026-12-02); the artist head reads left-aligned. The lit
+    // labels carry their alignment in their attributed text (with the line height), so the
     // label-wide alignment is only set for the classic header.
-    let centred = isCompactWidth && !layout.isLit
+    let centred = isCompactWidth && !layout.isArtist
     let textAlignment: NSTextAlignment = centred ? .center : .left
     if !layout.isLit {
       titleLabel.textAlignment = textAlignment
@@ -1077,10 +1251,12 @@ class GenericDetailTableHeader: UIView {
   /// The title in the header's voice: today's Barlow Bold 30, the room's 36pt ExtraBold
   /// capitals, or the artist hero's 46pt name with a soft shadow.
   private func applyTitle(name: String, layout: HeroLayout) {
+    useStackedName(layout == .room)
     switch layout {
     case .classic:
       roomName = nil
       titleRoomHeight?.isActive = false
+      titleLabel.drop = 0
       titleLabel.attributedText = nil
       titleLabel.font = UIFont.cassette(.heroTitle)
       titleLabel.textColor = UIColor.cassette(.textPrimary)
@@ -1092,11 +1268,8 @@ class GenericDetailTableHeader: UIView {
       titleLabel.accessibilityLabel = nil
       titleLabel.layer.shadowOpacity = 0
     case .room:
-      // Line height 0.92 as in the mock. Unverified on a device: if the caps clip at the
-      // top, drop the multiple and use a small baselineOffset instead.
+      // the website's stacked title (RecordName.stacked): its size, line and box are its own
       roomName = name
-      roomStyle = .pageTitle
-      roomLineHeight = 0.92
       titleLabel.adjustsFontSizeToFitWidth = false
       titleLabel.accessibilityLabel = name
       titleLabel.layer.shadowOpacity = 0
@@ -1122,13 +1295,34 @@ class GenericDetailTableHeader: UIView {
   /// The width the lit head's name was last fitted to.
   private var lastRoomWidth: CGFloat = 0
 
-  /// E-record-head (`RecordName`): the name in its voice on the foot of a three-line room; past
-  /// that at the section heading's voice, its floor, on every line it needs, the room growing
-  /// with it. Never cut.
+  /// Swaps the name's constraints between the room (sat on its foot) and the stacked box.
+  private func useStackedName(_ stacked: Bool) {
+    if stacked {
+      NSLayoutConstraint.deactivate(roomConstraints)
+      NSLayoutConstraint.activate(stackedConstraints)
+    } else {
+      NSLayoutConstraint.deactivate(stackedConstraints)
+      NSLayoutConstraint.activate(roomConstraints)
+    }
+  }
+
+  /// E-record-head (`RecordName`). The album and playlist heads: the website's stacked title,
+  /// fitted to the column, centred and balanced, its box exactly its lines. The artist head: the
+  /// name in its voice on the foot of a three-line room. Past three lines either steps down to the
+  /// section heading's voice, its floor, on every line it needs. Never cut.
   private func fitRoomTitle(width: CGFloat) {
     guard let name = roomName, width > 0 else { return }
     lastRoomWidth = width
     let ink = UIColor.cassette(.textPrimary)
+    if heroLayout == .room {
+      let stacked = RecordName.stacked(name, width: width, color: ink)
+      RecordName.show(stacked, in: titleLabel)
+      titleLabel.preferredMaxLayoutWidth = stacked.width
+      stackedWidth?.constant = stacked.width
+      titleRoomHeight?.constant = stacked.height
+      titleRoomHeight?.isActive = true
+      return
+    }
     let lineHeight = roomLineHeight
     let fit = RecordName.fit(name, voice: roomStyle, width: width) { style, words in
       NSAttributedString.cassette(words, style, color: ink, lineHeightMultiple: lineHeight)
