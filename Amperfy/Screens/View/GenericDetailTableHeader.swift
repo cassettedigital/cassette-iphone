@@ -29,23 +29,21 @@ import UIKit
 /// album, playlist, mix and artist heads fit their name here (a station's name wraps in full under
 /// its cover, as the website's station page does: no room, never cut).
 ///
-/// On the artist head the name sits on the foot of a room three of its lines tall, so what's under
-/// it stays in one place and extra lines climb (`fit`). The album, playlist and mix heads draw the
-/// website's stacked title instead, fitted big and holding no room (`stacked`, the navigator's
-/// call on 2026-12-02: the room left a hole under the cover for every short name). Either way a
-/// name that needs more than three lines steps down to the section heading's voice (the shout),
-/// its floor, and wraps for every line it needs: never an ellipsis on a record's own page.
-/// Shelves and grids still cut a long name to their lines.
+/// No head holds a room for its name any more (the navigator's calls on 2026-12-02: a room three
+/// lines tall left a hole under the cover or the fan for every short name). The album, playlist
+/// and mix heads draw the website's stacked title, fitted big (`stacked`); the artist head draws
+/// its name in the hero voice (`fit`). Either way the name meets its picture, a long one pushes
+/// what's under it down, and a name that needs more than three lines steps down to the section
+/// heading's voice (the shout), its floor, and wraps for every line it needs: never an ellipsis on
+/// a record's own page. Shelves and grids still cut a long name to their lines.
 enum RecordName {
   struct Fit {
     /// The name, in its voice or at the floor.
     let text: NSAttributedString
-    /// Three lines of the voice, or every line the name needs at the floor, whichever is taller.
-    let room: CGFloat
   }
 
-  /// Fits `name` to `width`; `set` draws words in a voice, with the caller's colour, line height
-  /// and alignment.
+  /// Fits `name` to `width` in `voice`, or at the floor past three lines; `set` draws words in a
+  /// voice, with the caller's colour, line height and alignment.
   static func fit(
     _ name: String,
     voice: CassetteTextStyle,
@@ -60,13 +58,12 @@ enum RecordName {
         context: nil
       ).height)
     }
-    let room = height(set(voice, "A\nA\nA"))
+    let threeLines = height(set(voice, "A\nA\nA"))
     let whole = set(voice, name)
-    if height(whole) <= room + 1 {
-      return Fit(text: whole, room: room)
+    if height(whole) <= threeLines + 1 {
+      return Fit(text: whole)
     }
-    let floor = set(.shout, name)
-    return Fit(text: floor, room: max(room, height(floor)))
+    return Fit(text: set(.shout, name))
   }
 
   /// Shows a fitted name in `label`: every line, wrapped at words, never cut.
@@ -710,17 +707,14 @@ class GenericDetailTableHeader: UIView {
     static let photoHeight: CGFloat = 400
     /// The name climbs this far up into the photo's faded foot.
     static let photoOverlap: CGFloat = 92
-    /// Space between the fan and the name.
-    static let fanToHead: CGFloat = 22
   }
 
-  /// The name's holder. On the artist head it is the name's room (R2-head.long-name, the
-  /// founder's pick on 2026-11-24, "B. Grows up"): three lines tall, the name sat on its foot so
-  /// extra lines climb. On the album and playlist heads (`.room`) it is the website's stacked
-  /// title's box, holding nothing more (`RecordName.Stacked`). Every other head hugs its name.
+  /// The name's holder. On the album and playlist heads (`.room`) it is the website's stacked
+  /// title's box, holding nothing more (`RecordName.Stacked`). Every other head, the artist's
+  /// included, hugs its name: no room is held (the navigator's call on 2026-12-02).
   private let titleRoom = UIView()
   private var titleRoomHeight: NSLayoutConstraint?
-  /// The name in its room, sat on the foot (the artist head, the classic head).
+  /// The name hugged by its holder (the artist head, the classic head).
   private var roomConstraints: [NSLayoutConstraint] = []
   /// The stacked name: centred in its box at its balanced width, its foot hanging over the gap.
   private var stackedConstraints: [NSLayoutConstraint] = []
@@ -1008,9 +1002,10 @@ class GenericDetailTableHeader: UIView {
     switch layout {
     case .room:
       mainStack.spacing = Room.coverToTitle
-    case .artistFan:
-      mainStack.spacing = ArtistHero.fanToHead
-    case .classic, .artistPhoto, .artistCircle:
+    case .artistCircle, .artistFan:
+      // the record head's gap under its picture (the navigator's call on 2026-12-02)
+      mainStack.spacing = Room.coverToTitle
+    case .artistPhoto, .classic:
       mainStack.spacing = compact ? CassetteTheme.Spacing.md : CassetteTheme.Spacing.xl
     }
     // The page gutter: 22 in the lit styles, today's 25 otherwise. The top margin is
@@ -1169,7 +1164,7 @@ class GenericDetailTableHeader: UIView {
           lineText,
           .answer,
           color: tint.text,
-          alignment: layout == .room ? .center : .natural,
+          alignment: .center,
           lineHeightMultiple: 1.05
         )
         // E-record-head (design wave 6): on a lit record head the artist is one line, cut with an
@@ -1231,7 +1226,7 @@ class GenericDetailTableHeader: UIView {
         infoText,
         .meta,
         color: .cassette(.textSecondary),
-        alignment: layout == .room ? .center : .natural
+        alignment: .center
       )
     } else {
       infoLabel.attributedText = nil
@@ -1262,11 +1257,11 @@ class GenericDetailTableHeader: UIView {
       contentColumn.setCustomSpacing(CassetteTheme.Spacing.lg, after: infoLabel)
     }
 
-    // The album and playlist heads are centred under their cover, as the website's stacked head
-    // is (the founder, 2026-11-17 and 2026-12-02); the artist head reads left-aligned. The lit
-    // labels carry their alignment in their attributed text (with the line height), so the
-    // label-wide alignment is only set for the classic header.
-    let centred = isCompactWidth && !layout.isArtist
+    // Every head is centred under its picture on a phone, as the website's album and artist pages
+    // are below 760 (the founder, 2026-11-17; the navigator, 2026-12-02). The lit labels carry
+    // their alignment in their attributed text (with the line height), so the label-wide
+    // alignment is only set for the classic header.
+    let centred = isCompactWidth
     let textAlignment: NSTextAlignment = centred ? .center : .left
     if !layout.isLit {
       titleLabel.textAlignment = textAlignment
@@ -1367,15 +1362,21 @@ class GenericDetailTableHeader: UIView {
       titleRoomHeight?.isActive = true
       return
     }
+    // the artist head: the hero voice, centred as the website's artist page is below 760, and no
+    // room held: the name meets the fan or the circle and a long one pushes the rest down
     let lineHeight = roomLineHeight
     let fit = RecordName.fit(name, voice: roomStyle, width: width) { style, words in
-      NSAttributedString.cassette(words, style, color: ink, lineHeightMultiple: lineHeight)
+      NSAttributedString.cassette(
+        words,
+        style,
+        color: ink,
+        alignment: .center,
+        lineHeightMultiple: lineHeight
+      )
     }
     RecordName.show(fit, in: titleLabel)
-    // the label's own height comes from this width too, so the room can only ever grow to it
     titleLabel.preferredMaxLayoutWidth = width
-    titleRoomHeight?.constant = fit.room
-    titleRoomHeight?.isActive = true
+    titleRoomHeight?.isActive = false
   }
 
   /// The lit styles' rhythm: title to line 6, line to meta 10 (meta 10 under the title
