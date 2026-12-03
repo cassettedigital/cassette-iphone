@@ -1928,16 +1928,6 @@ final class SearchTopResultCell: UITableViewCell {
 
     imageHost.translatesAutoresizingMaskIntoConstraints = false
     imageHost.isUserInteractionEnabled = false
-    imageHost.layer.shadowColor = UIColor.black.cgColor
-    imageHost.layer.shadowOpacity = 0
-    imageHost.layer.shadowRadius = 12
-    imageHost.layer.shadowOffset = CGSize(width: 0, height: 10)
-    imageHost.layer.shadowPath = UIBezierPath(ovalIn: CGRect(
-      x: 0,
-      y: 0,
-      width: Self.imageSide,
-      height: Self.imageSide
-    )).cgPath
     artworkView.translatesAutoresizingMaskIntoConstraints = false
     imageHost.addSubview(artworkView)
     imageHost.addSubview(placeholderView)
@@ -2003,12 +1993,32 @@ final class SearchTopResultCell: UITableViewCell {
     applyBorderColor()
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
       self.applyBorderColor()
+      self.applyPhotoShadow()
     }
   }
 
   /// The card's faint inner ring (`.topResult` inset 1px at 6%).
   private func applyBorderColor() {
     card.layer.borderColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.06).cgColor
+  }
+
+  /// Whether the picture is the artist's own photo, which alone wears a shadow here.
+  private var showsPhotoShadow = false
+
+  /// The one cover shadow (`CoverShadow`, round 1202; it was black 0.45, radius 12, down 10)
+  /// under an artist's own photo, laid for the paper; none under a record or a drawn picture.
+  private func applyPhotoShadow() {
+    guard showsPhotoShadow else {
+      imageHost.layer.shadowOpacity = 0
+      return
+    }
+    CoverShadow.apply(
+      to: imageHost.layer,
+      bounds: CGRect(x: 0, y: 0, width: Self.imageSide, height: Self.imageSide),
+      cornerRadius: 0,
+      oval: true,
+      traits: traitCollection
+    )
   }
 
   override func prepareForReuse() {
@@ -2052,17 +2062,18 @@ final class SearchTopResultCell: UITableViewCell {
     if top.showsPhoto, case let .artist(artist) = top.kind {
       artworkView.shape = .circle
       artworkView.display(theme: theme, container: artist)
-      imageHost.layer.shadowOpacity = 0.45
+      showsPhotoShadow = true
     } else if let coverAlbum = top.coverAlbum {
       artworkView.shape = .rounded(.small)
       artworkView.display(theme: theme, container: coverAlbum, cornerRadius: .small)
-      imageHost.layer.shadowOpacity = 0
+      showsPhotoShadow = false
     } else {
       artworkView.isHidden = true
       placeholderView.image = UIImage.getGeneratedArtwork(theme: theme, artworkType: .artist)
       placeholderView.isHidden = false
-      imageHost.layer.shadowOpacity = 0
+      showsPhotoShadow = false
     }
+    applyPhotoShadow()
 
     // The light: the record's glow behind the card, and its colour on the typed letters
     // (the neutral tint until the cover is read; never orange).

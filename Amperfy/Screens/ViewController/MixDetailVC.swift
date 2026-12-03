@@ -285,17 +285,18 @@ final class MixHeroView: UIView {
   private let mix: HomeManager.MadeForYouMix
   private let glowClip = UIView()
   private let glow = CoverGlowView(recipe: .page)
-  private let tintShadow = UIView()
-  private let depthShadow = UIView()
+  /// The cover's one shadow (`CoverShadow`), behind the picture.
+  private let coverShadow = UIView()
   private let art = UIView()
   private var coverViews: [UIImageView] = []
-  private let titleLabel = UILabel()
+  private let titleLabel = StackedNameLabel()
   private let answerLabel = UILabel()
   private let metaLabel = UILabel()
   private let playPill = LibraryElementDetailTableHeaderView.makePlayPill()
   private let shufflePill = LibraryElementDetailTableHeaderView.makeShufflePill()
-  /// The head's keys, the website's row (design wave 6): Shuffle gives up its word first.
-  private let keyRow = CassetteKeyRow(alignment: .leading)
+  /// The head's keys, the website's row (design wave 6), centred under the name as the website's
+  /// stacked head has them: Shuffle gives up its word first.
+  private let keyRow = CassetteKeyRow(alignment: .center)
   private var tint: CoverTint = .neutral
 
   init(mix: HomeManager.MadeForYouMix, songs: [AbstractPlayable]) {
@@ -311,19 +312,17 @@ final class MixHeroView: UIView {
     glowClip.addSubview(glow)
     addSubview(glowClip)
 
-    for shadow in [tintShadow, depthShadow] {
-      shadow.isUserInteractionEnabled = false
-      shadow.backgroundColor = .clear
-      addSubview(shadow)
+    // the one cover shadow (round 1202), in place of the October pair (the record's colour at
+    // full strength, radius 30 down 30, with black 0.5, radius 9 down 8)
+    coverShadow.isUserInteractionEnabled = false
+    coverShadow.backgroundColor = .clear
+    addSubview(coverShadow)
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (
+      self: Self,
+      _: UITraitCollection
+    ) in
+      self.layCoverShadow()
     }
-    tintShadow.layer.shadowOpacity = 1
-    tintShadow.layer.shadowRadius = 30
-    tintShadow.layer.shadowOffset = CGSize(width: 0, height: 30)
-    tintShadow.layer.shadowColor = UIColor.black.cgColor
-    depthShadow.layer.shadowColor = UIColor.black.cgColor
-    depthShadow.layer.shadowOpacity = 0.5
-    depthShadow.layer.shadowRadius = 9
-    depthShadow.layer.shadowOffset = CGSize(width: 0, height: 8)
 
     art.clipsToBounds = true
     art.layer.cornerRadius = CassetteRadius.small
@@ -382,13 +381,8 @@ final class MixHeroView: UIView {
     let artFrame = CGRect(x: (width - side) / 2, y: topInset, width: side, height: side)
     art.frame = artFrame
     layoutCovers()
-    for shadow in [tintShadow, depthShadow] {
-      shadow.frame = artFrame
-      shadow.layer.shadowPath = UIBezierPath(
-        roundedRect: shadow.bounds,
-        cornerRadius: CassetteRadius.small
-      ).cgPath
-    }
+    coverShadow.frame = artFrame
+    layCoverShadow()
 
     let textWidth = max(0, width - 2 * Self.gutter)
     var y = artFrame.maxY + 24
@@ -428,27 +422,32 @@ final class MixHeroView: UIView {
     return height
   }
 
-  /// Sets the name for `width` (the page-title voice, or its floor) and returns its fit.
-  private func fitTitle(width: CGFloat) -> RecordName.Fit {
-    let ink = UIColor.cassette(.textPrimary)
-    let fit = RecordName.fit(mix.title, voice: .pageTitle, width: width) { style, words in
-      NSAttributedString.cassette(words, style, color: ink, uppercase: true)
-    }
-    RecordName.show(fit, in: titleLabel)
-    return fit
-  }
-
-  /// The record's colour and glow (`DetailCoverLighter`).
+  /// The record's colour and glow (`DetailCoverLighter`). The shadow is the one cover shadow,
+  /// never the record's colour.
   func applyLight(tint: CoverTint, glow image: UIImage?, key: String) {
     self.tint = tint
     glow.show(image: image, key: key)
-    tintShadow.layer.shadowColor = tint.shadow(0.4).cgColor
     applyAnswerColor()
+  }
+
+  /// Lays the cover's one shadow for its frame and the paper (`CoverShadow`).
+  private func layCoverShadow() {
+    CoverShadow.apply(
+      to: coverShadow.layer,
+      bounds: coverShadow.bounds,
+      cornerRadius: CassetteRadius.small,
+      traits: traitCollection
+    )
   }
 
   private func applyAnswerColor() {
     guard let subtitle = mix.subtitle else { return }
-    answerLabel.attributedText = NSAttributedString.cassette(subtitle, .answer, color: tint.text)
+    answerLabel.attributedText = NSAttributedString.cassette(
+      subtitle,
+      .answer,
+      color: tint.text,
+      alignment: .center
+    )
   }
 
   // MARK: Art

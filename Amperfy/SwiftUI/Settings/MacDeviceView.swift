@@ -133,7 +133,8 @@ import SwiftUI
                 side: 150,
                 radius: CassetteRadius.artworkTile
               )
-              .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 18)
+              // the one cover shadow (round 1202; it was black 0.5, radius 20, down 18)
+              .cassetteCoverShadow(cornerRadius: CassetteRadius.artworkTile)
               .offset(y: index == 1 ? -14 : 0)
               .zIndex(index == 1 ? 1 : 0)
             }

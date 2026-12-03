@@ -150,11 +150,11 @@ const tasteType = Object.fromEntries(
     return [k, { face: tasteFace(r.face), weight: r.weight, size: r.size, line: v.line ?? 1.05, track: +((r.kern ?? 0) / r.size).toFixed(5), upper: !!r.upper, ...(r.italic ? { italic: true } : {}) }];
   }),
 );
-// the twenty-two roles each name a taste role (generated for the web) or, for the phones' tab bar, the kit's own
+// the twenty-three roles each name a taste role (generated for the web) or, for the phones' tab bar, the kit's own
 for (const [k] of Object.entries(T.roles).filter(([k]) => k !== "$about")) {
   if (!(k in tasteType) && !(k in t.type) && k !== "tab") throw new Error(`taste.roles.${k} names no type role`);
 }
-if (Object.keys(T.roles).filter((k) => k !== "$about").length !== 22) throw new Error("taste.roles holds the twenty-two roles");
+if (Object.keys(T.roles).filter((k) => k !== "$about").length !== 23) throw new Error("taste.roles holds the twenty-three roles");
 // a fixed size, or a fluid one held between two: by the window (vw) or by the page's size container (cqi)
 const sizeOf = (z) => (typeof z === "number" ? `${z}px` : `clamp(${z.min}px, ${z.vw != null ? `${z.vw}vw` : `${z.cqi}cqi`}, ${z.max}px)`);
 const smallest = (z) => (typeof z === "number" ? z : z.min);
@@ -332,10 +332,35 @@ const washCss = [
   `  --wash-lift: ${WA.motion.lift}ms;`,
   `  --wash-change: ${WA.motion.change}ms;`,
 ];
+// the one shadow under a cover (round 1202): the website's --cover-shadow, a CSS box-shadow's numbers
+const SH = t.shadow.cover;
+{
+  for (const k of ["y", "blur", "spread"]) if (typeof SH[k] !== "number") throw new Error(`shadow.cover.${k} is a number of px`);
+  if (!(SH.blur > 0 && SH.spread <= 0)) throw new Error("shadow.cover: a blur over 0 and a spread of 0 or less (the phones can only draw the shape smaller)");
+  for (const paper of ["light", "dark"]) {
+    const c = SH[paper];
+    if (!/^#[0-9A-Fa-f]{6}$/.test(c?.hex ?? "") || !(c.alpha > 0 && c.alpha <= 1)) throw new Error(`shadow.cover.${paper} is a #rrggbb hex and an alpha over 0, up to 1`);
+  }
+  if (!SH.why) throw new Error("shadow.cover says why (its why)");
+}
+const shadowRgba = ({ hex, alpha }) => `rgba(${rgbHex(hex).join(", ")}, ${alpha})`;
+const shadowCss = [
+  "  /* the one shadow under a cover (tokens.json shadow.cover, the website's F7): its geometry, and its colour on each paper.",
+  "     The taste frames put them together as --cover-shadow */",
+  `  --shadow-cover: 0 ${SH.y}px ${SH.blur}px ${SH.spread}px;`,
+  `  --shadow-cover-light: ${shadowRgba(SH.light)};`,
+  `  --shadow-cover-dark: ${shadowRgba(SH.dark)};`,
+];
 const DN = t.density;
 const CR = t.corner;
 if (CR.card.page !== T.radius.card) throw new Error(`corner.card.page (${CR.card.page}) is the website's card corner, taste.radius.card (${T.radius.card})`);
 if (CR.card.compact !== t.radius.card || CR.card.phone !== t.radius.card) throw new Error(`corner.card.compact and .phone (${CR.card.compact}, ${CR.card.phone}) are the kit's card corner, radius.card (${t.radius.card})`);
+// the rooms held still (round 2's "Holding still"): each is today's number with its reason, and a room in px is on the
+// spacing list or a line of its own (the meta face's line)
+const HD = t.hold;
+for (const [k, v] of Object.entries(HD ?? {}).filter(([k]) => k !== "$about")) if (!v.why) throw new Error(`hold.${k} says why it is held (its why)`);
+if (!SP.list.includes(HD.growBy.px)) throw new Error(`hold.growBy (${HD.growBy.px}) is a row gap on the spacing list`);
+if (!(HD.caption.shelf >= 1 && HD.caption.grid >= HD.caption.shelf)) throw new Error("hold.caption: a shelf's lines, then a grid's, a grid never fewer");
 const DENSITIES = ["page", "compact", "phone"];
 for (const d of Object.keys(DN).filter((k) => k !== "$about")) if (!DENSITIES.includes(d)) throw new Error(`density.${d}: the densities are ${DENSITIES.join(", ")}`);
 for (const [k, step] of Object.entries(CT.steps)) {
@@ -411,9 +436,18 @@ const sys = [
   `  --corner-card: ${CR.card.page}px;`,
   `  --corner-picture: ${CR.pictureCard}px;`,
   `  --corner-panel: ${CR.panel}px;`,
+  "  /* the rooms held still (round 2's Holding still): a passing line's room, a name's, a caption's lines, the rails */",
+  `  --hold-line: ${HD.line.px}px;`,
+  `  --hold-stacked-lines: ${HD.stackedLines.lines};`,
+  `  --hold-grow-by: ${HD.growBy.px}px;`,
+  `  --hold-caption-shelf: ${HD.caption.shelf};`,
+  `  --hold-caption-grid: ${HD.caption.grid};`,
+  `  --hold-rail: ${sizeOf(HD.rail)};`,
+  `  --hold-aside: ${sizeOf(HD.aside)};`,
   "  /* layers */",
   ...Object.entries(LA).filter(([k]) => k !== "$about").map(([k, v]) => `  --layer-${kebab(k)}: ${v};`),
   ...washCss,
+  ...shadowCss,
   "}",
   "",
   "/* the compact density: the account panes and the Mac and Windows windows (their frames stamp it) */",
@@ -444,6 +478,7 @@ const scales = {
   motion: { curves: M.curves, durations: M.durations, retired: M.retired },
   layers: Object.fromEntries(Object.entries(LA).filter(([k]) => k !== "$about")),
   corner: { card: CR.card, pictureCard: CR.pictureCard, panel: CR.panel },
+  hold: { line: HD.line.px, stackedLines: HD.stackedLines.lines, growBy: HD.growBy.px, caption: { shelf: HD.caption.shelf, grid: HD.caption.grid }, rail: { ...HD.rail, css: sizeOf(HD.rail), why: undefined }, aside: { ...HD.aside, css: sizeOf(HD.aside), why: undefined } },
   density: Object.fromEntries(Object.entries(DN).filter(([k]) => k !== "$about")),
   roles: Object.fromEntries(
     Object.entries(T.roles)
@@ -457,6 +492,7 @@ const scales = {
   type: { floor: T.floor, appFloor: T.appFloor },
   // the room's neutral resolved to its colour, so the web's room math reads one value
   wash: { room: { ...WA.room, neutral: t.color[WA.room.neutral].hex }, light: WA.light, glass: WA.glass, motion: WA.motion },
+  shadow: { cover: { y: SH.y, blur: SH.blur, spread: SH.spread, light: SH.light, dark: SH.dark } },
 };
 put(
   "packages/cassette-kit/src/system.generated.ts",
@@ -557,6 +593,28 @@ sw.push(
   `    public static let pictureCard: CGFloat = ${CR.pictureCard}`,
   `    public static let panel: CGFloat = ${CR.panel}`,
   "  }",
+  "  /// The rooms a phone holds still (tokens.json `hold`): a passing line's room, a name's lines with the picture on top,",
+  "  /// the least a grown head grows, a caption's lines in a shelf and in a grid.",
+  "  public enum Hold {",
+  `    public static let line: CGFloat = ${HD.line.px}`,
+  `    public static let stackedLines: Int = ${HD.stackedLines.lines}`,
+  `    public static let growBy: CGFloat = ${HD.growBy.px}`,
+  `    public static let captionShelf: Int = ${HD.caption.shelf}`,
+  `    public static let captionGrid: Int = ${HD.caption.grid}`,
+  "  }",
+  "  /// One shadow under a cover (tokens.json `shadow`, the website's --cover-shadow): a CSS box-shadow's numbers, and its",
+  "  /// colour and alpha on each paper. A layer draws it on the cover's path inset by -spread, its radius blur / 2.",
+  "  public enum Shadow {",
+  "    public enum Cover {",
+  `      public static let y: CGFloat = ${SH.y}`,
+  `      public static let blur: CGFloat = ${SH.blur}`,
+  `      public static let spread: CGFloat = ${SH.spread}`,
+  `      public static let light: UInt32 = ${hexInt(SH.light.hex)}`,
+  `      public static let lightAlpha: CGFloat = ${SH.light.alpha}`,
+  `      public static let dark: UInt32 = ${hexInt(SH.dark.hex)}`,
+  `      public static let darkAlpha: CGFloat = ${SH.dark.alpha}`,
+  "    }",
+  "  }",
   "  /// How things move (tokens.json `motion`): a curve's four numbers, and durations in seconds.",
   "  public struct Curve: Sendable { public let x1: Double; public let y1: Double; public let x2: Double; public let y2: Double }",
   "  public enum Motion {",
@@ -629,6 +687,16 @@ kt.push(
   `        const val liftMs: Int = ${WA.motion.lift}`,
   `        const val changeMs: Int = ${WA.motion.change}`,
   "    }",
+  "    /** One shadow under a cover (tokens.json shadow, the website's --cover-shadow): a CSS box-shadow's numbers in dp, and its colour on each paper. */",
+  "    object Shadow {",
+  "        object Cover {",
+  `            const val y: Float = ${SH.y}f`,
+  `            const val blur: Float = ${SH.blur}f`,
+  `            const val spread: Float = ${SH.spread}f`,
+  `            const val light: Long = 0x${Math.round(SH.light.alpha * 255).toString(16).toUpperCase().padStart(2, "0")}${SH.light.hex.slice(1).toUpperCase()}`,
+  `            const val dark: Long = 0x${Math.round(SH.dark.alpha * 255).toString(16).toUpperCase().padStart(2, "0")}${SH.dark.hex.slice(1).toUpperCase()}`,
+  "        }",
+  "    }",
 );
 kt.push("    object Opacity {");
 for (const [k, v] of Object.entries(t.opacity)) kt.push(`        const val ${k}: Float = ${v}f`);
@@ -686,6 +754,15 @@ kt.push(
   `        const val card: Float = ${CR.card.phone}f`,
   `        const val pictureCard: Float = ${CR.pictureCard}f`,
   `        const val panel: Float = ${CR.panel}f`,
+  "    }",
+  "    /** The rooms a phone holds still (tokens.json `hold`): a passing line's room, a name's lines with the picture on",
+  "        top, the least a grown head grows, a caption's lines in a shelf and in a grid. */",
+  "    object Hold {",
+  `        const val line: Float = ${HD.line.px}f`,
+  `        const val stackedLines: Int = ${HD.stackedLines.lines}`,
+  `        const val growBy: Float = ${HD.growBy.px}f`,
+  `        const val captionShelf: Int = ${HD.caption.shelf}`,
+  `        const val captionGrid: Int = ${HD.caption.grid}`,
   "    }",
   "    /** How things move (tokens.json `motion`): a curve's four numbers, and durations in milliseconds. */",
   "    data class Curve(val x1: Float, val y1: Float, val x2: Float, val y2: Float)",
@@ -819,6 +896,11 @@ put(`${FORK}/CassetteKitTokens.swift`, sw.join("\n"));
     light.push(`    <item name="kit_type_${snake(k)}_tracking" format="float" type="dimen">${num((v.kern ?? 0) / v.size)}</item>`);
   }
   for (const [k, v] of Object.entries(t.shape)) light.push(`    <item name="kit_shape_${snake(k)}" format="float" type="dimen">${num(v)}</item>`);
+  // the one shadow under a cover (tokens.json shadow): its geometry, and its colour on each paper (CoverShadowView)
+  for (const k of ["y", "blur", "spread"]) light.push(`    <dimen name="kit_shadow_cover_${k}">${num(SH[k])}dp</dimen>`);
+  const argb = ({ hex, alpha }) => `#${Math.round(alpha * 255).toString(16).toUpperCase().padStart(2, "0")}${hex.slice(1).toUpperCase()}`;
+  light.push(`    <color name="kit_shadow_cover">${argb(SH.light)}</color>`);
+  dark.push(`    <color name="kit_shadow_cover">${argb(SH.dark)}</color>`);
   put(`${RES}/values/cassette_kit.xml`, xml(light));
   put(`${RES}/values-night/cassette_kit.xml`, xml(dark));
 }

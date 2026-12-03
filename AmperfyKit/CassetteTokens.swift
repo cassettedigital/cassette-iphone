@@ -132,6 +132,88 @@ extension Color {
   }
 }
 
+// MARK: - CoverShadow
+
+/// The one shadow under a cover (tokens.json `shadow.cover`, the website's --cover-shadow; round
+/// 1202, the founder: "Is there a standard we can converge back to?"): down 22 with a 44 blur, its
+/// shape the cover drawn 20 smaller each way, so it shows under the foot and hardly at the sides; a
+/// warm brown at 0.5 on the light paper, black at 0.72 on the dark. It is never the record's
+/// colour. A layer has no spread, so the shadow's path is the cover's inset by it, and its radius
+/// is half the blur.
+public enum CoverShadow {
+  private typealias Token = CassetteKitTokens.Shadow.Cover
+
+  /// The shadow's colour at full strength on each paper; `opacity(for:)` is its alpha.
+  public static let color = UIColor.cassetteFollowing(dark: Token.dark, light: Token.light)
+
+  /// The shadow's alpha on the paper `traits` read (an unknown appearance reads dark, as `color` does).
+  public static func opacity(for traits: UITraitCollection) -> CGFloat {
+    traits.userInterfaceStyle == .light ? Token.lightAlpha : Token.darkAlpha
+  }
+
+  /// The shadow's shape for a cover filling `bounds`: the cover drawn `-spread` smaller each way,
+  /// its corner as much smaller (a CSS box-shadow's negative spread), or nothing when that leaves
+  /// no shape.
+  public static func path(for bounds: CGRect, cornerRadius: CGFloat, oval: Bool = false) -> CGPath {
+    let inset = -Token.spread
+    let shape = bounds.insetBy(dx: inset, dy: inset)
+    guard shape.width > 0, shape.height > 0 else { return CGPath(rect: .zero, transform: nil) }
+    if oval { return UIBezierPath(ovalIn: shape).cgPath }
+    return UIBezierPath(roundedRect: shape, cornerRadius: max(0, cornerRadius - inset)).cgPath
+  }
+
+  /// Lays the shadow on `layer` for a cover filling `bounds` (in the layer's own space), on the
+  /// paper `traits` read. Call it again when the paper changes: a layer's colour doesn't follow.
+  public static func apply(
+    to layer: CALayer,
+    bounds: CGRect,
+    cornerRadius: CGFloat,
+    oval: Bool = false,
+    traits: UITraitCollection
+  ) {
+    layer.shadowPath = path(for: bounds, cornerRadius: cornerRadius, oval: oval)
+    layer.shadowColor = color.resolvedColor(with: traits).cgColor
+    layer.shadowOpacity = Float(opacity(for: traits))
+    layer.shadowRadius = Token.blur / 2
+    layer.shadowOffset = CGSize(width: 0, height: Token.y)
+  }
+}
+
+extension View {
+  /// The one cover shadow (`CoverShadow`) under a SwiftUI cover with `cornerRadius`: the cover's
+  /// shape drawn smaller by the spread, blurred and dropped behind it.
+  public func cassetteCoverShadow(cornerRadius: CGFloat) -> some View {
+    background(CoverShadowBackground(cornerRadius: cornerRadius))
+  }
+}
+
+// MARK: - CoverShadowBackground
+
+private struct CoverShadowBackground: View {
+  let cornerRadius: CGFloat
+  @Environment(\.colorScheme)
+  private var scheme
+
+  var body: some View {
+    let drop = CassetteKitTokens.Shadow.Cover.y
+    let blur = CassetteKitTokens.Shadow.Cover.blur
+    let inset = -CassetteKitTokens.Shadow.Cover.spread
+    let traits = UITraitCollection(userInterfaceStyle: scheme == .light ? .light : .dark)
+    GeometryReader { geo in
+      RoundedRectangle(cornerRadius: max(0, cornerRadius - inset), style: .continuous)
+        .fill(Color(uiColor: CoverShadow.color.resolvedColor(with: traits)))
+        .opacity(CoverShadow.opacity(for: traits))
+        .frame(
+          width: max(0, geo.size.width - 2 * inset),
+          height: max(0, geo.size.height - 2 * inset)
+        )
+        .offset(x: inset, y: inset + drop)
+        .blur(radius: blur / 2)
+    }
+    .allowsHitTesting(false)
+  }
+}
+
 // MARK: - CassetteRadius
 
 /// Every corner radius in the app, by what it rounds: names for the shared kit's numbers
@@ -241,8 +323,6 @@ public struct CoverTint: Sendable, Hashable {
   public var tileInk: UIColor { tileTone(light: (0.55, 0.22), dark: (0.55, 0.86)) }
   /// The tile's album count, a step quieter than the name.
   public var tileCount: UIColor { tileTone(light: (0.35, 0.38), dark: (0.30, 0.68)) }
-  /// The tipped record's drop shadow: the hue in the dark, plain black on a dark screen.
-  public var tileShadow: UIColor { tileTone(light: (0.40, 0.30), dark: (0, 0)) }
 
   /// The cover's hue at a fixed saturation and lightness. A grey cover takes the warm
   /// neutral hue at half the saturation, as `room` does.
@@ -260,13 +340,6 @@ public struct CoverTint: Sendable, Hashable {
   /// The record's colour as text, following the screen's appearance.
   public var text: UIColor { UIColor.cassetteFollowing(dark: textRGB, light: textLightRGB) }
   public var textColor: Color { Color(uiColor: text) }
-
-  /// The glow mixed toward black in sRGB (`color-mix(in srgb, tint X%, black)`): a cover's
-  /// drop shadow. `strength` 0.4 is the detail hero, 0.45 the Resume card.
-  public func shadow(_ strength: CGFloat) -> UIColor {
-    let k = max(0, min(1, strength))
-    return CoverTintMath.mix(glowRGB, 0x000000, share: k)
-  }
 
   /// Ink mixed with the glow in sRGB (`color-mix(in srgb, ink X%, tint)`): a kicker over a
   /// lit card. 0.75 on the Resume card, 0.70 on Now Playing.

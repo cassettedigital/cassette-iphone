@@ -296,6 +296,7 @@ public enum CassetteKitTokens {
       public static let claim = TypeRole(face: "New York", weight: 600, minSize: 20, maxSize: 24, line: 1.25, trackEm: -0.005, upper: false)
       public static let quote = TypeRole(face: "New York", weight: 400, minSize: 21, maxSize: 27, line: 1.33, trackEm: -0.005, upper: false)
       public static let bigQuote = TypeRole(face: "New York", weight: 400, minSize: 30, maxSize: 56, line: 1.1, trackEm: -0.012, upper: false)
+      public static let readingHead = TypeRole(face: "Barlow Condensed", weight: 800, minSize: 40, maxSize: 80, line: 0.88, trackEm: -0.01, upper: true)
     }
   }
   /// The page's frame (tokens.json `layout`).
@@ -348,6 +349,28 @@ public enum CassetteKitTokens {
     public static let card: CGFloat = 14
     public static let pictureCard: CGFloat = 18
     public static let panel: CGFloat = 14
+  }
+  /// The rooms a phone holds still (tokens.json `hold`): a passing line's room, a name's lines with the picture on top,
+  /// the least a grown head grows, a caption's lines in a shelf and in a grid.
+  public enum Hold {
+    public static let line: CGFloat = 17
+    public static let stackedLines: Int = 3
+    public static let growBy: CGFloat = 24
+    public static let captionShelf: Int = 1
+    public static let captionGrid: Int = 2
+  }
+  /// One shadow under a cover (tokens.json `shadow`, the website's --cover-shadow): a CSS box-shadow's numbers, and its
+  /// colour and alpha on each paper. A layer draws it on the cover's path inset by -spread, its radius blur / 2.
+  public enum Shadow {
+    public enum Cover {
+      public static let y: CGFloat = 22
+      public static let blur: CGFloat = 44
+      public static let spread: CGFloat = -20
+      public static let light: UInt32 = 0x342210
+      public static let lightAlpha: CGFloat = 0.5
+      public static let dark: UInt32 = 0x000000
+      public static let darkAlpha: CGFloat = 0.72
+    }
   }
   /// How things move (tokens.json `motion`): a curve's four numbers, and durations in seconds.
   public struct Curve: Sendable { public let x1: Double; public let y1: Double; public let x2: Double; public let y2: Double }

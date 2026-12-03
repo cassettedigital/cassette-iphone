@@ -233,18 +233,12 @@ private final class GenreTileView: UIControl {
     clipsToBounds = true
 
     // The record (`.genreCover`): 64pt, pinned 8pt past the right edge and 10pt from the
-    // top, turned 14 degrees, with a soft drop shadow in the tile's hue. The shadow sits on
-    // a host view because the image clips to its corners.
+    // top, turned 14 degrees, with the one cover shadow (`CoverShadow`, round 1202; it was the
+    // tile's hue at 0.45, radius 9 down 8). The shadow sits on a host view because the image
+    // clips to its corners.
     coverHost.translatesAutoresizingMaskIntoConstraints = false
     coverHost.isUserInteractionEnabled = false
     coverHost.isHidden = (genre.cover == nil)
-    coverHost.layer.shadowOpacity = 0.45
-    coverHost.layer.shadowRadius = 9
-    coverHost.layer.shadowOffset = CGSize(width: 0, height: 8)
-    coverHost.layer.shadowPath = UIBezierPath(
-      roundedRect: CGRect(x: 0, y: 0, width: Self.coverSide, height: Self.coverSide),
-      cornerRadius: CassetteRadius.artworkRow
-    ).cgPath
     coverHost.transform = CGAffineTransform(rotationAngle: 14 * .pi / 180)
     let coverView = UIImageView(image: genre.cover)
     coverView.translatesAutoresizingMaskIntoConstraints = false
@@ -324,13 +318,18 @@ private final class GenreTileView: UIControl {
     paint()
   }
 
-  /// The tile, its words and the record's shadow in the tint. The shadow is a CGColor, so it
-  /// is resolved against the current appearance here and again when the appearance changes.
+  /// The tile and its words in the tint, and the record's shadow. The shadow is a CGColor, so
+  /// it is laid for the current appearance here and again when the appearance changes.
   private func paint() {
     backgroundColor = tint.tileFill
     nameLabel.textColor = tint.tileInk
     countLabel.textColor = tint.tileCount
-    coverHost.layer.shadowColor = tint.tileShadow.resolvedColor(with: traitCollection).cgColor
+    CoverShadow.apply(
+      to: coverHost.layer,
+      bounds: CGRect(x: 0, y: 0, width: Self.coverSide, height: Self.coverSide),
+      cornerRadius: CassetteRadius.artworkRow,
+      traits: traitCollection
+    )
   }
 
   override var isHighlighted: Bool {

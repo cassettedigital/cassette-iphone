@@ -307,16 +307,41 @@ private final class DetailAnswerLabel: UILabel {
 
 // MARK: - DetailCoverShadowView
 
-/// One of the two shadows under a lit hero cover. EntityImageView clips to its corners, so
-/// the shadow lives on its own view behind the cover, the same size, with a path that
-/// follows the cover's real shape (rounded rect, or an ellipse for the artist circle).
+/// The one cover shadow (`CoverShadow`, the website's) under a lit hero cover or a fan cover.
+/// EntityImageView clips to its corners, so the shadow lives on its own view behind the cover,
+/// the same size, on the cover's real shape (rounded rect, or an ellipse for the artist circle),
+/// and is laid again when the paper changes.
 private final class DetailCoverShadowView: UIView {
-  /// The cover's outline for a bounds.
-  var outline: ((CGRect) -> UIBezierPath)?
+  /// The cover's corner and whether it is a circle.
+  var shape: () -> (cornerRadius: CGFloat, oval: Bool) = { (0, false) }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .clear
+    isUserInteractionEnabled = false
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (
+      self: Self,
+      _: UITraitCollection
+    ) in
+      self.setNeedsLayout()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    layer.shadowPath = outline?(bounds).cgPath
+    let shape = shape()
+    CoverShadow.apply(
+      to: layer,
+      bounds: bounds,
+      cornerRadius: shape.cornerRadius,
+      oval: shape.oval,
+      traits: traitCollection
+    )
   }
 }
 
@@ -417,20 +442,14 @@ private final class DetailCoverFanView: UIView {
     albumIDs = shown.map(\.id)
     hosts.forEach { $0.removeFromSuperview() }
     hosts = shown.map { album in
+      // the one cover shadow (round 1202), in place of the fan's own black 0.5, radius 20, down 18
       let host = DetailCoverShadowView(frame: CGRect(
         x: 0,
         y: 0,
         width: Self.coverSide,
         height: Self.coverSide
       ))
-      host.backgroundColor = .clear
-      host.layer.shadowColor = UIColor.black.cgColor
-      host.layer.shadowOpacity = 0.5
-      host.layer.shadowRadius = 20
-      host.layer.shadowOffset = CGSize(width: 0, height: 18)
-      host.outline = { bounds in
-        UIBezierPath(roundedRect: bounds, cornerRadius: CornerRadius.small.asCGFloat)
-      }
+      host.shape = { (CornerRadius.small.asCGFloat, false) }
       let cover = EntityImageView(frame: host.bounds)
       cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       cover.shape = .rounded(.small)
@@ -578,9 +597,8 @@ class GenericDetailTableHeader: UIView {
   /// reaches the solid page at the header's bottom edge.
   private var glowClip: UIView?
   private var glowView: CoverGlowView?
-  /// The two cover shadows (the mock's `.heroCover` box-shadow pair), behind entityImage.
-  private var tintShadow: DetailCoverShadowView?
-  private var depthShadow: DetailCoverShadowView?
+  /// The cover's one shadow (`CoverShadow`), behind entityImage.
+  private var coverShadow: DetailCoverShadowView?
   /// The artist's own photo, full bleed (artist hero only).
   private var artistPhotoView: DetailArtistPhotoView?
   /// The fan of the artist's newest covers (artist hero, no photo).
@@ -1353,16 +1371,15 @@ class GenericDetailTableHeader: UIView {
 
   // MARK: phone-taste lighting
 
-  /// Lights the header with its record: the glow behind it, the tinted cover shadow and the
-  /// answer line's colour. `glowImage` is a small decode of the cover (nil shows no glow),
-  /// cached under `glowKey`; an unchanged key leaves the glow as it is. The glow sits
-  /// outside mainStack and never re-measures the header.
+  /// Lights the header with its record: the glow behind it, the cover's shadow and the answer
+  /// line's colour. `glowImage` is a small decode of the cover (nil shows no glow), cached under
+  /// `glowKey`; an unchanged key leaves the glow as it is. The glow sits outside mainStack and
+  /// never re-measures the header. The shadow is the one cover shadow, never the record's colour.
   func applyCoverLight(tint: CoverTint, glowImage: UIImage?, glowKey: String) {
     coverTint = tint
     installGlowIfNeeded()
     glowView?.show(image: glowImage, key: glowKey)
     installShadowsIfNeeded()
-    tintShadow?.layer.shadowColor = tint.shadow(0.4).cgColor
     applyShadowVisibility()
     refresh()
   }
@@ -1394,54 +1411,34 @@ class GenericDetailTableHeader: UIView {
     glowView = glow
   }
 
-  /// The mock's `.heroCover` pair: 0 30 60 in the tint mixed 40% into black, and 0 8 18
-  /// black at 50%. Both sit behind entityImage at its size, inside artworkWrap (which spans
-  /// the full width in compact layout, so the shadow can never go on artworkWrap itself).
+  /// The one cover shadow (round 1202, the website's, `CoverShadow`) in place of the October
+  /// mock's `.heroCover` pair (the record's colour at half strength, radius 30 down 30, with black
+  /// 0.5, radius 9 down 8). It sits behind entityImage at its size, inside artworkWrap (which
+  /// spans the full width in compact layout, so the shadow can never go on artworkWrap itself).
   private func installShadowsIfNeeded() {
-    guard tintShadow == nil else { return }
-    let outline: (CGRect) -> UIBezierPath = { [weak self] bounds in
-      guard let self else { return UIBezierPath(rect: bounds) }
-      if case .circle = entityImage.shape {
-        return UIBezierPath(ovalIn: bounds)
-      }
-      // The radius actually drawn (an album's 3pt, else 5pt).
-      return UIBezierPath(roundedRect: bounds, cornerRadius: entityImage.layer.cornerRadius)
+    guard coverShadow == nil else { return }
+    let host = DetailCoverShadowView()
+    host.shape = { [weak self] in
+      guard let self else { return (0, false) }
+      if case .circle = entityImage.shape { return (0, true) }
+      // the radius actually drawn (an album's 3pt, else 5pt)
+      return (entityImage.layer.cornerRadius, false)
     }
-    let tinted = DetailCoverShadowView()
-    // Half strength (founder, 2026-10-21): at full strength a saturated cover's halo read as
-    // a second, brighter glow on top of the page's. Now Playing has none; this keeps a hint.
-    tinted.layer.shadowOpacity = 0.5
-    tinted.layer.shadowRadius = 30
-    tinted.layer.shadowOffset = CGSize(width: 0, height: 30)
-    let depth = DetailCoverShadowView()
-    depth.layer.shadowColor = UIColor.black.cgColor
-    depth.layer.shadowOpacity = 0.5
-    depth.layer.shadowRadius = 9
-    depth.layer.shadowOffset = CGSize(width: 0, height: 8)
-    for host in [tinted, depth] {
-      host.outline = outline
-      host.backgroundColor = .clear
-      host.isUserInteractionEnabled = false
-      host.translatesAutoresizingMaskIntoConstraints = false
-      artworkWrap.insertSubview(host, belowSubview: entityImage)
-      NSLayoutConstraint.activate([
-        host.topAnchor.constraint(equalTo: entityImage.topAnchor),
-        host.bottomAnchor.constraint(equalTo: entityImage.bottomAnchor),
-        host.leadingAnchor.constraint(equalTo: entityImage.leadingAnchor),
-        host.trailingAnchor.constraint(equalTo: entityImage.trailingAnchor),
-      ])
-    }
-    tintShadow = tinted
-    depthShadow = depth
+    host.translatesAutoresizingMaskIntoConstraints = false
+    artworkWrap.insertSubview(host, belowSubview: entityImage)
+    NSLayoutConstraint.activate([
+      host.topAnchor.constraint(equalTo: entityImage.topAnchor),
+      host.bottomAnchor.constraint(equalTo: entityImage.bottomAnchor),
+      host.leadingAnchor.constraint(equalTo: entityImage.leadingAnchor),
+      host.trailingAnchor.constraint(equalTo: entityImage.trailingAnchor),
+    ])
+    coverShadow = host
   }
 
-  /// The cover shadows show under a visible cover only.
+  /// The cover's shadow shows under a visible cover only.
   private func applyShadowVisibility() {
-    let hidden = entityImage.isHidden || artworkWrap.isHidden
-    tintShadow?.isHidden = hidden
-    depthShadow?.isHidden = hidden
-    tintShadow?.setNeedsLayout()
-    depthShadow?.setNeedsLayout()
+    coverShadow?.isHidden = entityImage.isHidden || artworkWrap.isHidden
+    coverShadow?.setNeedsLayout()
   }
 
   // MARK: Artist hero
