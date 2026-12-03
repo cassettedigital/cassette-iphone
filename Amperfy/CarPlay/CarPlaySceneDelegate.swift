@@ -76,8 +76,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   var keepPlayingNowPlayingButton: CPNowPlayingImageButton?
 
   var interfaceController: CPInterfaceController?
+  /// The car's light or dark, as CarPlay suggests it for our content (round 1202): the car's
+  /// trait collection carries its screen's scale, and the appearance comes from here.
+  var contentStyle: UIUserInterfaceStyle = .unspecified
   var traits: UITraitCollection {
-    interfaceController?.carTraitCollection ?? UITraitCollection.maxDisplayScale
+    let car = interfaceController?.carTraitCollection ?? UITraitCollection.maxDisplayScale
+    guard contentStyle != .unspecified else { return car }
+    return car.modifyingTraits { $0.userInterfaceStyle = contentStyle }
   }
 
   /// Every CarPlay image goes through this (BUG-424); see `CarPlayStyle`.
@@ -112,6 +117,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     Task { @MainActor in
       os_log("CarPlay: didConnect", log: self.log, type: .info)
       DiagnosticLog.shared.log(.carplay, "CarPlay connected")
+      self.contentStyle = templateApplicationScene.contentStyle
       appDelegate.notificationHandler.register(
         self,
         selector: #selector(refreshSort),
@@ -923,5 +929,70 @@ extension CarPlaySceneDelegate: CPInterfaceControllerDelegate {
         playlistDetailSection = nil
       }
     }
+  }
+}
+
+// MARK: - The car's light or dark (round 1202)
+
+extension CarPlaySceneDelegate {
+  /// The car went light or dark (its lights, night mode): every picture we drew for it follows.
+  /// Our pictures carry both appearances (`CarAppearance.pair`), which CarPlay can switch on its
+  /// own; the lists on screen are drawn again as well, so a car that takes an image as it was
+  /// drawn still gets the new appearance.
+  @objc
+  nonisolated func contentStyleDidChange(_ contentStyle: UIUserInterfaceStyle) {
+    Task { @MainActor in
+      guard self.contentStyle != contentStyle else { return }
+      self.contentStyle = contentStyle
+      os_log("CarPlay: content style changed", log: self.log, type: .info)
+      DiagnosticLog.shared.log(
+        .carplay,
+        "CarPlay appearance: \(contentStyle == .dark ? "dark" : contentStyle == .light ? "light" : "unknown")"
+      )
+      self.redrawForCarAppearance()
+    }
+  }
+
+  /// Draws again every picture in the lists on screen: each row that knows its owner (a cover,
+  /// its placeholder, a track number), then the tabs, Home's rows and the pushed lists, which
+  /// rebuild their glyph rows.
+  private func redrawForCarAppearance() {
+    guard let templates = interfaceController?.templates, let activeAccountInfo else { return }
+    let preference = getPreference(activeAccountInfo).artworkDisplayPreference
+    for template in templates {
+      var sections: [CPListSection]?
+      if let listTemplate = template as? CPListTemplate {
+        sections = listTemplate.sections
+      } else if let tabBarTemplate = template as? CPTabBarTemplate,
+                let selectedTemplate = tabBarTemplate.selectedTemplate as? CPListTemplate {
+        sections = selectedTemplate.sections
+      }
+      for item in (sections ?? []).flatMap(\.items) {
+        guard let item = item as? CPListItem,
+              let userInfo = item.userInfo as? [String: Any],
+              let ownerType = userInfo[CarPlayListUserInfoKeys.artworkOwnerType.rawValue]
+              as? ArtworkType,
+              let objectID = userInfo[CarPlayListUserInfoKeys.artworkOwnerObjectID.rawValue]
+              as? NSManagedObjectID
+        else { continue }
+        let isTrackDisplayed = (
+          userInfo[CarPlayListUserInfoKeys.isTrackDisplayed.rawValue] as? Bool
+        ) ?? false
+        switch artworkOwner(type: ownerType, objectID: objectID) {
+        case let .playable(playable):
+          item.setImage(style.artwork(
+            for: playable,
+            isTrackDisplayed: isTrackDisplayed,
+            artworkDisplayPreference: preference
+          ))
+        case let .entity(entity):
+          item.setImage(style.artwork(for: entity, artworkDisplayPreference: preference))
+        case .none:
+          break
+        }
+      }
+    }
+    updateHomeSections()
+    refreshOfflineMode()
   }
 }

@@ -784,3 +784,49 @@ extension UIImage {
     return img.withTintColor(tintColor)
   }
 }
+
+// MARK: - CarAppearance
+
+/// cassette (round 1202): every picture Cassette draws for the car follows the CAR's light or
+/// dark, never the phone's (the founder on build 9: "On carplay, the numbers were white even
+/// though all of the other type was black. Are we still using native color schemes?"). The words
+/// are the car's own; our pictures (track numbers in our face, row glyphs, the placeholder, the
+/// made covers) are drawn once per car appearance and handed over as one image with both, which
+/// is how CarPlay asks for it (CPListItem: "use UIImageAsset to combine two UIImage instances into
+/// a single image with both styles").
+public enum CarAppearance {
+  /// A glyph or number on a dark car: white, as the car's own type there.
+  public static let inkOnDark = UIColor.white
+  /// A glyph or number on a light car: the paper's darkest ink, fixed. Build 9 used the
+  /// on-fill role, which is cream on the light paper, so on a phone set to light the light car's
+  /// numbers came out near white.
+  public static let inkOnLight = UIColor.cassetteHex(CassetteKitTokens.ColorLight.textPrimary)
+
+  /// The ink for a car appearance (an unknown one reads light: never white on a car that may be
+  /// light).
+  public static func ink(for style: UIUserInterfaceStyle) -> UIColor {
+    style == .dark ? inkOnDark : inkOnLight
+  }
+
+  /// One picture drawn for each car appearance (`draw` runs with that appearance as the current
+  /// traits, so the kit's colours resolve for the car, not the phone) and combined in one
+  /// UIImageAsset, each under its appearance alone (the scale is the bitmaps' own). The light one
+  /// is also the image for an unknown appearance, never the white one. Returned resolved for
+  /// `traits`, so a car that takes the image as it is drawn still gets its appearance of the
+  /// moment.
+  public static func pair(
+    for traits: UITraitCollection,
+    drawing draw: (UIUserInterfaceStyle) -> UIImage
+  )
+    -> UIImage {
+    var light = UIImage()
+    var dark = UIImage()
+    UITraitCollection(userInterfaceStyle: .light).performAsCurrent { light = draw(.light) }
+    UITraitCollection(userInterfaceStyle: .dark).performAsCurrent { dark = draw(.dark) }
+    let asset = UIImageAsset()
+    asset.register(light, with: UITraitCollection())
+    asset.register(light, with: UITraitCollection(userInterfaceStyle: .light))
+    asset.register(dark, with: UITraitCollection(userInterfaceStyle: .dark))
+    return asset.image(with: UITraitCollection(userInterfaceStyle: traits.userInterfaceStyle))
+  }
+}

@@ -25,11 +25,14 @@ import UIKit
 /// Every image CarPlay shows comes from here, built against the CAR's trait collection,
 /// never the phone's. The rules:
 ///
-/// - **Glyphs and track numbers** are real bitmaps (CarPlay re-tints templates per background,
-///   BUG-054), one per car appearance, registered in a `UIImageAsset`: white on the dark
-///   appearance, near-black ink on the light one. The car picks the variant itself, so a
-///   headlight flip mid-drive needs no rebuild (BUG-424). The appearance-less fallback is the
-///   white variant, which is what every build before this one drew.
+/// - **Every picture we draw follows the car's light or dark, never the phone's** (round 1202, the
+///   founder: "the numbers were white even though all of the other type was black"). Glyphs and
+///   track numbers are real bitmaps (CarPlay re-tints templates per background, BUG-054), white on
+///   the dark appearance and the paper's darkest ink on the light one; the placeholder and the made
+///   covers are drawn with the kit's colours resolved for each appearance. Each comes as one image
+///   with both (`CarAppearance.pair`), so the car can pick the variant itself, and the lists on
+///   screen are drawn again when the car's appearance changes (`contentStyleDidChange`), in case
+///   it takes the image as drawn. An unknown appearance gets the light variant, never white.
 /// - **Covers** are the entity's real art, sized to the slot at the car's scale, artists
 ///   cropped to a circle. No cover means the **placeholder**: the same brand tile as the phone,
 ///   but with a legible initial (the phone's 8% ghost is invisible at car size, BUG-425).
@@ -58,12 +61,12 @@ struct CarPlayStyle {
     }
   }
 
-  /// Glyph color on a dark car surface.
-  static let inkOnDark = UIColor.white
-  /// Glyph color on a light car surface: the brand's darkest ink, next to the car's black text.
-  static let inkOnLight = UIColor.cassette(.textOnFill)
-  /// The placeholder initial: legible on the brand tile at car size.
-  static let placeholderMark = UIColor.cassette(.textSecondary).withAlphaComponent(0.65)
+  /// The placeholder initial: legible on the brand tile at car size, in the car's appearance.
+  static func placeholderMark(_ style: UIUserInterfaceStyle) -> UIColor {
+    UIColor.cassette(.textSecondary)
+      .resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+      .withAlphaComponent(0.65)
+  }
 
   private var scale: CGFloat {
     traits.displayScale > 0 ? traits.displayScale : UITraitCollection.current.displayScale
@@ -73,15 +76,20 @@ struct CarPlayStyle {
 
   /// A row glyph (Shuffle, All Songs, browse buckets): Lucide or SF Symbol source.
   func glyph(_ source: UIImage, size: ArtworkIconSizeType = .small) -> UIImage {
-    perAppearance { color in
-      UIImage.carPlayGlyph(with: source, iconSizeType: size, color: color, scale: scale)
+    perAppearance { style in
+      UIImage.carPlayGlyph(
+        with: source,
+        iconSizeType: size,
+        color: CarAppearance.ink(for: style),
+        scale: scale
+      )
     }
   }
 
   /// The track number an album row shows in place of a cover (BUG-421).
   func trackNumber(_ number: Int) -> UIImage {
-    perAppearance { color in
-      UIImage.numberToImage(number: number, color: color, scale: scale)
+    perAppearance { style in
+      UIImage.numberToImage(number: number, color: CarAppearance.ink(for: style), scale: scale)
     }
   }
 
@@ -130,15 +138,24 @@ struct CarPlayStyle {
   )
     -> UIImage {
     let target = slotSize(slot)
-    let source = image ?? UIImage.getGeneratedArtwork(
-      theme: .defaultValue, // ignored by the renderer; the parameter goes with ThemePreference
-      artworkType: kind,
-      name: name,
-      size: target,
-      markColor: Self.placeholderMark,
-      scale: scale
-    )
-    return wrap(fitted(source, into: target, circle: circle))
+    if let image {
+      return wrap(fitted(image, into: target, circle: circle))
+    }
+    // the placeholder is ours: the brand tile and its initial, in the car's appearance
+    return perAppearance { style in
+      fitted(
+        UIImage.getGeneratedArtwork(
+          theme: .defaultValue, // ignored by the renderer; the parameter goes with ThemePreference
+          artworkType: kind,
+          name: name,
+          size: target,
+          markColor: Self.placeholderMark(style),
+          scale: scale
+        ),
+        into: target,
+        circle: circle
+      )
+    }
   }
 
   /// The placeholder kind for a Home shelf item (a `PlayableContainable` that may not be a
@@ -173,15 +190,17 @@ struct CarPlayStyle {
   /// the car may round the corners itself.
   func wordArt(word: String, color: UIColor, slot: Slot = .shelf) -> UIImage {
     let side = slotSize(slot).width
-    return wrap(madeImage(side: side) { context, rect in
-      Self.fillAngledGradient(
-        context,
-        rect: rect,
-        from: color,
-        to: UIColor.cassette(.surfaceSunken)
-      )
-      Self.drawMadeWord(word, side: side)
-    })
+    return perAppearance { _ in
+      madeImage(side: side) { context, rect in
+        Self.fillAngledGradient(
+          context,
+          rect: rect,
+          from: color,
+          to: UIColor.cassette(.surfaceSunken)
+        )
+        Self.drawMadeWord(word, side: side)
+      }
+    }
   }
 
   /// The same word picture for the phone (founder, 2026-10-21: Home's radio tiles for a
@@ -216,7 +235,7 @@ struct CarPlayStyle {
   /// that darkens the bottom, then its name. Fewer than four covers leave the rest empty.
   func mosaicArt(covers: [UIImage], word: String, slot: Slot = .shelf) -> UIImage {
     let side = slotSize(slot).width
-    return wrap(madeImage(side: side) { context, rect in
+    return perAppearance { _ in madeImage(side: side) { context, rect in
       UIColor.cassette(.surfaceElevated).setFill()
       context.fill(rect)
       let half = side / 2
@@ -231,7 +250,7 @@ struct CarPlayStyle {
       }
       Self.fillScrim(context, rect: rect)
       Self.drawMadeWord(word, side: side)
-    })
+    } }
   }
 
   // MARK: Plumbing
@@ -424,16 +443,10 @@ struct CarPlayStyle {
     return asset.image(with: traits)
   }
 
-  /// One bitmap per car appearance in a single asset, so the car resolves the variant itself.
-  private func perAppearance(_ draw: (UIColor) -> UIImage) -> UIImage {
-    let onDark = draw(Self.inkOnDark)
-    let onLight = draw(Self.inkOnLight)
-    let base = UITraitCollection(displayScale: scale)
-    let asset = UIImageAsset()
-    // Registered first and appearance-less: what a car that reports no appearance gets.
-    asset.register(onDark, with: base)
-    asset.register(onDark, with: base.modifyingTraits { $0.userInterfaceStyle = .dark })
-    asset.register(onLight, with: base.modifyingTraits { $0.userInterfaceStyle = .light })
-    return asset.image(with: traits)
+  /// One picture per car appearance in a single image, drawn with that appearance's colours
+  /// (`CarAppearance.pair`), so the car resolves the variant itself. Build 9's pair was sound; its
+  /// light-car ink was the on-fill role resolved on the phone, cream when the phone is light.
+  private func perAppearance(_ draw: (UIUserInterfaceStyle) -> UIImage) -> UIImage {
+    CarAppearance.pair(for: traits, drawing: draw)
   }
 }
