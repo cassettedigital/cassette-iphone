@@ -189,6 +189,10 @@ final class ResumeCardCell: BasicCollectionCell {
   /// after the card lit from the preset lights it again at once (BUG-461), rather than at
   /// Home's next redraw.
   private var shownPlaylist: (playlist: Playlist, preference: ArtworkDisplayPreference)?
+  /// The record the card shows, so its cover landing redraws the card (round 1202).
+  private var shownRecord: PlayableContainable?
+  /// Hears every account's cover downloads.
+  private var accountNotificationHandler: AccountNotificationHandler?
 
   private func observeCoverLanding() {
     NotificationCenter.default.addObserver(
@@ -197,6 +201,51 @@ final class ResumeCardCell: BasicCollectionCell {
       name: CassetteCloudPlaylistBridge.coverDidLand,
       object: nil
     )
+    let handler = AccountNotificationHandler(
+      storage: appDelegate.storage,
+      notificationHandler: appDelegate.notificationHandler
+    )
+    handler.registerCallbackForAllAccounts { [weak self] accountInfo in
+      guard let self else { return }
+      appDelegate.notificationHandler.register(
+        self,
+        selector: #selector(coverLanded(_:)),
+        name: .downloadFinishedSuccess,
+        object: appDelegate.getMeta(accountInfo).artworkDownloadManager
+      )
+    }
+    accountNotificationHandler = handler
+  }
+
+  /// The cover this card's record shows, when it has one to download (an album's, or an
+  /// artist's own photo).
+  private static func coverArtwork(of container: PlayableContainable) -> Artwork? {
+    if let album = container as? Album { return album.artwork }
+    if let artist = container as? Artist { return artist.artwork }
+    return nil
+  }
+
+  /// The record's cover landed after the card drew (the founder's build 9 picture: a letter on
+  /// the card while On Repeat showed the same record's cover). Draw it, with its light, in
+  /// place: the record hasn't changed, so the cover doesn't settle in again. The card doesn't ask
+  /// for the cover itself: the page or shelf that showed the record asked, and a second ask for a
+  /// cover already on its way fetches it twice.
+  @objc
+  private func coverLanded(_ notification: Notification) {
+    guard let record = shownRecord,
+          let landed = DownloadNotification.fromNotification(notification),
+          Self.coverArtwork(of: record)?.uniqueID == landed.id
+    else { return }
+    Task { @MainActor [weak self] in
+      guard let self, let record = shownRecord else { return }
+      let setting = appDelegate.storage.settings.accounts.getSetting(record.account?.info).read
+      artworkView.display(
+        theme: setting.themePreference,
+        container: record,
+        cornerRadius: Self.artworkCorner
+      )
+      light(from: Self.coverSource(of: record, artworkPreference: setting.artworkDisplayPreference))
+    }
   }
 
   @objc
@@ -213,6 +262,7 @@ final class ResumeCardCell: BasicCollectionCell {
     setChecking(false)
     displayedContainerID = nil
     shownPlaylist = nil
+    shownRecord = nil
     coverKey = nil
     tintToken = UUID()
     washView.clear()
@@ -367,6 +417,7 @@ final class ResumeCardCell: BasicCollectionCell {
       .compactMap { $0 }
       .joined(separator: ", ")
     shownPlaylist = (container as? Playlist).map { ($0, setting.artworkDisplayPreference) }
+    shownRecord = container
     light(from: Self.coverSource(
       of: container,
       artworkPreference: setting.artworkDisplayPreference
