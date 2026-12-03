@@ -579,6 +579,11 @@ class MiniPlayerView: UIView {
   }
 
   private var trailingButtonsViewWidthConstraint: NSLayoutConstraint?
+  /// The phone pill's Play: beside Next, or in Next's place at the bar's end when Next is away
+  /// (a station), so the words take the room Next leaves (round 1202, the founder: "the 'now
+  /// playing' play button leaves room for 'next' when we're on the radio").
+  private var playBesideNext: NSLayoutConstraint?
+  private var playAtEnd: NSLayoutConstraint?
 
   init(player: PlayerFacade) {
     self.player = player
@@ -769,15 +774,30 @@ class MiniPlayerView: UIView {
       // into the full pill on every reveal. That was the "collapses and
       // breaks for a beat". Same elements, same glass, same constraints in
       // both states: the morph is a capsule changing width and nothing else.
-      playButton.trailingAnchor.constraint(equalTo: nextButton.leadingAnchor, constant: -5),
-
+      // Play sits beside Next, or at the bar's end when Next is away (a station): see
+      // `placePlay`. The words end 8 before it either way, so they take Next's room.
       nextButton.centerYAnchor.constraint(equalTo: artworkImage.centerYAnchor, constant: 0),
       nextButton.widthAnchor.constraint(equalToConstant: 30),
       nextButton.heightAnchor.constraint(equalTo: nextButton.widthAnchor),
       nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
     ])
+    playBesideNext = playButton.trailingAnchor.constraint(
+      equalTo: nextButton.leadingAnchor,
+      constant: -5
+    )
+    playAtEnd = playButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
     refreshPlayer()
     refreshForTraitChange(horizontalSizeClass: traitCollection.horizontalSizeClass)
+  }
+
+  /// Play beside Next, or in Next's place when Next is away, in both of the pill's slots (the
+  /// floating one and the inline one share these constraints).
+  private func placePlay() {
+    guard let playBesideNext, let playAtEnd else { return }
+    let atEnd = nextButton.isHidden
+    guard playAtEnd.isActive != atEnd || playBesideNext.isActive == atEnd else { return }
+    NSLayoutConstraint.deactivate([atEnd ? playBesideNext : playAtEnd])
+    NSLayoutConstraint.activate([atEnd ? playAtEnd : playBesideNext])
   }
 
   public func refreshForTraitChange(horizontalSizeClass: UIUserInterfaceSizeClass) {
@@ -955,8 +975,10 @@ class MiniPlayerView: UIView {
     refreshNowPlayingTint()
     playerHandler?.refreshPlayButton(playButton)
     playerHandler?.refreshPrevNextButtons(previousButton: previousButton, nextButton: nextButton)
-    // a station: no Next here either (it changed station), as on the full player
+    // a station: no Next here either (it changed station), as on the full player, and Play
+    // takes its place
     nextButton.isHidden = appDelegate.player.currentlyPlaying?.isRadio == true
+    placePlay()
     playerHandler?.refreshDisplayPlaylistButton(displayPlaylistButton: playlistButton)
     playerHandler?.refreshRepeatButton(repeatButton: repeatButton)
     playerHandler?.refreshShuffleButton(shuffleButton: shuffleButton)
