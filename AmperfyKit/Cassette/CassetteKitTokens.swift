@@ -207,6 +207,7 @@ public enum CassetteKitTokens {
       public static let titleToLine: CGFloat = 6
       public static let lineToMeta: CGFloat = 10
       public static let metaToPills: CGFloat = 18
+      public static let bottom: CGFloat = 24
     }
     public enum HubRow { // SettingsView HubRow
       public static let tile: CGFloat = 36

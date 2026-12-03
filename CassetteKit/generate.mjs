@@ -344,6 +344,20 @@ const SH = t.shadow.cover;
   if (!SH.why) throw new Error("shadow.cover says why (its why)");
 }
 const shadowRgba = ({ hex, alpha }) => `rgba(${rgbHex(hex).join(", ")}, ${alpha})`;
+// a record head's rhythm with its cover on top (component.hero, the phones' head): one source for the phones and
+// the website's page inside the iPhone app (round 1202), which reads it from here
+const HE = t.component.hero;
+for (const k of ["cover", "coverToTitle", "titleToLine", "lineToMeta", "metaToPills", "bottom"]) if (typeof HE[k] !== "number") throw new Error(`component.hero.${k} is a number of px`);
+const heroCss = [
+  "  /* a record head's rhythm with its cover on top (tokens.json component.hero): the phones' head, and the website's",
+  "     page inside the iPhone app */",
+  `  --hero-cover: ${HE.cover}px;`,
+  `  --hero-cover-to-title: ${HE.coverToTitle}px;`,
+  `  --hero-title-to-line: ${HE.titleToLine}px;`,
+  `  --hero-line-to-meta: ${HE.lineToMeta}px;`,
+  `  --hero-meta-to-keys: ${HE.metaToPills}px;`,
+  `  --hero-bottom: ${HE.bottom}px;`,
+];
 const shadowCss = [
   "  /* the one shadow under a cover (tokens.json shadow.cover, the website's F7): its geometry, and its colour on each paper.",
   "     The taste frames put them together as --cover-shadow */",
@@ -448,6 +462,7 @@ const sys = [
   ...Object.entries(LA).filter(([k]) => k !== "$about").map(([k, v]) => `  --layer-${kebab(k)}: ${v};`),
   ...washCss,
   ...shadowCss,
+  ...heroCss,
   "}",
   "",
   "/* the compact density: the account panes and the Mac and Windows windows (their frames stamp it) */",
