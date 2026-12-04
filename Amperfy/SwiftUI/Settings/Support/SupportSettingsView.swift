@@ -86,7 +86,7 @@ struct SupportSettingsView: View {
           Button(sendState == .sending ? "Sending" : "Send") {
             send()
           }
-          .buttonStyle(CassetteKeyStyle(.fill))
+          .buttonStyle(CassetteKeyStyle(.fill, holds: ["Send", "Sending"]))
           .disabled(!canSend)
           // the line's room is held so the key never moves when it comes and goes
           Text(stateLine ?? " ")

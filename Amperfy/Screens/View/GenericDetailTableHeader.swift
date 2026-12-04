@@ -1258,7 +1258,8 @@ class GenericDetailTableHeader: UIView {
     }
 
     // Every head is centred under its picture on a phone, as the website's album and artist pages
-    // are below 760 (the founder, 2026-11-17; the navigator, 2026-12-02). The lit labels carry
+    // are below 760 (the founder, 2026-11-17; the navigator, 2026-12-02), its keys sharing the
+    // column as equal parts (the founder, 2026-12-04). The lit labels carry
     // their alignment in their attributed text (with the line height), so the label-wide
     // alignment is only set for the classic header.
     let centred = isCompactWidth
@@ -1269,7 +1270,7 @@ class GenericDetailTableHeader: UIView {
     }
     nameTextField.textAlignment = textAlignment
     descriptionLabel.textAlignment = centred ? .center : .natural
-    playShuffleInfoView?.keyAlignment = centred ? .center : .leading
+    playShuffleInfoView?.keyAlignment = centred ? .stretch : .leading
     subtitleButton.contentHorizontalAlignment = centred ? .center : .leading
 
     if isEditing {

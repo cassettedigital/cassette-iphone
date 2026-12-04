@@ -294,9 +294,10 @@ final class MixHeroView: UIView {
   private let metaLabel = UILabel()
   private let playPill = LibraryElementDetailTableHeaderView.makePlayPill()
   private let shufflePill = LibraryElementDetailTableHeaderView.makeShufflePill()
-  /// The head's keys, the website's row (design wave 6), centred under the name as the website's
-  /// stacked head has them: Shuffle gives up its word first.
-  private let keyRow = CassetteKeyRow(alignment: .center)
+  /// The head's keys, the website's (design wave 6), under the centred name: on a phone they
+  /// share the column as equal parts (the founder, 2026-12-04); on an iPad they sit centred at
+  /// their own widths, and Shuffle gives up its word first.
+  private let keyRow = CassetteKeyRow(alignment: .stretch)
   private var tint: CoverTint = .neutral
 
   init(mix: HomeManager.MadeForYouMix, songs: [AbstractPlayable]) {
@@ -412,6 +413,9 @@ final class MixHeroView: UIView {
     place(metaLabel)
     y += 18
     let keyHeight = LibraryElementDetailTableHeaderView.pillHeight
+    let alignment: CassetteKeyRow.Alignment = traitCollection
+      .horizontalSizeClass == .regular ? .center : .stretch
+    if keyRow.alignment != alignment { keyRow.alignment = alignment }
     keyRow.frame = CGRect(x: Self.gutter, y: y, width: textWidth, height: keyHeight)
     y += keyHeight + 16
     let height = ceil(y)

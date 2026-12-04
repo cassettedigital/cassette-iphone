@@ -9,9 +9,14 @@
 //  typed here (design wave 6).
 //
 //  A key: 48 tall, round ends, 20 of side room, its glyph (20, a quarter bigger than its words)
-//  12 before its words in the display face's capitals at 700, 16pt tracked 0.08125em. A row:
-//  keys at their own width, 12 apart, on one line; short of room, the keys give up their words
-//  for their glyph in the order the caller names, and a key that holds never does.
+//  12 before its words in the display face's capitals at 700, 16pt tracked 0.08125em. A key is
+//  told every face it can show (Play and Pause, Save and Saved) and is always as wide as the
+//  widest, the one it shows now centred in that room, so nothing beside it moves when its state
+//  changes (the founder, 2026-12-04: "we should have them reach their maximum state size so
+//  they're not constantly bouncing in size on interactions"; the website's PlayKey). A row: keys
+//  at their own width, 12 apart, on one line; short of room, the keys give up their words for
+//  their glyph in the order the caller names, and a key that holds never does. A phone's record
+//  head stretches its row instead: its keys share the column as equal parts, 12 apart.
 //
 
 import SwiftUI
@@ -29,14 +34,31 @@ public enum CassetteKeyLook: Sendable {
   case word
 }
 
+// MARK: - CassetteKeyFace
+
+/// One thing a key can say: its words and its glyph (either may be absent).
+public struct CassetteKeyFace: Hashable, Sendable {
+  public let words: String?
+  public let icon: CassetteIcon?
+
+  public init(_ words: String?, _ icon: CassetteIcon?) {
+    self.words = words
+    self.icon = icon
+  }
+}
+
 // MARK: - CassetteKeyButton
 
-/// One key. Make it with `CassetteKey.make`; change what it says with `setWords(_:icon:)`.
+/// One key. Make it with `CassetteKey.make`, naming every face it can show; change what it says
+/// with `setWords(_:icon:)`. It is always as wide as its widest face.
 @MainActor
 public final class CassetteKeyButton: UIButton {
   public private(set) var look: CassetteKeyLook = .fill
   public private(set) var words: String?
   public private(set) var icon: CassetteIcon?
+  /// Every face the key can show; its width is the widest one's.
+  public private(set) var faces = [CassetteKeyFace]()
+  private var widest: CGFloat?
   /// Whether its row has asked it to show its glyph alone (it gives way first).
   public private(set) var isGlyphOnly = false
   /// The key's height: the action step, or the record head's step.
@@ -63,14 +85,51 @@ public final class CassetteKeyButton: UIButton {
     setContentCompressionResistancePriority(.required, for: .horizontal)
   }
 
-  /// What the key says and shows. A nil glyph is a key of words alone.
+  /// Every face the key can show, when what it can say changes with its page (a new record).
+  public func setFaces(_ faces: [CassetteKeyFace]) {
+    var seen = Set<CassetteKeyFace>()
+    self.faces = faces.filter { seen.insert($0).inserted }
+    widest = nil
+    invalidateIntrinsicContentSize()
+    superview?.superview?.setNeedsLayout()
+  }
+
+  /// What the key says and shows now: one of its faces. A nil glyph is a key of words alone.
   public func setWords(_ words: String?, icon: CassetteIcon?) {
+    let face = CassetteKeyFace(words, icon)
+    if !faces.contains(face) {
+      // a face nobody named: the key takes it in, so it grows to it once and never shrinks back
+      assert(
+        faces.isEmpty,
+        "a key was told a face it wasn't made with: \(words ?? "") (name it in its faces)"
+      )
+      faces.append(face)
+      widest = nil
+    }
     self.words = words
     self.icon = icon
     accessibilityLabel = words
     apply()
+    invalidateIntrinsicContentSize()
     superview?.superview?.setNeedsLayout()
   }
+
+  /// The widest face's room: its side room, its glyph, the gap, its words. A key with its glyph
+  /// alone is a circle, and a stretched row sets its keys' widths itself.
+  override public var intrinsicContentSize: CGSize {
+    let shown = super.intrinsicContentSize
+    guard !isGlyphOnly else { return shown }
+    if widest == nil {
+      widest = faces.map { face in
+        Self.probe.configuration = configuration(for: face, glyphOnly: false)
+        return Self.probe.intrinsicContentSize.width
+      }.max()
+    }
+    return CGSize(width: max(shown.width, (widest ?? 0).rounded(.up)), height: shown.height)
+  }
+
+  /// The button that measures a face it isn't showing.
+  private static let probe = UIButton(configuration: .plain())
 
   /// The row's ask: the glyph alone, a circle at the key's height (only a key with a glyph).
   fileprivate func setGlyphOnly(_ glyphOnly: Bool) {
@@ -81,6 +140,11 @@ public final class CassetteKeyButton: UIButton {
   }
 
   private func apply() {
+    configuration = configuration(for: CassetteKeyFace(words, icon), glyphOnly: isGlyphOnly)
+    squareConstraint?.isActive = isGlyphOnly
+  }
+
+  private func configuration(for face: CassetteKeyFace, glyphOnly: Bool) -> UIButton.Configuration {
     typealias C = CassetteKitTokens.Control
     var config: UIButton.Configuration
     let fg: UIColor
@@ -105,19 +169,21 @@ public final class CassetteKeyButton: UIButton {
     config.cornerStyle = .capsule
     config.imagePlacement = .leading
     config.imagePadding = C.keyGap
-    if let icon {
+    // one line, always: a key never grows taller; past its room its words are cut
+    config.titleLineBreakMode = .byTruncatingTail
+    if let icon = face.icon {
       // The glyph in a box a quarter bigger than the words (the kit's 1.25em), or 44% of a
       // circle's side when it stands alone.
-      let box = isGlyphOnly ? (keyHeight * 0.44).rounded() : (C.keyLetters * 1.25).rounded()
+      let box = glyphOnly ? (keyHeight * 0.44).rounded() : (C.keyLetters * 1.25).rounded()
       config.image = CassetteKey.glyph(icon, box: box)
     } else {
       config.image = nil
     }
-    if isGlyphOnly {
+    if glyphOnly {
       config.attributedTitle = nil
       config.contentInsets = .zero
     } else {
-      if let words {
+      if let words = face.words {
         config.attributedTitle = AttributedString(NSAttributedString.cassette(
           words,
           .pill,
@@ -133,8 +199,14 @@ public final class CassetteKeyButton: UIButton {
         trailing: C.keyPad
       )
     }
-    configuration = config
-    squareConstraint?.isActive = isGlyphOnly
+    return config
+  }
+
+  /// In a stretched row the row sets the key's width; in any other it is the key's own.
+  fileprivate func setStretched(_ stretched: Bool) {
+    let priority: UILayoutPriority = stretched ? .defaultLow : .required
+    setContentHuggingPriority(priority, for: .horizontal)
+    setContentCompressionResistancePriority(stretched ? .defaultHigh : .required, for: .horizontal)
   }
 }
 
@@ -143,30 +215,45 @@ public final class CassetteKeyButton: UIButton {
 @MainActor
 public enum CassetteKey {
   /// A new key. `height` is the action step unless the row is a record head's (`Control.head`).
+  /// A key whose words change with its state names every face it can show in `faces` (its first
+  /// words among them): it is always as wide as the widest.
   public static func make(
     _ look: CassetteKeyLook,
     words: String?,
     icon: CassetteIcon?,
+    faces: [CassetteKeyFace] = [],
     height: CGFloat = CassetteKitTokens.Control.action
   )
     -> CassetteKeyButton {
     let key = CassetteKeyButton(frame: .zero)
     key.configure(look: look, height: height)
+    key.setFaces(faces)
     key.setWords(words, icon: icon)
     return key
   }
 
   /// A glyph drawn in a square box of `box` points, as a template image: the kit's own drawing
-  /// when Cassette draws the concept, else its SF Symbol (the transport).
+  /// when Cassette draws the concept, else its SF Symbol (the transport) centred in the same box,
+  /// so Play, Pause and Stop take the same room and only a key's words change with its state.
   public static func glyph(_ icon: CassetteIcon, box: CGFloat) -> UIImage {
+    let size = CGSize(width: box, height: box)
     if icon.lucideAsset != nil {
       let source = icon.uiImage
-      return UIGraphicsImageRenderer(size: CGSize(width: box, height: box)).image { _ in
-        source.draw(in: CGRect(x: 0, y: 0, width: box, height: box))
+      return UIGraphicsImageRenderer(size: size).image { _ in
+        source.draw(in: CGRect(origin: .zero, size: size))
       }.withRenderingMode(.alwaysTemplate)
     }
     let config = UIImage.SymbolConfiguration(pointSize: (box * 0.8).rounded(), weight: .semibold)
-    return icon.symbolImage.applyingSymbolConfiguration(config) ?? icon.symbolImage
+    let symbol = icon.symbolImage.applyingSymbolConfiguration(config) ?? icon.symbolImage
+    let s = symbol.size
+    return UIGraphicsImageRenderer(size: size).image { _ in
+      symbol.draw(in: CGRect(
+        x: (box - s.width) / 2,
+        y: (box - s.height) / 2,
+        width: s.width,
+        height: s.height
+      ))
+    }.withRenderingMode(.alwaysTemplate)
   }
 }
 
@@ -174,12 +261,16 @@ public enum CassetteKey {
 
 /// Two or more keys side by side on one line, the kit's ActionRow: each at its own width,
 /// 12 apart. Short of room, the keys named in `givesWay` (first gives first) trade their words
-/// for their glyph until the row fits; any other key holds its words.
+/// for their glyph until the row fits; any other key holds its words. A stretched row is a
+/// phone's record head: its keys share the row's whole width as equal parts, 12 apart, and each
+/// always shows its words (build 8's halves; the founder, 2026-12-04).
 @MainActor
 public final class CassetteKeyRow: UIView {
   public enum Alignment: Sendable {
     case leading
     case center
+    /// Equal parts of the row's whole width: a phone's record head.
+    case stretch
   }
 
   public var alignment: Alignment = .leading {
@@ -191,6 +282,7 @@ public final class CassetteKeyRow: UIView {
   private let stack = UIStackView()
   private var leadingConstraint: NSLayoutConstraint!
   private var centerConstraint: NSLayoutConstraint!
+  private var trailingConstraint: NSLayoutConstraint!
 
   public init(alignment: Alignment = .leading) {
     self.alignment = alignment
@@ -204,6 +296,7 @@ public final class CassetteKeyRow: UIView {
     addSubview(stack)
     self.leadingConstraint = stack.leadingAnchor.constraint(equalTo: leadingAnchor)
     self.centerConstraint = stack.centerXAnchor.constraint(equalTo: centerXAnchor)
+    self.trailingConstraint = stack.trailingAnchor.constraint(equalTo: trailingAnchor)
     NSLayoutConstraint.activate([
       stack.topAnchor.constraint(equalTo: topAnchor),
       stack.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -224,12 +317,18 @@ public final class CassetteKeyRow: UIView {
     self.keys = keys
     self.givesWay = givesWay
     for key in keys { stack.addArrangedSubview(key) }
+    applyAlignment()
     setNeedsLayout()
   }
 
   private func applyAlignment() {
-    leadingConstraint.isActive = alignment == .leading
+    let stretched = alignment == .stretch
+    leadingConstraint.isActive = alignment == .leading || stretched
     centerConstraint.isActive = alignment == .center
+    trailingConstraint.isActive = stretched
+    stack.distribution = stretched ? .fillEqually : .fill
+    for key in keys { key.setStretched(stretched) }
+    setNeedsLayout()
   }
 
   override public func layoutSubviews() {
@@ -237,6 +336,8 @@ public final class CassetteKeyRow: UIView {
     let room = bounds.width
     guard room > 0 else { return }
     for key in keys { key.setGlyphOnly(false) }
+    // a stretched row's keys keep their words: each has its share of the row
+    guard alignment != .stretch else { return }
     var step = 0
     while naturalWidth() > room, step < givesWay.count {
       givesWay[step].setGlyphOnly(true)
@@ -255,23 +356,32 @@ public final class CassetteKeyRow: UIView {
 // MARK: - CassetteKeyStyle
 
 /// The same key in SwiftUI, as a button style: `Button("Send") { … }.buttonStyle(CassetteKeyStyle(.fill))`.
-/// Every number is the kit's, as for `CassetteKey`.
+/// A key whose words change with its state names every one in `holds` (`["Send", "Sending",
+/// "Sent"]`): it is always as wide as the widest, its words now centred in that room. Every
+/// number is the kit's, as for `CassetteKey`.
 public struct CassetteKeyStyle: ButtonStyle {
   let look: CassetteKeyLook
   let height: CGFloat
+  let holds: [String]
 
-  public init(_ look: CassetteKeyLook, height: CGFloat = CassetteKitTokens.Control.action) {
+  public init(
+    _ look: CassetteKeyLook,
+    height: CGFloat = CassetteKitTokens.Control.action,
+    holds: [String] = []
+  ) {
     self.look = look
     self.height = height
+    self.holds = holds
   }
 
   public func makeBody(configuration: Configuration) -> some View {
-    KeyBody(look: look, height: height, configuration: configuration)
+    KeyBody(look: look, height: height, holds: holds, configuration: configuration)
   }
 
   private struct KeyBody: View {
     let look: CassetteKeyLook
     let height: CGFloat
+    let holds: [String]
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled)
     private var isEnabled
@@ -281,29 +391,33 @@ public struct CassetteKeyStyle: ButtonStyle {
     }
 
     var body: some View {
-      configuration.label
-        .font(.cassette(.pill))
-        .tracking(CassetteTextStyle.pill.kern)
-        .textCase(.uppercase)
-        .lineLimit(1)
-        .foregroundStyle(ink)
-        .padding(.horizontal, CassetteKitTokens.Control.keyPad)
-        .frame(height: height)
-        .background {
-          switch look {
-          case .fill:
-            Capsule().fill(Color.cassette(.fillSelected))
-          case .line:
-            Capsule().strokeBorder(
-              Color.cassette(.textPrimary).opacity(CassetteKitTokens.Component.Pill.strokeAlpha),
-              lineWidth: CassetteKitTokens.Component.Pill.stroke
-            )
-          case .word:
-            Color.clear
-          }
+      // every state's words, unseen, under the words now: the key is as wide as the widest
+      ZStack {
+        ForEach(holds, id: \.self) { Text($0).hidden().accessibilityHidden(true) }
+        configuration.label
+      }
+      .font(.cassette(.pill))
+      .tracking(CassetteTextStyle.pill.kern)
+      .textCase(.uppercase)
+      .lineLimit(1)
+      .foregroundStyle(ink)
+      .padding(.horizontal, CassetteKitTokens.Control.keyPad)
+      .frame(height: height)
+      .background {
+        switch look {
+        case .fill:
+          Capsule().fill(Color.cassette(.fillSelected))
+        case .line:
+          Capsule().strokeBorder(
+            Color.cassette(.textPrimary).opacity(CassetteKitTokens.Component.Pill.strokeAlpha),
+            lineWidth: CassetteKitTokens.Component.Pill.stroke
+          )
+        case .word:
+          Color.clear
         }
-        .contentShape(Capsule())
-        .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : CassetteOpacity.disabled)
+      }
+      .contentShape(Capsule())
+      .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : CassetteOpacity.disabled)
     }
   }
 }

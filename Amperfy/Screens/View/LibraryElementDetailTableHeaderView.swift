@@ -78,7 +78,8 @@ class LibraryElementDetailTableHeaderView: UIView {
   private var prominentPlayButton: CassetteKeyButton?
   private var prominentShuffleButton: CassetteKeyButton?
 
-  /// Where the head's keys sit: under a left-set name, or centred under a centred one.
+  /// Where the head's keys sit: under a left-set name, or (a phone's stacked head) sharing the
+  /// column as equal parts under a centred one.
   var keyAlignment: CassetteKeyRow.Alignment = .leading {
     didSet { prominentContainer?.alignment = keyAlignment }
   }
@@ -344,11 +345,12 @@ class LibraryElementDetailTableHeaderView: UIView {
     button.isHidden = isHidden
   }
 
-  // The compact action bar: the website's head row (C-rows-model, design wave 6), each key at
-  // its own width, 12 apart, under the head's words:
-  //   [ > PLAY ]  [ x SHUFFLE ]
-  // - Play is the one primary dark (ink fill); Shuffle is the outlined key, and gives up its
-  //   word for its glyph first when a row runs short. Play holds its word.
+  // The compact action bar: the website's keys (C-rows-model, design wave 6), 12 apart, under
+  // the head's words. On a phone they share the column as equal parts (the founder, 2026-12-04);
+  // beside an iPad's left-set name each sits at its own width:
+  //   [    > PLAY    ]  [  x SHUFFLE   ]
+  // - Play is the one primary dark (ink fill), as wide as Pause; Shuffle is the outlined key. At
+  //   its own width Shuffle gives up its word for its glyph first when a row runs short.
   // - Repeat is no longer here; it lives on Now Playing and the queue.
   // - Overflow is a navigation-bar item, wired by the detail view controllers.
   private func setupProminentLayoutIfNeeded() {
@@ -380,23 +382,40 @@ class LibraryElementDetailTableHeaderView: UIView {
   /// says Tune in, as the website's does (its RadioTuneInKey).
   enum PlayPillState {
     case play, pause, stop, tuneIn
+
+    /// What the key shows in this state.
+    var face: CassetteKeyFace {
+      switch self {
+      case .play: CassetteKeyFace("Play", .play)
+      case .pause: CassetteKeyFace("Pause", .pause)
+      case .stop: CassetteKeyFace("Stop", .stop)
+      case .tuneIn: CassetteKeyFace("Tune in", .play)
+      }
+    }
+
+    /// A record's play key: Play, or Pause while its music plays.
+    static let record: [PlayPillState] = [.play, .pause]
+    /// A station's: Tune in, or Stop while it plays.
+    static let station: [PlayPillState] = [.tuneIn, .stop]
   }
 
   /// cassette 2026-10-21 (founder: "it has no idea it is playing that thing"): every hero's
   /// PLAY key, here and on the made-for-you and station pages, reads the same way.
   static func setPlayPill(_ pill: CassetteKeyButton, state: PlayPillState) {
-    let (icon, label): (CassetteIcon, String) = switch state {
-    case .play: (.play, "Play")
-    case .pause: (.pause, "Pause")
-    case .stop: (.stop, "Stop")
-    case .tuneIn: (.play, "Tune in")
-    }
-    pill.setWords(label, icon: icon)
+    pill.setWords(state.face.words, icon: state.face.icon)
   }
 
-  /// The PLAY key: the one primary dark at the record head's height.
-  static func makePlayPill() -> CassetteKeyButton {
-    CassetteKey.make(.fill, words: "Play", icon: .play, height: pillHeight)
+  /// The PLAY key: the one primary dark at the record head's height, as wide as its widest state
+  /// (a record's Play and Pause, or a station's Tune in and Stop).
+  static func makePlayPill(_ states: [PlayPillState] = PlayPillState.record) -> CassetteKeyButton {
+    let first = states[0].face
+    return CassetteKey.make(
+      .fill,
+      words: first.words,
+      icon: first.icon,
+      faces: states.map(\.face),
+      height: pillHeight
+    )
   }
 
   /// The SHUFFLE key: the outlined key at the record head's height.

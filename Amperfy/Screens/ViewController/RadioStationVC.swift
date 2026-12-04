@@ -107,13 +107,18 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
   private let art = StationArtView()
   private let nameLabel = UILabel()
   private let kickerLabel = UILabel()
-  private let playPill = LibraryElementDetailTableHeaderView.makePlayPill()
+  private let playPill = LibraryElementDetailTableHeaderView.makePlayPill(
+    LibraryElementDetailTableHeaderView.PlayPillState.station
+  )
   private let savePill = CassetteKey.make(
     .line,
     words: "Save",
     icon: .bookmark,
+    faces: [CassetteKeyFace("Save", .bookmark), CassetteKeyFace("Saved", .bookmarkFilled)],
     height: LibraryElementDetailTableHeaderView.pillHeight
   )
+  /// Tune in and Save, under the centred name.
+  private let pills = CassetteKeyRow(alignment: .stretch)
 
   private let onAirBlock = UIStackView()
   private let similarBlock = UIStackView()
@@ -318,6 +323,9 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    let alignment: CassetteKeyRow.Alignment = traitCollection
+      .horizontalSizeClass == .regular ? .center : .stretch
+    if pills.alignment != alignment { pills.alignment = alignment }
     layoutGlow()
   }
 
@@ -390,10 +398,10 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
     }, for: .primaryActionTriggered)
     applySaveState()
 
-    // The website's station row (its RadioTuneInKey and SaveStationKey, design wave 6): each key
-    // at its own width, centred under the centred name; short of room Save gives up its word
-    // for its bookmark first, then Tune in for its glyph.
-    let pills = CassetteKeyRow(alignment: .center)
+    // The website's station keys (its RadioTuneInKey and SaveStationKey, design wave 6) under the
+    // centred name: on a phone they share the column as equal parts, as a record head's do (the
+    // founder, 2026-12-04); on an iPad each sits at its own width, centred, and short of room Save
+    // gives up its word for its bookmark first, then Tune in for its glyph.
     pills.setKeys([playPill, savePill], givesWay: [savePill, playPill])
 
     for v in [art, nameLabel, kickerLabel, pills] {
