@@ -266,4 +266,21 @@ final class CassetteSavesTest: XCTestCase {
     RemoteCommandCenterHandler.paintBookmark(command, saveable: false, saved: false)
     XCTAssertFalse(command.isEnabled, "a station naming only its show: nothing to save")
   }
+
+  func testARowOpensTheReadsHrefAsGiven() throws {
+    // W5 (build review 1): a song you don't own lands on the song, its preview one press away
+    let json = """
+    {"kind":"song","id":"11420085","owned":false,"pile":"hear","next":"buy","savedAt":"2026-12-05T22:19:40Z",
+     "title":"Just Another Moment","artist":"Michael Kiwanuka","trackId":11420085,
+     "record":{"slug":"fudge-2f49bef5","title":"FUDGE"},"page":"/album/fudge-2f49bef5",
+     "href":"/album/fudge-2f49bef5?song=11420085&via=saved"}
+    """
+    let item = try JSONDecoder().decode(CassetteSavedItem.self, from: Data(json.utf8))
+    XCTAssertEqual(item.rowPage, "/album/fudge-2f49bef5?song=11420085&via=saved", "opened exactly as given")
+    XCTAssertEqual(item.page, "/album/fudge-2f49bef5", "Buy and Go to Album keep the record's page")
+    // a read from before href opens the page
+    var older = item
+    older.href = nil
+    XCTAssertEqual(older.rowPage, "/album/fudge-2f49bef5")
+  }
 }

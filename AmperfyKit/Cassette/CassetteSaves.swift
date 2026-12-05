@@ -85,8 +85,14 @@ public struct CassetteSavedItem: Codable, Sendable, Equatable, Identifiable {
   public var slug: String?
   public var fresh: Fresh?
   public var page: String?
+  /// Where the row opens, as a path (W5, build review 1): opened exactly as given, never built.
+  public var href: String?
 
   public var isAirSong: Bool { kind == CassetteSave.Kind.airSong.rawValue }
+
+  /// The page a row's tap opens: the read's `href` (a song you don't own lands on the song, its
+  /// preview one press away); `page` only from a read older than `href`.
+  public var rowPage: String? { href ?? page }
 
   /// The line under the title: a song's artist; "Artist · Record" for a record; "Artist · heard on
   /// KEXP" for a radio song we can't name yet. An artist's new record is drawn apart (NEW).

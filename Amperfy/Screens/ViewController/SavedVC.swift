@@ -352,9 +352,9 @@ final class SavedActions {
         && ($0.artist?.name ?? "").caseInsensitiveCompare(item.artist ?? "") == .orderedSame }
   }
 
-  /// A row's tap: your own song or record plays; a song you don't own opens its record's page,
-  /// where the website plays the preview (the phone has no preview of its own); a radio song we
-  /// can't name is looked for; a record or an artist opens its page.
+  /// A row's tap: your own song or record plays; a song you don't own opens the read's `href`, its
+  /// record's page with that song on top and its preview one press away (the phone has no preview
+  /// of its own); a radio song we can't name is looked for; a record or an artist opens its page.
   func tap(_ item: CassetteSavedItem) {
     switch item.kind {
     case "song" where item.owned:
@@ -416,11 +416,16 @@ final class SavedActions {
   }
 
   private func openPage(_ item: CassetteSavedItem) {
-    guard let page = item.page ?? item.record?.slug.map({ "/album/\($0)" }) else { return }
+    guard let page = item.rowPage ?? item.record?.slug.map({ "/album/\($0)" }) else { return }
     push(CassetteWebPageVC(path: page, title: item.title, placeholder: nil))
   }
 
   private func lookFor(_ item: CassetteSavedItem) {
+    // the read's own search when it gives one (its href), opened as given
+    if let href = item.href {
+      push(CassetteWebPageVC(path: href, title: "Search", placeholder: nil))
+      return
+    }
     var parts = URLComponents()
     parts.path = "/search"
     let query = [item.artist, item.title].compactMap { $0 }.joined(separator: " ")
