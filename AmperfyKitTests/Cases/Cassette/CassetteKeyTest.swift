@@ -96,6 +96,59 @@ class CassetteKeyTest: XCTestCase {
     XCTAssertEqual([play.frame, shuffle.frame], before)
   }
 
+  /// The record head at the narrowest phone (iPhone SE, 375 wide, the head's 22 gutters): Play,
+  /// Pause and Resume each keep their words in a half as wide as the widest, and Shuffle keeps its
+  /// words beside it (board #1360). With KEYROW_OUT set (TEST_RUNNER_KEYROW_OUT), it also draws
+  /// each state in both papers for the round's pictures.
+  func testTheRecordHeadHoldsEveryWordAtTheNarrowestPhone() throws {
+    for width: CGFloat in [375, 402] {
+      let play = CassetteKey.make(.fill, words: "Play", icon: .play, faces: stateSets[0], height: 48)
+      let shuffle = CassetteKey.make(.line, words: "Shuffle", icon: .shuffle, height: 48)
+      let row = CassetteKeyRow(alignment: .stretch)
+      row.setKeys([play, shuffle], givesWay: [shuffle])
+      row.translatesAutoresizingMaskIntoConstraints = true
+      row.frame = CGRect(x: 22, y: 16, width: width - 44, height: 48)
+      let page = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 80))
+      page.addSubview(row)
+      // in the host app's scene, so a change of paper reaches the keys
+      let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+      let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: page.frame)
+      window.frame = page.frame
+      window.addSubview(page)
+      window.isHidden = false
+      var frames: [[CGRect]] = []
+      for face in stateSets[0] {
+        play.setWords(face.words, icon: face.icon)
+        row.setNeedsLayout()
+        row.layoutIfNeeded()
+        frames.append([play.frame, shuffle.frame])
+        XCTAssertFalse(play.isGlyphOnly, "\(face.words ?? "") keeps its words at \(width)")
+        XCTAssertFalse(shuffle.isGlyphOnly, "Shuffle keeps its words at \(width)")
+        XCTAssertGreaterThanOrEqual(play.frame.width, play.intrinsicContentSize.width - 0.5)
+        XCTAssertGreaterThanOrEqual(shuffle.frame.width, shuffle.intrinsicContentSize.width - 0.5)
+        if let out = ProcessInfo.processInfo.environment["KEYROW_OUT"] {
+          for paper in [UIUserInterfaceStyle.light, .dark] {
+            window.overrideUserInterfaceStyle = paper
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            page.backgroundColor = UIColor.cassette(.surfaceBase)
+            page.setNeedsLayout()
+            page.layoutIfNeeded()
+            var image = UIImage()
+            page.traitCollection.performAsCurrent {
+              image = UIGraphicsImageRenderer(bounds: page.bounds).image { _ in
+                page.drawHierarchy(in: page.bounds, afterScreenUpdates: true)
+              }
+            }
+            let name = "\(Int(width))-\(paper == .dark ? "dark" : "light")-\(face.words ?? "").png"
+            try image.pngData()?.write(to: URL(fileURLWithPath: out).appendingPathComponent(name))
+          }
+        }
+      }
+      XCTAssertEqual(Set(frames.map { "\($0)" }).count, 1, "nothing moves at \(width)")
+      window.isHidden = true
+    }
+  }
+
   func testAGivingWayRowDecidesOnTheWidestState() {
     // a row with room for Play and Shuffle at their widest: Pause never tips Shuffle to its glyph
     let play = CassetteKey.make(.fill, words: "Play", icon: .play, faces: stateSets[0], height: 48)
