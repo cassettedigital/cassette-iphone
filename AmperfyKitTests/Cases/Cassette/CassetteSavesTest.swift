@@ -327,4 +327,37 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertEqual(read.saves.map(\.id), ["new", "old"], "newest first, no piles")
     XCTAssertEqual(read.total, 2)
   }
+
+  /// The live route's own shape (apps/cassette/src/lib/saved/shape.ts, main 00c97883b): fields the phone doesn't
+  /// draw (`image`, `buy`, `fresh.image`) and every null the route may send must never fail the read, since one
+  /// item that won't decode would empty all of Saved.
+  func testTheLiveRoutesShapeReadsWhole() throws {
+    let json = """
+    {"version":2,"total":3,"saves":[
+      {"kind":"record","id":"r-9","owned":false,"savedAt":"2026-12-05T20:00:00.000Z",
+       "source":{"kind":"discover","label":"Discover","at":"2026-12-05T20:00:00.000Z"},
+       "title":"Ride Lonesome","artist":"Beck",
+       "imageRef":{"src":"https://media.cassette.digital/covers/{rung}/x.jpg","kind":"cover","w":600,"h":600},
+       "image":"https://media.cassette.digital/covers/w300/x.jpg","page":"/album/ride-lonesome","href":"/album/ride-lonesome",
+       "buy":{"options":[{"store":"bandcamp","url":"https://example.com/r"}],"pick":"bandcamp","apple":false},
+       "slug":"ride-lonesome","record":null},
+      {"kind":"artist","id":"clinic","owned":false,"savedAt":"2026-12-02T10:00:00.000Z",
+       "source":{"kind":"unknown","mark":null,"label":null,"at":"2026-12-02T10:00:00.000Z"},
+       "title":"Clinic","artist":null,"imageRef":null,"image":null,"page":"/artist/clinic","href":"/artist/clinic",
+       "slug":"clinic","fresh":{"slug":"wild","title":"Wild In The Streets","released":"2026-11-28","imageRef":null,"image":null}},
+      {"kind":"song","id":"lib-c","owned":true,"savedAt":"2026-11-30T09:00:00.000Z",
+       "source":{"kind":"radio","stationId":"the-current","mark":"https://www.cassette.digital/radio-art/the-current.png","label":"The Current","at":"2026-11-30T09:00:00.000Z"},
+       "title":"Carnavalia","artist":"Tribalistas","imageRef":null,"image":null,"page":null,"href":null,
+       "localId":"bca9cc506c42abb8df91332856549542","mbid":null}
+    ]}
+    """
+    let read = try JSONDecoder().decode(CassetteSavedRead.self, from: Data(json.utf8))
+    XCTAssertEqual(read.saves.count, 3, "every item reads; none is dropped for a field the phone doesn't draw")
+    XCTAssertEqual(read.saves(in: .notYoursRecords).map(\.id), ["r-9"])
+    XCTAssertEqual(read.saves(in: .notYoursArtists).map(\.id), ["clinic"])
+    XCTAssertEqual(read.yourSongs.map(\.id), ["lib-c"])
+    XCTAssertEqual(read.saves.first?.imageRef?.src, "https://media.cassette.digital/covers/{rung}/x.jpg")
+    XCTAssertEqual(read.saves(in: .notYoursArtists).first?.fresh?.title, "Wild In The Streets")
+    XCTAssertNil(read.saves(in: .notYoursArtists).first?.source?.label)
+  }
 }
