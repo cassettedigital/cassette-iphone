@@ -324,7 +324,12 @@ public class LibraryEntityImage: RoundedImage {
     guard self.entity != entity else { return }
 
     display(entity: entity)
-    if let artwork = entity.artwork, let accountInfo = entity.account?.info {
+    // cassette (board #1373): ask for the cover this view draws. A song draws its record's cover
+    // (imagePath is album-first), and the music server gives the song the same picture under a
+    // second id (the record's al-<id>_<stamp>, the song's al-<id>_0), so asking for the song's own
+    // fetched every record's cover twice. Its own is asked only when it has no record cover.
+    let artwork = (entity as? AbstractPlayable)?.asSong?.album?.artwork ?? entity.artwork
+    if let artwork, let accountInfo = entity.account?.info {
       appDelegate.getMeta(accountInfo).artworkDownloadManager.download(object: artwork)
     }
   }

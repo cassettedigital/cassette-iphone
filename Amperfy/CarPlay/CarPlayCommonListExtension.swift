@@ -993,7 +993,9 @@ extension CarPlaySceneDelegate {
       isTrackDisplayed: isTrackDisplayed,
       artworkDisplayPreference: getPreference(activeAccountInfo).artworkDisplayPreference
     )
-    if let artwork = playable.artwork, let accountInfo = artwork.account?.info {
+    // the record's cover, the one the row draws (board #1373), as the car's Now Playing asks
+    if let artwork = playable.asSong?.album?.artwork ?? playable.artwork,
+       let accountInfo = artwork.account?.info {
       appDelegate.getMeta(accountInfo).artworkDownloadManager.download(object: artwork)
     }
     let detailText: String?
