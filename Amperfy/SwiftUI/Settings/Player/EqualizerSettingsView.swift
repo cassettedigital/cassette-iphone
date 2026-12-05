@@ -268,24 +268,19 @@ struct EqualizerPanelView: View {
     }
   }
 
+  /// The A/B key, the kit's (board #1357): its words say what pressing it does, and it holds the
+  /// wider of the two, so it never changes size or moves when pressed. Lit (filled) while the EQ
+  /// is bypassed.
   private var bypassButton: some View {
-    Button {
+    Button(bypassed ? Self.hearEQ : Self.hearFlat) {
       bypassed.toggle()
       appDelegate.player.updateEqualizerEnabled(isEnabled: !bypassed)
-    } label: {
-      HStack(spacing: 8) {
-        Image(systemName: bypassed ? "speaker.wave.2" : "speaker.wave.2.fill")
-        Text(bypassed ? "Bypassed, hearing it flat" : "Bypass to compare")
-      }
-      .font(.subheadline.weight(.medium))
-      .padding(.horizontal, 18)
-      .padding(.vertical, 10)
-      .background(bypassed ? Color.cassette(.accentProgress) : Color.cassette(.surfaceElevated))
-      .foregroundStyle(bypassed ? Color.cassette(.textOnFill) : Color.cassette(.textPrimary))
-      .clipShape(Capsule())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(CassetteKeyStyle(bypassed ? .fill : .line, holds: [Self.hearFlat, Self.hearEQ]))
   }
+
+  private static let hearFlat = "Hear it flat"
+  private static let hearEQ = "Hear your EQ"
 
   @ViewBuilder
   private func presetChip(_ preset: EqualizerPreset) -> some View {
