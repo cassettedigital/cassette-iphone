@@ -883,9 +883,27 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
     }
   }
 
-  /// A long press: the record and the artist when we have them, then a search and a copy.
+  /// A long press: Save, the record and the artist when we have them, then a search and a copy.
   private func menu(for song: RadioStationPagePayload.Track) -> UIMenu {
     var groups: [UIMenuElement] = []
+    // round Save (2026-12-05): a song's menu says Save, or Remove from Saved: the song as the
+    // station played it, with the station and the time it went out
+    let playedAt = song.playedAt.flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+    if let save = CassetteSave.onAir(
+      artist: song.artist,
+      title: song.title,
+      stationId: station.slug,
+      stationName: station.name,
+      at: playedAt
+    ) {
+      let saved = CassetteSaves.shared.isSaved(save)
+      groups.append(UIAction(
+        title: SaveKey.menuTitle(saved: saved),
+        image: (saved ? CassetteIcon.bookmarkFilled : CassetteIcon.bookmark).symbolImage
+      ) { _ in
+        MainActor.assumeIsolated { _ = SaveKey.toggle(save, answering: nil) }
+      })
+    }
     if let match = song.match {
       groups.append(UIMenu(options: .displayInline, children: [
         UIAction(title: "Go to Album", image: CassetteIcon.album.symbolImage) { [weak self] _ in

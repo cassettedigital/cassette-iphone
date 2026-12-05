@@ -1721,6 +1721,66 @@ public final class CassetteSyncAPI: @unchecked Sendable {
     )
   }
 
+  // MARK: Saves (round Save)
+
+  /// The cloud's one write for a save is POST / DELETE /api/saves {kind, id, source}, and its one
+  /// read GET /api/saves (round-save/api-contract.md). Until that route is live this is false and
+  /// each kind goes to the store that keeps it today. Turning it on is the whole switch.
+  static let savesRouteIsLive = false
+
+  /// Save or take away one thing, whatever it is. Never the music server's star: saves are the cloud's.
+  public func setSaved(_ save: CassetteSave, saved: Bool) async throws {
+    if Self.savesRouteIsLive {
+      _ = try await send(method: saved ? "POST" : "DELETE", path: "/api/saves", json: save.contractBody)
+      return
+    }
+    switch save.kind {
+    case .song:
+      // a song from the library: the owned-song store, by the id every device computes alike
+      if saved {
+        try await upsertFavorite(
+          cassetteLocalId: save.id,
+          mbid: save.mbid,
+          trackTitle: save.title,
+          artistName: save.artist,
+          albumName: save.album
+        )
+      } else {
+        try await removeFavorite(cassetteLocalId: save.id)
+      }
+    case .airSong:
+      _ = try await send(
+        method: saved ? "POST" : "DELETE",
+        path: "/api/follows",
+        json: ["type": "air_song", "id": save.id, "source": "ios"]
+      )
+    case .artist, .record:
+      // No store takes these from a phone before /api/saves: the shop's wishlist isn't a save
+      // (schema.ts:3434), and the follow edge wants the artist's web page, which the library
+      // doesn't know. The phone keeps them until the route is live.
+      return
+    }
+  }
+
+  /// What the cloud holds today, as save keys: the library's saved songs and the station songs saved
+  /// before they could be named. Records and artists aren't answered for until /api/saves is live.
+  public func getSavedKeys() async throws -> CassetteSavedKeys? {
+    struct AirSongs: Decodable {
+      let saved: [String]
+      let signedIn: Bool?
+    }
+    let favorites = try await listFavorites()
+    var keys = favorites.map { "\(CassetteSave.Kind.song.rawValue):\($0.cassetteLocalId)" }
+    var kinds: Set<CassetteSave.Kind> = [.song]
+    let data = try await get(path: "/api/radio/saved-songs")
+    let air = try JSONDecoder().decode(AirSongs.self, from: data)
+    if air.signedIn == true {
+      keys += air.saved.map { "\(CassetteSave.Kind.airSong.rawValue):\($0)" }
+      kinds.insert(.airSong)
+    }
+    return CassetteSavedKeys(kinds: kinds, keys: keys)
+  }
+
   /// GET /api/sync/plays?since=<iso> — cloud play history, newest first, plays
   /// strictly newer than `since` (server default page size when `since == nil`).
   /// Strictly READ-ONLY. Used by `CloudPlayReconciler` to fold in plays made on

@@ -54,6 +54,11 @@ extension CarPlaySceneDelegate {
       appDelegate.player.setRepeatMode(appDelegate.player.repeatMode.nextMode)
     })
     if appDelegate.player.playerMode == .music {
+      // cassette round Save (2026-12-05): the bookmark first, saving the song you're hearing or,
+      // on a station, the song on air, where a driver reaches it in one tap.
+      let save = CassetteSaves.shared.playing(from: .car)
+      let saveButton = makeSaveButton(saved: CassetteSaves.shared.isSaved(save), enabled: save != nil)
+      buttons.append(saveButton)
       // phone-taste: Shuffle first, then Repeat (the car mock's transport, and the usual
       // Shuffle-left, Repeat-right layout).
       buttons.append(
@@ -78,6 +83,8 @@ extension CarPlaySceneDelegate {
     } else {
       buttons.append(repeatButton)
       keepPlayingNowPlayingButton = nil
+      saveNowPlayingButton = nil
+      shownCarSave = nil
     }
     // Cassette CarPlay: the playback-speed multiplier only makes sense for
     // spoken-word content. Cassette surfaces podcasts as a real, playable
@@ -142,6 +149,44 @@ extension CarPlaySceneDelegate {
   @objc
   func keepPlayingChanged() {
     refreshKeepPlayingButton()
+  }
+
+  // MARK: Save (round Save)
+
+  /// The car's bookmark, outline or filled; greyed while there's nothing to save (a station naming
+  /// only its show).
+  func makeSaveButton(saved: Bool, enabled: Bool) -> CPNowPlayingImageButton {
+    let image = (saved ? CassetteIcon.bookmarkFilled : CassetteIcon.bookmark).symbolImage
+    let button = CPNowPlayingImageButton(image: image) { [weak self] _ in
+      self?.saveButtonPressed()
+    }
+    button.isEnabled = enabled
+    saveNowPlayingButton = button
+    shownCarSave = (saved, enabled)
+    return button
+  }
+
+  func saveButtonPressed() {
+    guard let save = CassetteSaves.shared.playing(from: .car) else { return }
+    CassetteSaves.shared.toggle(save)
+  }
+
+  /// Fill the bookmark as what's playing is saved. Only a changed state hands the row to CarPlay
+  /// again, so a track change that leaves it as it was redraws nothing.
+  func refreshSaveButton() {
+    guard interfaceController != nil, let old = saveNowPlayingButton,
+          let index = nowPlayingButtons.firstIndex(where: { $0 === old }) else { return }
+    let save = CassetteSaves.shared.playing(from: .car)
+    let state = (saved: CassetteSaves.shared.isSaved(save), enabled: save != nil)
+    if let shown = shownCarSave, shown == state { return }
+    nowPlayingButtons[index] = makeSaveButton(saved: state.saved, enabled: state.enabled)
+    CPNowPlayingTemplate.shared.updateNowPlayingButtons(nowPlayingButtons)
+  }
+
+  /// A save made or taken away anywhere (posted on the main actor).
+  @objc
+  func savesChanged() {
+    refreshSaveButton()
   }
 
   func displayNowPlaying(immediately: Bool = false, completion: @escaping (() -> ())) {
@@ -279,7 +324,13 @@ extension CarPlaySceneDelegate: MusicPlayable {
   func didStartPlayingFromBeginning() {}
   func didStartPlaying() {
     configureNowPlayingTemplate()
+    refreshSaveButton()
     updatePlayerQueueSection()
+  }
+
+  /// On a station the song on air changes without a new item: the bookmark follows it.
+  func didNowPlayingInfoChange() {
+    refreshSaveButton()
   }
 
   func didPause() {}

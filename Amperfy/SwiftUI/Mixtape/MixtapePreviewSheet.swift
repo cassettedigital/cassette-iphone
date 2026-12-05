@@ -182,12 +182,15 @@ struct MixtapePreviewSheet: View {
 
   private var actionRow: some View {
     HStack(spacing: 28) {
+      // Keep this mixtape as a playlist. Round Save (2026-12-05): the bookmark means Save and
+      // nothing else, so this key draws the playlist's own glyphs: add, then the playlist it made.
       Button {
         Task { await save() }
       } label: {
-        Image(systemName: saved ? "bookmark.fill" : "bookmark")
+        Image(systemName: saved ? "music.note.list" : "text.badge.plus")
           .font(.title3)
       }
+      .accessibilityLabel(saved ? "Kept as a playlist" : "Keep as a playlist")
       .disabled(saving || saved)
 
       Button {

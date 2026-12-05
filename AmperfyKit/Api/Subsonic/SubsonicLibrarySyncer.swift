@@ -1235,31 +1235,8 @@ class SubsonicLibrarySyncer: CommonLibrarySyncer, LibrarySyncer {
       isFavorite ? "TRUE" : "FALSE",
       song.displayString
     )
-    // cassette: mirror into cloud Saved (user_favorites) so the web + phone
-    // share one holding pile. Hub Subsonic star stays for local Liked UX.
-    if CassetteSyncAPI.bearerToken != nil {
-      let localId = CassetteCloudPlaylistBridge.cassetteLocalId(for: song)
-      do {
-        if isFavorite {
-          try await CassetteSyncAPI.shared.upsertFavorite(
-            cassetteLocalId: localId,
-            mbid: song.musicBrainzId,
-            trackTitle: song.title,
-            artistName: song.artist?.name ?? song.album?.artist?.name,
-            albumName: song.album?.name
-          )
-        } else {
-          try await CassetteSyncAPI.shared.removeFavorite(cassetteLocalId: localId)
-        }
-      } catch {
-        os_log(
-          "Cloud Saved mirror failed: %{public}@",
-          log: log,
-          type: .info,
-          String(describing: error)
-        )
-      }
-    }
+    // cassette round Save: unreachable (LibrarySyncerProxy retires the star); saves go to the
+    // cloud through CassetteSaves, never from here.
     let response = try await subsonicServerApi.requestSetFavorite(
       songId: song.id,
       isFavorite: isFavorite

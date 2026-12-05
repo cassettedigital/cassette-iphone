@@ -375,6 +375,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       player.addNotifier(notifier: self)
     }
     RadioLiveFeed.shared.start(player: player)
+    startSaves()
   }
 
   func startManagerForNormalOperation() {
@@ -386,6 +387,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     isAlreadyRegisteredToPlayer = true
     player.addNotifier(notifier: self)
     RadioLiveFeed.shared.start(player: player)
+    startSaves()
+  }
+
+  /// Round Save: what's playing, as a save, for Now Playing, the lock screen and the car; and the
+  /// cloud's saves, so every bookmark starts right.
+  func startSaves() {
+    let player = player
+    CassetteSaves.shared.playingSave = { source in CassetteSave.playing(player, from: source) }
+    Task { @MainActor in await CassetteSaves.shared.refresh() }
   }
 
   func setAppTheme(color: UIColor) {

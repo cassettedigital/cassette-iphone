@@ -479,6 +479,7 @@
 		C0FFEE01CA5E77E000000010 /* SearchStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE01CA5E77E00000000F /* SearchStartView.swift */; };
 		50C9D70F2850759B007F18D0 /* BasicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5009863D2208CC1E0057A1A6 /* BasicButton.swift */; };
 		50C9D7102850759B007F18D0 /* OptionsButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5009863B2208CB650057A1A6 /* OptionsButton.swift */; };
+		5A7E0E15000000120000CAFE /* SaveKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0E15000000020000CAFE /* SaveKey.swift */; };
 		50C9D7112850759B007F18D0 /* BasicTableCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50675E6C25F61163005737FD /* BasicTableCell.swift */; };
 		50C9D7142850759B007F18D0 /* Corners.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500EB36725F8B3EB00B4B998 /* Corners.swift */; };
 		50C9D717285075E3007F18D0 /* UtilitiesExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C9D716285075E3007F18D0 /* UtilitiesExtensions.swift */; };
@@ -579,6 +580,7 @@
 		CA55E0E1000000140000CAFE /* CassetteTransferSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000040000CAFE /* CassetteTransferSession.swift */; };
 		CA55E0E1000000150000CAFE /* IntentExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000050000CAFE /* IntentExecutor.swift */; };
 		CA55E0E1000000160000CAFE /* CassetteLocalID.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000060000CAFE /* CassetteLocalID.swift */; };
+		5A7E0E15000000110000CAFE /* CassetteSaves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0E15000000010000CAFE /* CassetteSaves.swift */; };
 		CA55E0E1000000170000CAFE /* CassetteLocalIDTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000070000CAFE /* CassetteLocalIDTest.swift */; };
 		CA55E0E1000000180000CAFE /* ResumeCardCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000080000CAFE /* ResumeCardCell.swift */; };
 		CA55E0E1000000190000CAFE /* DiagnosticEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000090000CAFE /* DiagnosticEntry.swift */; };
@@ -599,6 +601,7 @@
 		CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */; };
 		C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000A0000CAFE /* CoverQueueTest.swift */; };
 		C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000B0000CAFE /* CoverLandingTest.swift */; };
+		5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */; };
 		CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */; };
 		CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */; };
 		CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */; };
@@ -724,6 +727,7 @@
 		C0FFEE600000000000000001 /* RadioStationVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioStationVC.swift; sourceTree = "<group>"; };
 		C0FFEE610000000000000001 /* CassetteWebPageVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteWebPageVC.swift; sourceTree = "<group>"; };
 		5009863B2208CB650057A1A6 /* OptionsButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsButton.swift; sourceTree = "<group>"; };
+		5A7E0E15000000020000CAFE /* SaveKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveKey.swift; sourceTree = "<group>"; };
 		5009863D2208CC1E0057A1A6 /* BasicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicButton.swift; sourceTree = "<group>"; };
 		500B2B302249607B00D14EF4 /* BackendProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendProxy.swift; sourceTree = "<group>"; };
 		500B7D4221ECFCDD0083ED6F /* LibraryElementEnum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryElementEnum.swift; sourceTree = "<group>"; };
@@ -1292,6 +1296,7 @@
 		CA55E0E1000000040000CAFE /* CassetteTransferSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteTransferSession.swift; sourceTree = "<group>"; };
 		CA55E0E1000000050000CAFE /* IntentExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentExecutor.swift; sourceTree = "<group>"; };
 		CA55E0E1000000060000CAFE /* CassetteLocalID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteLocalID.swift; sourceTree = "<group>"; };
+		5A7E0E15000000010000CAFE /* CassetteSaves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteSaves.swift; sourceTree = "<group>"; };
 		CA55E0E1000000070000CAFE /* CassetteLocalIDTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteLocalIDTest.swift; sourceTree = "<group>"; };
 		CA55E0E1000000080000CAFE /* ResumeCardCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumeCardCell.swift; sourceTree = "<group>"; };
 		CA55E0E1000000090000CAFE /* DiagnosticEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticEntry.swift; sourceTree = "<group>"; };
@@ -1312,6 +1317,7 @@
 		CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteKeyTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000A0000CAFE /* CoverQueueTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverQueueTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000B0000CAFE /* CoverLandingTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverLandingTest.swift; sourceTree = "<group>"; };
+		5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteSavesTest.swift; sourceTree = "<group>"; };
 		CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CloudPlaylistPlaceTest.swift; sourceTree = "<group>"; };
 		CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/PhoneRoomTest.swift; sourceTree = "<group>"; };
 		CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/StreamErrorRestartTest.swift; sourceTree = "<group>"; };
@@ -1407,6 +1413,7 @@
 			isa = PBXGroup;
 			children = (
 				5009863B2208CB650057A1A6 /* OptionsButton.swift */,
+				5A7E0E15000000020000CAFE /* SaveKey.swift */,
 				5009863D2208CC1E0057A1A6 /* BasicButton.swift */,
 				5002565625E69DC700674CE1 /* SpinnerViewController.swift */,
 				50675E6C25F61163005737FD /* BasicTableCell.swift */,
@@ -2143,6 +2150,7 @@
 				CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */,
 				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
 				C0E40E150000000B0000CAFE /* CoverLandingTest.swift */,
+				5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */,
 				CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */,
 				CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */,
 				CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */,
@@ -2447,6 +2455,7 @@
 				CA55E0E1000000040000CAFE /* CassetteTransferSession.swift */,
 				CA55E0E1000000050000CAFE /* IntentExecutor.swift */,
 				CA55E0E1000000060000CAFE /* CassetteLocalID.swift */,
+				5A7E0E15000000010000CAFE /* CassetteSaves.swift */,
 				CA55E0E1000000090000CAFE /* DiagnosticEntry.swift */,
 				CA55E0E10000000A0000CAFE /* DiagnosticLog.swift */,
 				CA55E0E10000000B0000CAFE /* DiagnosticUploader.swift */,
@@ -2879,6 +2888,7 @@
 				508FDE3621F1E130005A0724 /* NewPlaylistTableHeader.swift in Sources */,
 				50722747286794FC00910574 /* AppDelegateKeyboardCommands.swift in Sources */,
 				50C9D7102850759B007F18D0 /* OptionsButton.swift in Sources */,
+				5A7E0E15000000120000CAFE /* SaveKey.swift in Sources */,
 				50BA930421D10F0000E5901D /* SyncVC.swift in Sources */,
 				50B137042EFC8A4800738475 /* SwitchAccountIntent.swift in Sources */,
 				5005938B28E2D4FB008C8DF6 /* CommonCollectionSectionHeader.swift in Sources */,
@@ -3158,6 +3168,7 @@
 				CA55E0E1000000140000CAFE /* CassetteTransferSession.swift in Sources */,
 				CA55E0E1000000150000CAFE /* IntentExecutor.swift in Sources */,
 				CA55E0E1000000160000CAFE /* CassetteLocalID.swift in Sources */,
+				5A7E0E15000000110000CAFE /* CassetteSaves.swift in Sources */,
 				50C9D6DB284FAB88007F18D0 /* AudioSessionHandler.swift in Sources */,
 				50C9D677284FAA4D007F18D0 /* PersistentStorage.swift in Sources */,
 				50C9D6E6284FABCB007F18D0 /* AudioPlayer.swift in Sources */,
@@ -3262,6 +3273,7 @@
 				CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */,
 				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
 				C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */,
+				5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */,
 				CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */,
 				CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */,
 				CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */,

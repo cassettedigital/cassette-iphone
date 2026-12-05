@@ -273,9 +273,10 @@ enum RadioDial {
     ]
     if let slug = row.info?.slug {
       let saved = RadioSaved.shared.isSaved(slug)
+      // round Save: the bookmark is Save's one glyph, filled once saved; never a plus and a check
       actions.append(UIAction(
         title: saved ? "Remove from Your Stations" : "Save",
-        image: (saved ? CassetteIcon.check : CassetteIcon.plus).symbolImage
+        image: (saved ? CassetteIcon.bookmarkFilled : CassetteIcon.bookmark).symbolImage
       ) { _ in
         MainActor.assumeIsolated { RadioSaved.shared.toggle(slug) }
       })

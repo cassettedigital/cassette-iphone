@@ -94,6 +94,7 @@ extension AppDelegate {
     storage.settings.cassetteBearerToken = nil
     CassetteSyncAPI.forgetAccount()
     RadioSaved.shared.forget()
+    CassetteSaves.shared.forget()
     let site = WKWebsiteDataStore.default()
     Task { @MainActor in
       await site.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)

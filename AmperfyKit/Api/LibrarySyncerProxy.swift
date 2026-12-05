@@ -204,20 +204,18 @@ extension LibrarySyncerProxy: LibrarySyncer {
     try await activeSyncer.setRating(artist: artist, rating: rating)
   }
 
-  @MainActor
-  func setFavorite(song: Song, isFavorite: Bool) async throws {
-    try await activeSyncer.setFavorite(song: song, isFavorite: isFavorite)
-  }
+  // cassette round Save (2026-12-05): saves are the cloud's (CassetteSaves). The music server's
+  // star is retired: nothing here reaches it, so no save ever stars the server. The calls stay
+  // for the protocol; every one of them is a no-op.
 
   @MainActor
-  func setFavorite(album: Album, isFavorite: Bool) async throws {
-    try await activeSyncer.setFavorite(album: album, isFavorite: isFavorite)
-  }
+  func setFavorite(song: Song, isFavorite: Bool) async throws {}
 
   @MainActor
-  func setFavorite(artist: Artist, isFavorite: Bool) async throws {
-    try await activeSyncer.setFavorite(artist: artist, isFavorite: isFavorite)
-  }
+  func setFavorite(album: Album, isFavorite: Bool) async throws {}
+
+  @MainActor
+  func setFavorite(artist: Artist, isFavorite: Bool) async throws {}
 
   @MainActor
   func parseLyrics(relFilePath: URL) async throws -> LyricsList {

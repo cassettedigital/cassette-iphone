@@ -47,6 +47,10 @@ class ArtistDetailVC: MultiSourceTableViewController {
   private var collapsedPlayButton: UIBarButtonItem!
   private var detailOperationsView: GenericDetailTableHeader?
   private let stickyHeader = DetailStickyHeaderView()
+  /// Round Save: the bookmark in the top corner beside the ···, saving the artist.
+  private lazy var saveItem = SaveBarItem { [weak self] in
+    self.map { CassetteSave.artist($0.artist) }
+  }
 
   /// phone-taste: MOST PLAYED lists only songs that have actually been played, at most
   /// five, with no "Show more". When this phone has played at least three of the artist's
@@ -410,6 +414,8 @@ class ArtistDetailVC: MultiSourceTableViewController {
       overflowItem: optionsButton,
       collapsedPlayItem: collapsedPlayButton
     )
+    // round Save: the bookmark in the top corner beside the ···, saving the artist
+    navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + saveItem.items
     refreshStickyHeaderText()
     tableView.layoutIfNeeded()
     DispatchQueue.main.async { [weak self] in

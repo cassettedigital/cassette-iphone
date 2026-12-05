@@ -74,6 +74,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   /// whose lit state follows keep playing and repeat without rebuilding the row on a track change.
   var nowPlayingButtons: [CPNowPlayingButton] = []
   var keepPlayingNowPlayingButton: CPNowPlayingImageButton?
+  /// Round Save: the bookmark among them, and the state it was drawn in (a CarPlay button's
+  /// picture can't change, so a new state is a new button).
+  var saveNowPlayingButton: CPNowPlayingImageButton?
+  var shownCarSave: (saved: Bool, enabled: Bool)?
 
   var interfaceController: CPInterfaceController?
   /// The car's light or dark, as CarPlay suggests it for our content (round 1202): the car's
@@ -162,6 +166,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self,
         selector: #selector(keepPlayingChanged),
         name: KeepPlaying.didChange,
+        object: nil
+      )
+      // Round Save: a save made anywhere fills the car's bookmark.
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(savesChanged),
+        name: CassetteSaves.didChange,
         object: nil
       )
       accountNotificationHandler = AccountNotificationHandler(
@@ -373,6 +384,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       lastConfiguredNowPlayingMode = nil
       nowPlayingButtons = []
       keepPlayingNowPlayingButton = nil
+      saveNowPlayingButton = nil
+      shownCarSave = nil
 
       endSession()
       // Nothing account-scoped outlives the connection: without this the handler kept

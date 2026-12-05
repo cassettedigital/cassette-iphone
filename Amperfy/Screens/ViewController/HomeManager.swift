@@ -474,6 +474,8 @@ class HomeManager: NSObject {
     }
     // cassette 2026-10-21: the saved stations from the cloud (a change reorders the Radio row).
     Task { @MainActor in await RadioSaved.shared.refresh() }
+    // round Save: the cloud's saves, so every bookmark starts right
+    Task { @MainActor in await CassetteSaves.shared.refresh() }
     // One Home: the cloud's Home, when the one held is half an hour old (or none is).
     Task { @MainActor in await HomeStore.shared.refreshIfDue() }
     Task { @MainActor in

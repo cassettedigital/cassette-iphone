@@ -154,6 +154,8 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   weak var favoriteButton: UIButton!
   @IBOutlet
   weak var optionsButton: UIButton!
+  /// Round Save: the bookmark in the title row.
+  private var saveKey: NowPlayingSaveKey?
 
   required init?(coder aDecoder: NSCoder) {
     super.init(coder: aDecoder)
@@ -171,11 +173,10 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
 
   func prepare(toWorkOnRootView: PopupPlayerVC?) {
     rootView = toWorkOnRootView
-    // cassette: favorites removed. The artwork-row favorite button is kept in the
-    // nib (its outlet + constraints anchor the options button) but permanently
-    // hidden and no longer wired to any action. The per-track overflow
+    // cassette round Save (2026-12-05): the old heart slot, left of the ···, is the bookmark. It
+    // saves the song you're hearing, or on a station the song on air. The per-track overflow
     // (optionsButton) stays in this row, and Share Song… lives inside it (CASSETTE_SHARING.md).
-    favoriteButton.isHidden = true
+    saveKey = NowPlayingSaveKey(adopting: favoriteButton, player: appDelegate.player)
     titleLabel.applyAmperfyStyle()
     albumLabel.applyAmperfyStyle()
     artistLabel.applyAmperfyStyle()
@@ -521,6 +522,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     titleLabel.text = mixedCaseTitle.text?.uppercased()
     titleLabel.accessibilityLabel = mixedCaseTitle.text
     refreshStationRow()
+    saveKey?.refresh()
     rootView?.refreshOptionButton(button: optionsButton, rootView: rootView)
     // Share Song… in the ••• menu greys out for a song with no video. Asked as the song comes up
     // (ShareSongAvailability, once per song), so the menu already knows when it opens.

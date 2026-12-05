@@ -173,6 +173,31 @@ public class RemoteCommandCenterHandler {
     // heart renders. Left off in every branch of
     // changeRemoteCommandCenterControlsBasedOnCurrentPlayableType() below too.
     remoteCommandCenter.likeCommand.isEnabled = false
+
+    // cassette round Save: the lock screen's bookmark saves what's playing, the song you're
+    // hearing or, on a station, the song on air: the same save as Now Playing's, filled once saved.
+    remoteCommandCenter.bookmarkCommand.localizedTitle = "Save"
+    remoteCommandCenter.bookmarkCommand.localizedShortTitle = "Save"
+    remoteCommandCenter.bookmarkCommand.addTarget(handler: { event in
+      guard let save = CassetteSaves.shared.playing(from: .lockScreen) else { return .noSuchContent }
+      CassetteSaves.shared.toggle(save)
+      return .success
+    })
+    NotificationCenter.default.addObserver(
+      forName: CassetteSaves.didChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshBookmark() }
+    }
+  }
+
+  /// The bookmark is on while there's something to save, and active (filled) once it's saved.
+  func refreshBookmark() {
+    let save = CassetteSaves.shared.playing(from: .lockScreen)
+    let command = remoteCommandCenter.bookmarkCommand
+    command.isEnabled = save != nil
+    command.isActive = CassetteSaves.shared.isSaved(save)
+    command.localizedTitle = command.isActive ? "Remove from Saved" : "Save"
+    command.localizedShortTitle = command.isActive ? "Saved" : "Save"
   }
 
   func changeRemoteCommandCenterControlsBasedOnCurrentPlayableType() {
@@ -227,6 +252,7 @@ public class RemoteCommandCenterHandler {
     }
     updateShuffle()
     updateRepeat()
+    refreshBookmark()
   }
 
   private func updateShuffle() {
@@ -263,4 +289,9 @@ extension RemoteCommandCenterHandler: MusicPlayable {
   }
 
   public func didPlaybackRateChange() {}
+
+  /// On a station the song on air changes without a new item: the bookmark follows it.
+  public func didNowPlayingInfoChange() {
+    refreshBookmark()
+  }
 }

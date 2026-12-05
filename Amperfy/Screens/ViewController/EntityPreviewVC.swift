@@ -157,6 +157,11 @@ class EntityPreviewActionBuilder {
     if isAddToPlaylist {
       elementHandlingActions.append(createAddToPlaylistAction())
     }
+    // cassette round Save (2026-12-05): a song's menu, wherever a song has one, says what pressing
+    // does: Save, or Remove from Saved, with the bookmark.
+    if let song = (entityContainer as? AbstractPlayable)?.asSong {
+      elementHandlingActions.append(createSaveAction(song: song))
+    }
     // cassette Polish 2 (G4): Download removed from every context menu.
     // Patch 111: Delete Cache is a streaming/server-mode affordance. Gate it on
     // the SAME Cassette server-mode concept the Albums shelf uses — server mode
@@ -664,6 +669,17 @@ class EntityPreviewActionBuilder {
         .segueToPlaylistSelector(account: account, itemsToAdd: self.entityPlayables.filterSongs())
       let selectPlaylistNav = UINavigationController(rootViewController: selectPlaylistVC)
       self.rootView.present(selectPlaylistNav, animated: true)
+    }
+  }
+
+  private func createSaveAction(song: Song) -> UIAction {
+    let save = CassetteSave.song(song, from: .menu)
+    let saved = CassetteSaves.shared.isSaved(save)
+    return UIAction(
+      title: SaveKey.menuTitle(saved: saved),
+      image: (saved ? CassetteIcon.bookmarkFilled : CassetteIcon.bookmark).uiImage
+    ) { _ in
+      SaveKey.toggle(save, answering: nil)
     }
   }
 

@@ -55,6 +55,10 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
     },
     playContext: { [weak self] in self?.albumPlayContext() }
   )
+  /// Round Save: the bookmark in the top corner beside the ···, saving the record (owned or not).
+  private lazy var saveItem = SaveBarItem { [weak self] in
+    self.map { CassetteSave.record($0.album) }
+  }
   private var hideUniformArtistSubtitle = false
   /// phone-taste: the footer under the songs (the on-phone line, then MORE BY, then MORE
   /// LIKE).
@@ -223,6 +227,7 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
       .createTableHeader(configuration: detailHeaderConfig)
     refreshAlbumMetadataLine()
     chrome.install(header: detailOperationsView, title: album.name)
+    chrome.setExtraTrailingItems(saveItem.items)
     // phone-taste: the page is lit by its own cover. Track numbers and the MORE BY answer
     // follow the cover's colour when it lands; a cover that downloads later relights.
     chrome.tintsTrackNumbers = true

@@ -38,6 +38,8 @@ class CurrentlyPlayingTableCell: BasicTableCell {
   weak var favoriteButton: UIButton!
   @IBOutlet
   weak var optionsButton: UIButton!
+  /// Round Save: the bookmark in the title row.
+  private var saveKey: NowPlayingSaveKey?
 
   required init?(coder aDecoder: NSCoder) {
     super.init(coder: aDecoder)
@@ -45,10 +47,11 @@ class CurrentlyPlayingTableCell: BasicTableCell {
 
   func prepare(toWorkOnRootView: PopupPlayerVC?) {
     rootView = toWorkOnRootView
-    // cassette: favorites removed. The favorite button is kept in the nib (its
-    // outlet + constraints anchor the options button) but permanently hidden and
-    // no longer wired to any action.
-    favoriteButton.isHidden = true
+    // cassette round Save (2026-12-05): the old heart slot, left of the ···, is the bookmark, as on
+    // the large player.
+    if saveKey == nil {
+      saveKey = NowPlayingSaveKey(adopting: favoriteButton, player: appDelegate.player, width: 36)
+    }
     titleLabel.applyAmperfyStyle()
     artistLabel.applyAmperfyStyle()
     applyCassetteType()
@@ -92,6 +95,7 @@ class CurrentlyPlayingTableCell: BasicTableCell {
     // case, and VoiceOver reads the title as written.
     titleLabel.text = mixedCaseTitle.text?.uppercased()
     titleLabel.accessibilityLabel = mixedCaseTitle.text
+    saveKey?.refresh()
     rootView?.refreshOptionButton(button: optionsButton, rootView: rootView)
   }
 
