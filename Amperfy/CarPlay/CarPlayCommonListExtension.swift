@@ -386,6 +386,10 @@ extension CarPlaySceneDelegate {
       // Playlists: the person's own order, paged in place.
       renderPaged(browseEntities(kind: descriptor.kind, in: frcSections, sectionNames: nil))
       mode = pageCount > 1 ? "flatPaged" : "flat"
+      // round Save (the founder, 12-05): "Saved songs" pinned first, as on the phone
+      if descriptor.kind == .playlists, descriptor.page == 0, let saved = createSavedSongsRow() {
+        rows.insert((key: nil, item: saved), at: 0)
+      }
     } else {
       let buckets = AlphabeticBucketPacker.pack(
         sections: counts,
@@ -921,6 +925,41 @@ extension CarPlaySceneDelegate {
       pushPlaylistDetail(playlist) { completion() }
     }
     return item
+  }
+
+  /// "Saved songs", pinned first in Playlists: your own saved songs on this phone, newest first,
+  /// the same list as Saved › Yours › Songs. Opens like a playlist: Play/Shuffle, then its songs.
+  /// nil while there are none.
+  func createSavedSongsRow() -> CPListItem? {
+    guard let account = activeAccount else { return nil }
+    let songs = OneTapPlay.playables(SavedActions.savedSongs(account: account))
+    guard !songs.isEmpty else { return nil }
+    let row = CPListItem(
+      text: "Saved songs",
+      detailText: songs.count == 1 ? "1 song" : "\(songs.count) songs",
+      image: style.glyph(CassetteIcon.bookmarkFilled.uiImage),
+      accessoryImage: nil,
+      accessoryType: .disclosureIndicator
+    )
+    row.handler = { [weak self] _, completion in
+      guard let self else { completion(); return }
+      var items = [createPlayShuffledListItem(playContext: PlayContext(name: "Saved songs", playables: songs))]
+      let shown = Array(songs.prefix(carPlayLeafItemLimit(reserved: items.count)))
+      for (index, song) in shown.enumerated() {
+        items.append(createDetailTemplate(
+          for: song,
+          playContext: PlayContext(name: "Saved songs", index: index, playables: songs)
+        ))
+      }
+      let list = CPListTemplate(title: "Saved songs", sections: [CPListSection(items: items)])
+      if !pushTemplateIfAllowed(list, animated: true) {
+        appDelegate.player.play(context: PlayContext(name: "Saved songs", playables: songs))
+        displayNowPlaying { completion() }
+        return
+      }
+      completion()
+    }
+    return row
   }
 
   // cassette (CarPlay open-a-view): push a playlist's detail (empty template + async

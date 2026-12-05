@@ -4,9 +4,10 @@
 //
 //  Round Save (the founder, 2026-12-05): one act, the bookmark, saves whatever is in front of you:
 //  the song you're hearing (on a station, the song on air), a record, an artist, owned or not. It
-//  never asks which list. One place, Saved, sorted by what's next. Saves are the cloud's
-//  (round-save/api-contract.md): one read, GET /api/saves?v=2, already sorted into Saved's piles,
-//  and one write, POST / DELETE /api/saves. The phone keeps the read in memory, so a key answers at
+//  never asks which list. One place, Saved: one list, newest first, seen through two switches,
+//  Yours | Not yours and Songs | Records (the founder, 12-05, later: no piles, no guessed intents).
+//  Saves are the cloud's (round-save/api-contract.md): one read, GET /api/saves?v=2, and one write,
+//  POST / DELETE /api/saves. The phone keeps the read in memory, so a key answers at
 //  once and the lock screen and the car know too. A save never stars the music server.
 //
 
@@ -14,35 +15,104 @@ import Foundation
 
 // MARK: - The read
 
-/// Everything saved, sorted into Saved's piles, as the cloud draws it.
-public struct CassetteSavedRead: Codable, Sendable, Equatable {
+/// Everything saved, one list, newest first (the founder's filters, 12-05: no piles).
+public struct CassetteSavedRead: Sendable, Equatable {
   public var version: Int
   public var total: Int
-  public var piles: [CassetteSavedPile]
-
-  public init(version: Int = 2, total: Int, piles: [CassetteSavedPile]) {
-    self.version = version
-    self.total = total
-    self.piles = piles
-  }
-
-  public static let empty = CassetteSavedRead(total: 0, piles: [])
-
-  /// Every save, pile by pile, newest first inside each.
-  public var saves: [CassetteSavedItem] { piles.flatMap(\.saves) }
-}
-
-/// One of Saved's piles: its words come from the cloud and are drawn as given.
-public struct CassetteSavedPile: Codable, Sendable, Equatable, Identifiable {
-  public var id: String
-  public var title: String
   public var saves: [CassetteSavedItem]
 
-  public init(id: String, title: String, saves: [CassetteSavedItem]) {
-    self.id = id
-    self.title = title
+  public init(version: Int = 2, total: Int? = nil, saves: [CassetteSavedItem]) {
+    self.version = version
+    self.total = total ?? saves.count
     self.saves = saves
   }
+
+  public static let empty = CassetteSavedRead(saves: [])
+
+  /// The saves a view shows, newest first.
+  public func saves(in view: CassetteSavedView) -> [CassetteSavedItem] {
+    saves.filter { $0.view == view }
+  }
+
+  /// Your saved songs, newest first: Saved › Yours › Songs, and the "Saved songs" playlist.
+  public var yourSongs: [CassetteSavedItem] { saves(in: .yoursSongs) }
+
+  /// Artists is a choice only when one is saved.
+  public var hasArtists: Bool { saves.contains { $0.kind == "artist" } }
+}
+
+extension CassetteSavedRead: Codable {
+  private enum CodingKeys: String, CodingKey { case version, total, saves, piles }
+  private struct OldPile: Decodable { var saves: [CassetteSavedItem] }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 2
+    var saves = try c.decodeIfPresent([CassetteSavedItem].self, forKey: .saves)
+    if saves == nil, let piles = try c.decodeIfPresent([OldPile].self, forKey: .piles) {
+      // an answer from before the founder's filters: the same saves, in one list
+      saves = piles.flatMap(\.saves).sorted { $0.savedAt > $1.savedAt }
+    }
+    let list = saves ?? []
+    self.init(version: version, total: try c.decodeIfPresent(Int.self, forKey: .total) ?? list.count, saves: list)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(version, forKey: .version)
+    try c.encode(total, forKey: .total)
+    try c.encode(saves, forKey: .saves)
+  }
+}
+
+/// Saved's views: the founder's two switches, exactly one choice on in each, never blended.
+/// Yours | Not yours by `owned` (a radio song and an artist are always Not yours); then Songs |
+/// Records by kind (a radio song is a song), with Artists under Not yours.
+public enum CassetteSavedView: String, CaseIterable, Sendable {
+  case yoursSongs, yoursRecords, notYoursSongs, notYoursRecords, notYoursArtists
+
+  public enum What: Sendable { case songs, records, artists }
+
+  public var yours: Bool { self == .yoursSongs || self == .yoursRecords }
+
+  public var what: What {
+    switch self {
+    case .yoursSongs, .notYoursSongs: .songs
+    case .yoursRecords, .notYoursRecords: .records
+    case .notYoursArtists: .artists
+    }
+  }
+
+  public init(yours: Bool, what: What) {
+    switch (yours, what) {
+    case (true, .songs): self = .yoursSongs
+    case (true, _): self = .yoursRecords
+    case (false, .songs): self = .notYoursSongs
+    case (false, .records): self = .notYoursRecords
+    case (false, .artists): self = .notYoursArtists
+    }
+  }
+
+  /// The view Saved opens on: the last one used; the first time, Yours › Songs if there's any,
+  /// else Not yours. Artists only while one is saved.
+  public static func opening(last: CassetteSavedView?, read: CassetteSavedRead) -> CassetteSavedView {
+    if let last, last != .notYoursArtists || read.hasArtists { return last }
+    if last == .notYoursArtists { return .notYoursSongs }
+    return read.yourSongs.isEmpty ? .notYoursSongs : .yoursSongs
+  }
+}
+
+/// A row's keys at a phone's width, by fact (the contract's table, as drawn): the rest of what a
+/// save can do goes in the long-press.
+public enum CassetteSavedKey: Sendable, Equatable {
+  case addToPlaylist, preview, buy, lookForIt, open
+}
+
+/// The page's time headers, from savedAt in the person's own clock.
+public enum CassetteSavedWhen: String, CaseIterable, Sendable {
+  case today = "Today"
+  case thisWeek = "This week"
+  case earlier = "Earlier"
 }
 
 /// One save, as the read draws it.
@@ -70,9 +140,6 @@ public struct CassetteSavedItem: Codable, Sendable, Equatable, Identifiable {
   public var kind: String
   public var id: String
   public var owned: Bool
-  public var pile: String
-  /// The row's one key: add_to_playlist, buy, look_for_it, open, or nil for none.
-  public var next: String?
   public var savedAt: String
   public var source: Source?
   public var title: String?
@@ -90,18 +157,51 @@ public struct CassetteSavedItem: Codable, Sendable, Equatable, Identifiable {
 
   public var isAirSong: Bool { kind == CassetteSave.Kind.airSong.rawValue }
 
+  /// Yours: your own song or record. A radio song and an artist are always Not yours.
+  public var isYours: Bool { owned && kind != "air_song" && kind != "artist" }
+
+  /// The view it's seen in.
+  public var view: CassetteSavedView {
+    switch kind {
+    case "artist": .notYoursArtists
+    case "record": isYours ? .yoursRecords : .notYoursRecords
+    default: isYours ? .yoursSongs : .notYoursSongs
+    }
+  }
+
+  /// Its keys: your song, Add to playlist; a song or record you don't own, Preview and Buy; a radio
+  /// song, Look for it; an artist, the chevron; your record, none (the tap plays it).
+  public var keys: [CassetteSavedKey] {
+    switch kind {
+    case "air_song": [.lookForIt]
+    case "artist": [.open]
+    case "record": isYours ? [] : [.preview, .buy]
+    default: isYours ? [.addToPlaylist] : [.preview, .buy]
+    }
+  }
+
+  /// Its time header: Today, This week (the last six days), Earlier.
+  public func when(now: Date = Date(), calendar: Calendar = .current) -> CassetteSavedWhen {
+    guard let at = ISO8601DateFormatter().date(from: savedAt) else { return .earlier }
+    if calendar.isDate(at, inSameDayAs: now) { return .today }
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 99
+    return days < 7 ? .thisWeek : .earlier
+  }
+
   /// The page a row's tap opens: the read's `href` (a song you don't own lands on the song, its
   /// preview one press away); `page` only from a read older than `href`.
   public var rowPage: String? { href ?? page }
 
   /// The line under the title: a song's artist; "Artist · Record" for a record; "Artist · heard on
-  /// KEXP" for a radio song we can't name yet. An artist's new record is drawn apart (NEW).
+  /// KEXP" for a radio song we can't name yet. An artist's new record is drawn apart (NEW). The dot
+  /// holds to the word before it, so a narrow row wraps after the dot, never before it.
   public var artistLine: String? {
+    let dot = "\u{00A0}· "
     switch kind {
-    case "record": return [artist, "Record"].compactMap { $0 }.joined(separator: " · ")
+    case "record": return [artist, "Record"].compactMap { $0 }.joined(separator: dot)
     case "air_song":
       let heard = source?.label.map { "heard on \($0)" }
-      return [artist, heard].compactMap { $0 }.joined(separator: " · ")
+      return [artist, heard].compactMap { $0 }.joined(separator: dot)
     case "artist": return nil
     default: return artist
     }
@@ -128,7 +228,8 @@ public struct CassetteSavedItem: Codable, Sendable, Equatable, Identifiable {
     let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 99
     if days < 7 {
       let day = format("EEE")
-      return source.kind == "radio" ? "\(label), \(day) \(time)" : "\(label), \(day)"
+      // the day and its time hold together, so a narrow row moves them under the label, never cuts them
+      return source.kind == "radio" ? "\(label), \(day)\u{00A0}\(time)" : "\(label), \(day)"
     }
     return "\(label), \(format("MMMd"))"
   }
@@ -457,17 +558,18 @@ public final class CassetteSaves {
     return next
   }
 
-  /// Takes a save out from Saved itself: "removed" (Remove from Saved, a swipe), "playlist" (it was
-  /// added to one) or "bought". It leaves the page at once; the answer is what Undo posts back.
+  /// Takes a save out from Saved itself (Remove from Saved, a swipe): only the person does, and
+  /// nothing settles by itself (the founder, 12-05). It leaves the page at once; the answer is what
+  /// Undo posts back.
   @discardableResult
-  public func settle(_ item: CassetteSavedItem, reason: String = "removed") async -> Data? {
+  public func remove(_ item: CassetteSavedItem) async -> Data? {
     drop(item.id)
-    let restore = try? await cloud.delete(kind: item.kind, id: item.id, reason: reason)
+    let restore = try? await cloud.delete(kind: item.kind, id: item.id, reason: "removed")
     await refresh(force: true)
     return restore ?? nil
   }
 
-  /// Undo: puts a settled save back where it was (its own savedAt, so its own place in its pile).
+  /// Undo: puts a removed save back where it was (its own savedAt, so its own place in the list).
   public func undo(_ restore: Data) async {
     if let item = try? await cloud.post(restore) { insert(item) }
     await refresh(force: true)
@@ -492,36 +594,15 @@ public final class CassetteSaves {
   // MARK: The read on the phone
 
   private func insert(_ item: CassetteSavedItem) {
-    var next = read
-    for i in next.piles.indices { next.piles[i].saves.removeAll { $0.id == item.id } }
-    if let i = next.piles.firstIndex(where: { $0.id == item.pile }) {
-      next.piles[i].saves.append(item)
-      next.piles[i].saves.sort { $0.savedAt > $1.savedAt }
-    } else {
-      // a pile that wasn't there yet takes its place in the contract's order
-      let pile = CassetteSavedPile(id: item.pile, title: Self.pileTitles[item.pile] ?? item.pile, saves: [item])
-      next.piles.append(pile)
-      next.piles.sort { (Self.pileOrder.firstIndex(of: $0.id) ?? 9) < (Self.pileOrder.firstIndex(of: $1.id) ?? 9) }
-    }
-    next.piles.removeAll { $0.saves.isEmpty }
-    next.total = next.saves.count
-    set(next)
+    var list = read.saves.filter { $0.id != item.id }
+    list.append(item)
+    list.sort { $0.savedAt > $1.savedAt }
+    set(CassetteSavedRead(version: read.version, saves: list))
   }
 
   private func drop(_ id: String) {
-    var next = read
-    for i in next.piles.indices { next.piles[i].saves.removeAll { $0.id == id } }
-    next.piles.removeAll { $0.saves.isEmpty }
-    next.total = next.saves.count
-    set(next)
+    set(CassetteSavedRead(version: read.version, saves: read.saves.filter { $0.id != id }))
   }
-
-  static let pileOrder = ["playlist", "hear", "get", "play", "artists"]
-  /// The pile's words when the phone has to draw a pile before the next read gives them.
-  static let pileTitles = [
-    "playlist": "Waiting for a playlist", "hear": "Songs to hear again", "get": "Records to get",
-    "play": "Records to play", "artists": "Artists to look into",
-  ]
 
   private func set(_ next: CassetteSavedRead) {
     guard next != read else { return }

@@ -45,6 +45,10 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
   override var sceneTitle: String? { "Playlists" }
 
   let itemsToAdd: [Song]
+  /// Round Save (the founder, 12-05): Saved's Add to playlist picks several playlists at once. Each
+  /// playlist the song is already in wears a tick; a tap adds it there at once, or takes it out,
+  /// and the picker stays open.
+  var picksSeveral = false
   private var selectedPlaylits = [Playlist: [Song]]()
 
   private var fetchedResultsController: PlaylistSelectorFetchedResultsController!
@@ -169,16 +173,11 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
     navigationItem.rightBarButtonItems = [closeButton, optionsButton]
   }
 
-  /// Round Save: told which playlist the songs went into, once they're in (Saved settles the
-  /// song and offers Undo).
-  var onAdded: ((Playlist) -> ())?
-
   func addSongsToSelectedPlaylists() {
     defer { selectedPlaylits.removeAll() }
     guard !selectedPlaylits.isEmpty else { return }
 
     let localCopySelectedPlaylits = selectedPlaylits
-    let onAdded = onAdded
     Task { @MainActor in do {
       for (playlist, songs) in localCopySelectedPlaylits {
         try await self.appDelegate.getMeta(self.account.info).librarySyncer.syncUpload(
@@ -186,7 +185,6 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
           songs: songs
         )
         playlist.append(playables: songs)
-        onAdded?(playlist)
       }
     } catch {
       self.appDelegate.eventLogger.report(topic: "Playlist Add Songs", error: error)
@@ -273,7 +271,46 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
     let cell: PlaylistTableCell = dequeueCell(for: tableView, at: indexPath)
     cell.display(playlist: playlist, rootView: nil)
     cell.accessoryView = nil
+    if picksSeveral {
+      let isIn = !playlist.contains(playables: itemsToAdd).isEmpty
+      if isIn {
+        let tick = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
+        tick.tintColor = UIColor.cassette(.textPrimary)
+        tick.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
+        cell.accessoryView = tick
+      }
+      cell.accessibilityTraits = isIn ? [.button, .selected] : .button
+    }
     return cell
+  }
+
+  /// Several playlists: the song goes into this one at once, or comes out of it if it was in.
+  private func toggle(_ playlist: Playlist, objectID: NSManagedObjectID) {
+    guard let song = itemsToAdd.first else { return }
+    let syncer = appDelegate.getMeta(account.info).librarySyncer
+    if let index = playlist.playables.firstIndex(where: { $0 == song }) {
+      playlist.remove(at: index)
+      Task { @MainActor in do {
+        try await syncer.syncUpload(playlistToDeleteSong: playlist, index: index)
+      } catch {
+        self.appDelegate.eventLogger.report(topic: "Playlist Upload Entry Remove", error: error)
+      }}
+    } else {
+      Task { @MainActor in do {
+        try await syncer.syncUpload(playlistToAddSongs: playlist, songs: [song])
+        playlist.append(playables: [song])
+        self.reconfigure(objectID)
+      } catch {
+        self.appDelegate.eventLogger.report(topic: "Playlist Add Songs", error: error)
+      }}
+    }
+    reconfigure(objectID)
+  }
+
+  private func reconfigure(_ objectID: NSManagedObjectID) {
+    guard var snap = diffableDataSource?.snapshot(), snap.indexOfItem(objectID) != nil else { return }
+    snap.reconfigureItems([objectID])
+    diffableDataSource?.apply(snap)
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -292,6 +329,10 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
       library: appDelegate.storage.main.library,
       managedObject: playlistMO
     )
+    if picksSeveral {
+      toggle(playlist, objectID: objectID)
+      return
+    }
 
     func handleSuccessfullSelection(playables: [AbstractPlayable]) {
       let songs = playables.filterSongs()
@@ -299,8 +340,6 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
         selectedPlaylits[playlist] = songs
       } else {
         selectedPlaylits.removeValue(forKey: playlist)
-        // Skip Duplicates with every song already in it: they're in the playlist, so Saved settles too.
-        if !itemsToAdd.filterSongs().isEmpty { onAdded?(playlist) }
       }
 
       var snap = diffableDataSource.snapshot()

@@ -2,10 +2,11 @@
 //  SavedVC.swift
 //  Amperfy (Cassette fork)
 //
-//  Round Save (the founder, 2026-12-05; B, "By what's next"): one place to come back to what you
-//  saved, owned or not, sorted by what you'd do next. The cloud sorts the piles and names them
-//  (round-save/api-contract.md); the phone draws them as given. Home's Saved shelf and this page
-//  draw a save with the same part (SavedItemView): a row here, a tile on the shelf.
+//  Round Save (the founder, 2026-12-05, later): one place to come back to what you saved, one
+//  list, newest first, seen through two switches, Yours | Not yours and Songs | Records (Artists
+//  under Not yours), never blended. Each row carries the keys its facts allow; nothing settles by
+//  itself, only Remove takes a save out (round-save/api-contract.md). Home's Saved shelf and this
+//  page draw a save with the same part (SavedItemView): a row here, a tile on the shelf.
 //
 
 import AmperfyKit
@@ -41,8 +42,8 @@ enum SavedWords {
 // MARK: - SavedItemView
 
 /// One save, drawn the same way wherever it shows: a row on the Saved page (cover, title, its
-/// line, where it came from, and the row's one key), or a tile on Home's shelf (cover with the
-/// station's mark, title, artist). Never a second, local row.
+/// line, where it came from, and the keys its facts allow), or a tile on Home's shelf (cover with
+/// the station's mark, title, artist). Never a second, local row.
 @MainActor
 final class SavedItemView: UIView {
   enum Form { case row, tile }
@@ -52,8 +53,8 @@ final class SavedItemView: UIView {
 
   let form: Form
   private(set) var item: CassetteSavedItem?
-  /// The row's one key was pressed.
-  var onKey: ((CassetteSavedItem) -> ())?
+  /// One of the row's keys was pressed.
+  var onKey: ((CassetteSavedItem, CassetteSavedKey) -> ())?
 
   private let cover = LibraryEntityImage(frame: .zero)
   private let placeholderGlyph = UIImageView()
@@ -63,9 +64,8 @@ final class SavedItemView: UIView {
   private let newBadge = UILabel()
   private let sourceMark = UIImageView()
   private let sourceLabel = UILabel()
-  private var keyView: UIView?
-  private let keyHost = UIView()
-  private var shownKey: String??
+  private let keyHost = UIStackView()
+  private var shownKeys: [CassetteSavedKey]?
   private var loading: String?
 
   init(form: Form) {
@@ -111,7 +111,7 @@ final class SavedItemView: UIView {
     newBadge.setContentHuggingPriority(.required, for: .horizontal)
     sourceLabel.font = UIFont.cassette(.caption).withSize(11)
     sourceLabel.textColor = UIColor.cassette(.textSecondary)
-    sourceLabel.lineBreakMode = .byTruncatingTail
+    sourceLabel.lineBreakMode = .byWordWrapping
     for image in [mark, sourceMark] {
       image.contentMode = .scaleAspectFill
       image.clipsToBounds = true
@@ -131,7 +131,7 @@ final class SavedItemView: UIView {
     artistRow.alignment = .center
     let sourceRow = UIStackView(arrangedSubviews: [sourceMark, sourceLabel])
     sourceRow.spacing = 6
-    sourceRow.alignment = .center
+    sourceRow.alignment = .top
     NSLayoutConstraint.activate([
       sourceMark.widthAnchor.constraint(equalToConstant: 12),
       sourceMark.heightAnchor.constraint(equalToConstant: 12),
@@ -140,6 +140,9 @@ final class SavedItemView: UIView {
     words.axis = .vertical
     words.spacing = 1
     words.setCustomSpacing(3, after: artistRow)
+    keyHost.axis = .horizontal
+    keyHost.spacing = 8
+    keyHost.alignment = .center
     keyHost.translatesAutoresizingMaskIntoConstraints = false
     keyHost.setContentHuggingPriority(.required, for: .horizontal)
     keyHost.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -197,8 +200,10 @@ final class SavedItemView: UIView {
       artistLabel.text = form == .tile ? item.artist ?? "" : SavedWords.artistLine(item)
     }
     artistLabel.isHidden = (artistLabel.text ?? "").isEmpty
-    // a radio song's "heard on" has no third line, so its artist line may take two at a phone's width
-    artistLabel.numberOfLines = form == .row && item.isAirSong ? 2 : 1
+    // every name whole beside the row's keys (nothing cut at 375): a long one takes a second line
+    titleLabel.numberOfLines = form == .row ? 2 : 1
+    artistLabel.numberOfLines = form == .row ? 2 : 1
+    sourceLabel.numberOfLines = form == .row ? 2 : 1
     // where it came from (the row's third line; the tile's mark on the cover)
     let line = SavedWords.sourceLine(item)
     sourceLabel.text = line
@@ -215,7 +220,7 @@ final class SavedItemView: UIView {
       }
     }
     paintCover(item)
-    if form == .row { paintKey(item.next) }
+    if form == .row { paintKeys(item.keys) }
     isAccessibilityElement = true
     accessibilityLabel = [item.title, artistLabel.text, line].compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = .button
@@ -224,6 +229,8 @@ final class SavedItemView: UIView {
   private func paintCover(_ item: CassetteSavedItem) {
     loading = item.id
     placeholderGlyph.image = nil
+    // a reused row starts from the empty cover, never the last one's colour
+    cover.backgroundColor = UIColor.cassette(.surfaceSunken)
     let side = form == .row ? Self.rowCover : Self.tileCover
     if let src = item.imageRef?.src {
       cover.image = nil
@@ -242,45 +249,38 @@ final class SavedItemView: UIView {
     placeholderGlyph.image = (item.isAirSong ? CassetteIcon.radio : CassetteIcon.song).uiImage(size: form == .row ? .row : .prominent)
   }
 
-  private func paintKey(_ next: String?) {
-    guard shownKey != .some(next) else { return }
-    shownKey = .some(next)
-    keyView?.removeFromSuperview()
-    keyView = nil
-    let key: UIView?
-    switch next {
-    case "buy":
-      let buy = CassetteKey.make(.line, words: "Buy", icon: nil, height: 34)
-      buy.accessibilityLabel = "Buy"
-      key = buy
-    case "add_to_playlist": key = roundKey(image: .playlistPlus, label: "Add to playlist")
-    case "look_for_it": key = roundKey(image: CassetteIcon.search.uiImage, label: "Look for it")
-    case "open":
-      let chevron = UIImageView(image: CassetteIcon.chevronRight.uiImage(size: .row))
-      chevron.tintColor = UIColor.cassette(.textSecondary)
-      chevron.contentMode = .scaleAspectFit
-      // its own size: a short row's slack goes to the words, never into a stretched chevron
-      chevron.setContentHuggingPriority(.required, for: .horizontal)
-      chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
-      key = chevron
-    default: key = nil
+  /// The keys its facts allow, as drawn: Add to playlist; Preview and Buy; Look for it; the chevron.
+  private func paintKeys(_ keys: [CassetteSavedKey]) {
+    guard shownKeys != keys else { return }
+    shownKeys = keys
+    keyHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    for key in keys {
+      let view: UIView
+      switch key {
+      case .addToPlaylist: view = roundKey(image: .playlistPlus, label: "Add to playlist")
+      case .preview: view = roundKey(image: CassetteIcon.play.uiImage, label: "Preview")
+      case .lookForIt: view = roundKey(image: CassetteIcon.search.uiImage, label: "Look for it")
+      case .buy:
+        let buy = CassetteKey.make(.line, words: "Buy", icon: nil, height: 34)
+        buy.accessibilityLabel = "Buy"
+        view = buy
+      case .open:
+        let chevron = UIImageView(image: CassetteIcon.chevronRight.uiImage(size: .row))
+        chevron.tintColor = UIColor.cassette(.textSecondary)
+        chevron.contentMode = .scaleAspectFit
+        // its own size: a short row's slack goes to the words, never into a stretched chevron
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+        view = chevron
+      }
+      if let button = view as? UIButton {
+        button.addAction(UIAction { [weak self] _ in
+          guard let self, let item = self.item else { return }
+          self.onKey?(item, key)
+        }, for: .primaryActionTriggered)
+      }
+      keyHost.addArrangedSubview(view)
     }
-    guard let key else { return }
-    key.translatesAutoresizingMaskIntoConstraints = false
-    keyHost.addSubview(key)
-    NSLayoutConstraint.activate([
-      key.leadingAnchor.constraint(equalTo: keyHost.leadingAnchor),
-      key.trailingAnchor.constraint(equalTo: keyHost.trailingAnchor),
-      key.centerYAnchor.constraint(equalTo: keyHost.centerYAnchor),
-      keyHost.heightAnchor.constraint(greaterThanOrEqualTo: key.heightAnchor),
-    ])
-    if let button = key as? UIButton {
-      button.addAction(UIAction { [weak self] _ in
-        guard let self, let item = self.item else { return }
-        self.onKey?(item)
-      }, for: .primaryActionTriggered)
-    }
-    keyView = key
   }
 
   private func roundKey(image: UIImage, label: String) -> UIButton {
@@ -352,36 +352,58 @@ final class SavedActions {
         && ($0.artist?.name ?? "").caseInsensitiveCompare(item.artist ?? "") == .orderedSame }
   }
 
-  /// A row's tap: your own song or record plays; a song you don't own opens the read's `href`, its
-  /// record's page with that song on top and its preview one press away (the phone has no preview
-  /// of its own); a radio song we can't name is looked for; a record or an artist opens its page.
+  /// Your saved songs from your library, newest first: Saved › Yours › Songs, Playlists' "Saved
+  /// songs" and CarPlay's. Your own songs only, so the library rule holds.
+  static func savedSongs(account: Account) -> [Song] {
+    CassetteSaves.shared.read.yourSongs.compactMap { librarySong(for: $0, account: account) }
+  }
+
+  /// Play or Shuffle at the top of Yours › Songs: exactly these songs, newest first; a row's tap
+  /// plays from that song on.
+  func playSavedSongs(shuffled: Bool = false, from item: CassetteSavedItem? = nil) {
+    let songs = Self.savedSongs(account: account)
+    guard !songs.isEmpty else { return notOnThisPhone() }
+    let start = item.flatMap { Self.librarySong(for: $0, account: account) }
+      .flatMap { song in songs.firstIndex { $0 == song } } ?? 0
+    let context = PlayContext(name: "Saved songs", index: start, playables: songs)
+    if shuffled {
+      appDelegate.player.playShuffled(context: context)
+    } else {
+      appDelegate.player.play(context: context)
+    }
+  }
+
+  /// A row's tap, by fact: your song plays from there on in your saved songs; your record plays; a
+  /// song you don't own previews (the read's `href`, its record's page with that song on top); a
+  /// radio song we can't name is looked for; a record or an artist opens its page.
   func tap(_ item: CassetteSavedItem) {
-    switch item.kind {
-    case "song" where item.owned:
-      if let song = Self.librarySong(for: item, account: account) {
-        appDelegate.player.play(context: PlayContext(name: song.title, playables: [song]))
+    switch item.view {
+    case .yoursSongs:
+      if Self.librarySong(for: item, account: account) != nil {
+        playSavedSongs(from: item)
       } else {
         openPage(item)
       }
-    case "record" where item.owned:
+    case .yoursRecords:
       if let album = Self.libraryAlbum(for: item, account: account) {
         let playables = album.playables.filter { $0.asSong?.isAvailableToUser() ?? false }
         appDelegate.player.play(context: PlayContext(containable: album, playables: playables))
       } else {
         openPage(item)
       }
-    case "air_song": lookFor(item)
-    default: openPage(item)
+    default:
+      if item.isAirSong { lookFor(item) } else { openPage(item) }
     }
   }
 
-  /// The row's one key: Add to playlist, Buy, Look for it, or the artist's chevron.
-  func key(_ item: CassetteSavedItem) {
-    switch item.next {
-    case "add_to_playlist": addToPlaylist(item)
-    case "buy": buy(item)
-    case "look_for_it": lookFor(item)
-    default: openPage(item)
+  /// One of the row's keys. Nothing settles: Add to playlist keeps the song in Saved, and Buy
+  /// hands off to the browser (buying moves it to Yours when the fact changes).
+  func key(_ item: CassetteSavedItem, _ key: CassetteSavedKey) {
+    switch key {
+    case .addToPlaylist: addToPlaylist(item)
+    case .preview, .open: openPage(item)
+    case .buy: buy(item)
+    case .lookForIt: lookFor(item)
     }
   }
 
@@ -406,9 +428,16 @@ final class SavedActions {
     return UIMenu(children: actions)
   }
 
-  /// Remove from Saved and the swipe: the row leaves with Undo, as on the website (a swipe is easy to make by mistake).
+  /// Remove from Saved and the swipe: the only way a save leaves, with Undo (a swipe is easy to
+  /// make by mistake).
   func remove(_ item: CassetteSavedItem) {
-    settle(item, reason: "removed", words: "Removed from Saved")
+    Task { @MainActor in
+      let restore = await CassetteSaves.shared.remove(item)
+      guard let restore, let view = self.host?.view else { return }
+      SavedToast.show("Removed from Saved", in: view) {
+        Task { @MainActor in await CassetteSaves.shared.undo(restore) }
+      }
+    }
   }
 
   private func push(_ vc: UIViewController) {
@@ -453,40 +482,33 @@ final class SavedActions {
     host?.present(sheet, animated: true)
   }
 
-  /// Add to playlist: the playlist picker for your own song; once it's added, the song leaves
-  /// Saved ("playlist"), with Undo.
+  /// Add to playlist: the picker takes several playlists at once, a tick on each the song is in
+  /// already; the song stays in Saved (a keeper list, not a queue to empty).
   private func addToPlaylist(_ item: CassetteSavedItem) {
-    guard let song = Self.librarySong(for: item, account: account) else { return }
+    guard let song = Self.librarySong(for: item, account: account) else { return notOnThisPhone() }
     let picker = PlaylistSelectorVC(account: account, itemsToAdd: [song])
-    picker.onAdded = { [weak self] playlist in
-      self?.settle(item, reason: "playlist", words: "Added to \(playlist.name)")
-    }
+    picker.picksSeveral = true
     host?.present(UINavigationController(rootViewController: picker), animated: true)
   }
 
-  /// Buy hands off to the browser (the founder's 11-23 call); pressing it counts, so the save
-  /// leaves Saved ("bought"), with Undo.
+  /// Your song the cloud knows but this phone's library hasn't read yet: a key says so rather than
+  /// doing nothing (Android's words for the same case, review 1 P4).
+  private func notOnThisPhone() {
+    guard let view = host?.view else { return }
+    SavedToast.show("Not on this phone yet", in: view)
+  }
+
+  /// Buy hands off to the browser (the founder's 11-23 call). The save stays.
   private func buy(_ item: CassetteSavedItem) {
     guard let page = item.page, let url = URL(string: SavedActions.site + page) else { return }
     UIApplication.shared.open(url)
-    settle(item, reason: "bought", words: "\(item.title ?? "It") left Saved")
-  }
-
-  private func settle(_ item: CassetteSavedItem, reason: String, words: String) {
-    Task { @MainActor in
-      let restore = await CassetteSaves.shared.settle(item, reason: reason)
-      guard let restore, let view = self.host?.view else { return }
-      SavedToast.show(words, in: view) {
-        Task { @MainActor in await CassetteSaves.shared.undo(restore) }
-      }
-    }
   }
 }
 
 // MARK: - SavedToast
 
-/// The kit's toast: what just happened, and Undo. Leaves by itself after a few seconds, except under
-/// VoiceOver, where it stays until the next one so Undo is never lost to a timer.
+/// The kit's toast: what just happened, and Undo when it can be undone. Leaves by itself after a few
+/// seconds, except an Undo under VoiceOver, which stays until the next one so it's never lost to a timer.
 @MainActor
 enum SavedToast {
   static var seconds: Double {
@@ -496,7 +518,7 @@ enum SavedToast {
     return 6
   }
 
-  static func show(_ words: String, in view: UIView, undo: @escaping () -> ()) {
+  static func show(_ words: String, in view: UIView, undo: (() -> ())? = nil) {
     view.subviews.filter { $0.accessibilityIdentifier == "saved-toast" }.forEach { $0.removeFromSuperview() }
     let toast = UIView()
     toast.accessibilityIdentifier = "saved-toast"
@@ -513,14 +535,17 @@ enum SavedToast {
     config.attributedTitle = AttributedString("UNDO", attributes: AttributeContainer([
       .font: UIFont.cassette(.pill).withSize(15), .foregroundColor: UIColor.cassette(.accentProgress),
     ]))
-    let button = UIButton(configuration: config)
-    button.setContentHuggingPriority(.required, for: .horizontal)
-    button.setContentCompressionResistancePriority(.required, for: .horizontal)
-    button.addAction(UIAction { [weak toast] _ in
-      undo()
-      toast?.removeFromSuperview()
-    }, for: .primaryActionTriggered)
-    let line = UIStackView(arrangedSubviews: [label, button])
+    let line = UIStackView(arrangedSubviews: [label])
+    if let undo {
+      let button = UIButton(configuration: config)
+      button.setContentHuggingPriority(.required, for: .horizontal)
+      button.setContentCompressionResistancePriority(.required, for: .horizontal)
+      button.addAction(UIAction { [weak toast] _ in
+        undo()
+        toast?.removeFromSuperview()
+      }, for: .primaryActionTriggered)
+      line.addArrangedSubview(button)
+    }
     line.alignment = .center
     line.spacing = 12
     line.translatesAutoresizingMaskIntoConstraints = false
@@ -528,7 +553,7 @@ enum SavedToast {
     view.addSubview(toast)
     NSLayoutConstraint.activate([
       line.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 18),
-      line.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -8),
+      line.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: undo == nil ? -18 : -8),
       line.topAnchor.constraint(equalTo: toast.topAnchor, constant: 6),
       line.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -6),
       toast.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
@@ -544,7 +569,7 @@ enum SavedToast {
     }
     if UIAccessibility.isVoiceOverRunning {
       UIAccessibility.post(notification: .announcement, argument: words)
-      return
+      if undo != nil { return }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak toast] in
       guard let toast else { return }
@@ -558,19 +583,33 @@ enum SavedToast {
 
 // MARK: - SavedVC
 
-/// The Saved page: the piles as the cloud sorts and names them, newest first inside each; a pile
-/// only when it isn't empty; the empty state when nothing is saved.
+/// The Saved page: one list, newest first, through the founder's two switches (Yours | Not yours,
+/// then Songs | Records, with Artists under Not yours only when one is saved), under time headers.
+/// Yours › Songs is the saved-songs playlist, with Play and Shuffle at its top. Opened from
+/// Playlists' "Saved songs", it is held on that view, with no switches.
 @MainActor
 final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegate {
-  /// The page's left edge for its title, its piles' names and its rows' covers.
+  /// The page's left edge for its title, its switches, its headers and its rows' covers.
   static let gutter: CGFloat = 24
+  /// The last view used, so Saved opens on it.
+  private static let lastViewKey = "cassette.saved.view"
   private let account: Account
+  private let savedSongsOnly: Bool
   private lazy var actions = SavedActions(host: self, account: account)
   private let table = UITableView(frame: .zero, style: .plain)
-  private var piles = [CassetteSavedPile]()
+  private let header = UIView()
+  private let headerStack = UIStackView()
+  private let ownership = UISegmentedControl(items: ["Yours", "Not yours"])
+  private let what = UISegmentedControl(items: ["Songs", "Records"])
+  private let playRow = UIStackView()
+  private let viewEmpty = UILabel()
+  private var shown: CassetteSavedView = .yoursSongs
+  private var sections = [(when: CassetteSavedWhen, saves: [CassetteSavedItem])]()
 
-  init(account: Account) {
+  /// `savedSongsOnly`: Playlists' "Saved songs", the same list as Yours › Songs.
+  init(account: Account, savedSongsOnly: Bool = false) {
     self.account = account
+    self.savedSongsOnly = savedSongsOnly
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -588,7 +627,8 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     table.delegate = self
     table.register(SavedItemCell.self, forCellReuseIdentifier: SavedItemCell.reuseID)
     table.sectionHeaderTopPadding = 0
-    table.tableHeaderView = pageTitle()
+    buildHeader()
+    table.tableHeaderView = header
     // room under the last row, so it never ends pressed against the floating player and tabs
     table.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 32))
     view.addSubview(table)
@@ -598,6 +638,8 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
       table.topAnchor.constraint(equalTo: view.topAnchor),
       table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
+    let last = UserDefaults.standard.string(forKey: Self.lastViewKey).flatMap(CassetteSavedView.init(rawValue:))
+    shown = savedSongsOnly ? .yoursSongs : CassetteSavedView.opening(last: last, read: CassetteSaves.shared.read)
     NotificationCenter.default.addObserver(
       self, selector: #selector(savesChanged), name: CassetteSaves.didChange, object: nil
     )
@@ -609,20 +651,104 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     Task { @MainActor in await CassetteSaves.shared.refresh(force: true) }
   }
 
-  private func pageTitle() -> UIView {
-    let host = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 74))
-    let label = UILabel()
-    label.attributedText = NSAttributedString.cassette("Saved", .pageTitle, color: UIColor.cassette(.textPrimary))
-    label.translatesAutoresizingMaskIntoConstraints = false
-    host.addSubview(label)
-    NSLayoutConstraint.activate([
-      label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: Self.gutter),
-      label.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -10),
-    ])
-    return host
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    sizeHeader()
   }
 
-  /// Nothing saved: the kit's empty look, the title alone (the phones' empty rule; the website keeps its line).
+  // MARK: The head: title, the two switches, Play and Shuffle
+
+  private func buildHeader() {
+    let title = UILabel()
+    title.attributedText = NSAttributedString.cassette(
+      savedSongsOnly ? "Saved songs" : "Saved", .pageTitle, color: UIColor.cassette(.textPrimary)
+    )
+    title.accessibilityTraits = .header
+    headerStack.axis = .vertical
+    headerStack.spacing = 10
+    headerStack.translatesAutoresizingMaskIntoConstraints = false
+    headerStack.addArrangedSubview(title)
+    headerStack.setCustomSpacing(16, after: title)
+    if !savedSongsOnly {
+      for control in [ownership, what] {
+        control.backgroundColor = UIColor.cassette(.surfaceSunken)
+        control.selectedSegmentTintColor = UIColor.cassette(.surfaceRaised)
+        let words: [NSAttributedString.Key: Any] = [
+          .font: UIFont.cassette(.rowTitle).withSize(16), .foregroundColor: UIColor.cassette(.textPrimary),
+        ]
+        control.setTitleTextAttributes(words, for: .normal)
+        control.setTitleTextAttributes(words, for: .selected)
+        control.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        headerStack.addArrangedSubview(control)
+      }
+      ownership.addTarget(self, action: #selector(ownershipChanged), for: .valueChanged)
+      what.addTarget(self, action: #selector(whatChanged), for: .valueChanged)
+    }
+    let play = CassetteKey.make(.fill, words: "Play", icon: .play)
+    play.addAction(UIAction { [weak self] _ in self?.actions.playSavedSongs() }, for: .primaryActionTriggered)
+    let shuffle = CassetteKey.make(.line, words: "Shuffle", icon: .shuffle)
+    shuffle.addAction(UIAction { [weak self] _ in self?.actions.playSavedSongs(shuffled: true) }, for: .primaryActionTriggered)
+    playRow.axis = .horizontal
+    playRow.spacing = 12
+    playRow.distribution = .fillEqually
+    playRow.addArrangedSubview(play)
+    playRow.addArrangedSubview(shuffle)
+    headerStack.addArrangedSubview(playRow)
+    headerStack.setCustomSpacing(16, after: what)
+    // a view with nothing in it: the kit's empty title alone, under the switches
+    viewEmpty.font = UIFont.cassette(.sectionTitle)
+    viewEmpty.textColor = UIColor.cassette(.textSecondary)
+    viewEmpty.textAlignment = .center
+    viewEmpty.numberOfLines = 0
+    headerStack.addArrangedSubview(viewEmpty)
+    headerStack.setCustomSpacing(40, after: playRow)
+    header.addSubview(headerStack)
+    NSLayoutConstraint.activate([
+      headerStack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Self.gutter),
+      headerStack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -Self.gutter),
+      headerStack.topAnchor.constraint(equalTo: header.topAnchor, constant: 14),
+      headerStack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -6),
+    ])
+  }
+
+  /// A table's head view sizes by hand: fit it to the page's width whenever its parts change.
+  private func sizeHeader() {
+    let width = table.bounds.width
+    guard width > 0 else { return }
+    let size = header.systemLayoutSizeFitting(
+      CGSize(width: width, height: 0),
+      withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel
+    )
+    guard abs(header.frame.height - size.height) > 0.5 || header.frame.width != width else { return }
+    header.frame = CGRect(x: 0, y: 0, width: width, height: size.height)
+    table.tableHeaderView = header
+  }
+
+  @objc
+  private func ownershipChanged() {
+    let yours = ownership.selectedSegmentIndex == 0
+    let next: CassetteSavedView.What = yours && shown.what == .artists ? .songs : shown.what
+    show(CassetteSavedView(yours: yours, what: next))
+  }
+
+  @objc
+  private func whatChanged() {
+    let next: CassetteSavedView.What = switch what.selectedSegmentIndex {
+    case 1: .records
+    case 2: .artists
+    default: .songs
+    }
+    show(CassetteSavedView(yours: shown.yours, what: next))
+  }
+
+  private func show(_ view: CassetteSavedView) {
+    shown = view
+    UserDefaults.standard.set(view.rawValue, forKey: Self.lastViewKey)
+    savesChanged()
+  }
+
+  /// Nothing saved at all: the kit's empty look, the title alone (the phones' empty rule).
   static let emptyState = UIContentUnavailableConfiguration.cassetteEmpty(
     image: CassetteIcon.bookmark.uiImage,
     title: "Nothing saved yet",
@@ -631,38 +757,55 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
 
   @objc
   private func savesChanged() {
-    piles = CassetteSaves.shared.read.piles.filter { !$0.saves.isEmpty }
-    contentUnavailableConfiguration = piles.isEmpty ? Self.emptyState : nil
+    let read = CassetteSaves.shared.read
+    if shown == .notYoursArtists, !read.hasArtists { shown = .notYoursSongs }
+    // the switches: Artists is a choice under Not yours only while one is saved
+    ownership.selectedSegmentIndex = shown.yours ? 0 : 1
+    let artists = !shown.yours && read.hasArtists
+    if artists, what.numberOfSegments == 2 {
+      what.insertSegment(withTitle: "Artists", at: 2, animated: false)
+    } else if !artists, what.numberOfSegments == 3 {
+      what.removeSegment(at: 2, animated: false)
+    }
+    what.selectedSegmentIndex = switch shown.what {
+    case .songs: 0
+    case .records: 1
+    case .artists: 2
+    }
+    let saves = read.saves(in: shown)
+    sections = CassetteSavedWhen.allCases.compactMap { when in
+      let these = saves.filter { $0.when() == when }
+      return these.isEmpty ? nil : (when, these)
+    }
+    playRow.isHidden = shown != .yoursSongs || saves.isEmpty
+    viewEmpty.text = saves.isEmpty ? (savedSongsOnly ? "No saved songs yet" : "Nothing saved here yet") : nil
+    viewEmpty.isHidden = !saves.isEmpty || (read.saves.isEmpty && !savedSongsOnly)
+    contentUnavailableConfiguration = read.saves.isEmpty && !savedSongsOnly ? Self.emptyState : nil
     table.reloadData()
+    sizeHeader()
   }
 
   // MARK: Table
 
-  func numberOfSections(in tableView: UITableView) -> Int { piles.count }
+  func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
-  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { piles[section].saves.count }
+  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].saves.count }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: SavedItemCell.reuseID, for: indexPath) as! SavedItemCell
-    cell.part.configure(piles[indexPath.section].saves[indexPath.row])
-    cell.part.onKey = { [weak self] item in self?.actions.key(item) }
+    cell.part.configure(sections[indexPath.section].saves[indexPath.row])
+    cell.part.onKey = { [weak self] item, key in self?.actions.key(item, key) }
     return cell
   }
 
   func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-    let pile = piles[section]
     let host = UIView()
     let label = UILabel()
-    // the pile's name as the cloud gives it, in a row heading's capitals, and how many
-    let words = NSMutableAttributedString(string: pile.title.uppercased(), attributes: [
+    // the time header, in a row heading's capitals
+    label.attributedText = NSAttributedString(string: sections[section].when.rawValue.uppercased(), attributes: [
       .font: UIFont.cassette(.tileLabel), .foregroundColor: UIColor.cassette(.textPrimary), .kern: 0.4,
     ])
-    words.append(NSAttributedString(string: "  \(pile.saves.count)", attributes: [
-      .font: UIFont.cassette(.metadata), .foregroundColor: UIColor.cassette(.textSecondary),
-    ]))
-    label.attributedText = words
-    label.adjustsFontSizeToFitWidth = true
-    label.minimumScaleFactor = 0.7
+    label.accessibilityTraits = .header
     label.translatesAutoresizingMaskIntoConstraints = false
     host.addSubview(label)
     NSLayoutConstraint.activate([
@@ -674,11 +817,11 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     return host
   }
 
-  func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 46 }
+  func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 40 }
 
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
-    actions.tap(piles[indexPath.section].saves[indexPath.row])
+    actions.tap(sections[indexPath.section].saves[indexPath.row])
   }
 
   func tableView(
@@ -687,7 +830,7 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     point: CGPoint
   )
     -> UIContextMenuConfiguration? {
-    let item = piles[indexPath.section].saves[indexPath.row]
+    let item = sections[indexPath.section].saves[indexPath.row]
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       self?.actions.menu(item)
     }
@@ -698,7 +841,7 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
   )
     -> UISwipeActionsConfiguration? {
-    let item = piles[indexPath.section].saves[indexPath.row]
+    let item = sections[indexPath.section].saves[indexPath.row]
     let remove = UIContextualAction(style: .destructive, title: "Remove") { [weak self] _, _, done in
       self?.actions.remove(item)
       done(true)
@@ -783,7 +926,7 @@ final class SavedShelfView: UICollectionReusableView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// The newest saves across every pile.
+  /// The newest saves.
   static func newest(_ read: CassetteSavedRead) -> [CassetteSavedItem] {
     Array(read.saves.sorted { $0.savedAt > $1.savedAt }.prefix(shown))
   }
@@ -820,6 +963,70 @@ extension SavedShelfView: UIContextMenuInteractionDelegate {
     -> UIContextMenuConfiguration? {
     guard let item = (interaction.view as? SavedItemView)?.item, let actions else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in actions.menu(item) }
+  }
+}
+
+// MARK: - Playlists' "Saved songs"
+
+/// "Saved songs", pinned first in Playlists: the same list as Saved › Yours › Songs (your own songs
+/// only), opening that page held on it. Drawn as a playlist row is.
+@MainActor
+final class SavedSongsPinnedRow: UIControl {
+  private let cover = UIView()
+  private let glyph = UIImageView(image: CassetteIcon.bookmarkFilled.uiImage(size: .prominent))
+  private let name = UILabel()
+  private let info = UILabel()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    cover.backgroundColor = UIColor.cassette(.surfaceSunken)
+    cover.layer.cornerRadius = 6
+    cover.layer.cornerCurve = .continuous
+    cover.isUserInteractionEnabled = false
+    glyph.tintColor = UIColor.cassette(.textPrimary)
+    glyph.translatesAutoresizingMaskIntoConstraints = false
+    cover.addSubview(glyph)
+    name.text = "Saved songs"
+    name.font = UIFont.cassette(.rowTitle)
+    name.textColor = UIColor.cassette(.textPrimary)
+    info.font = UIFont.cassette(.metadata)
+    info.textColor = UIColor.cassette(.textSecondary)
+    let words = UIStackView(arrangedSubviews: [name, info])
+    words.axis = .vertical
+    words.spacing = 2
+    words.isUserInteractionEnabled = false
+    let line = UIStackView(arrangedSubviews: [cover, words])
+    line.spacing = 8
+    line.alignment = .center
+    line.isUserInteractionEnabled = false
+    line.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(line)
+    NSLayoutConstraint.activate([
+      cover.widthAnchor.constraint(equalToConstant: 70),
+      cover.heightAnchor.constraint(equalToConstant: 70),
+      // the playlist rows' own measures (PlaylistTableCell.xib), so the words sit on their lines
+      name.heightAnchor.constraint(equalToConstant: 20),
+      info.heightAnchor.constraint(equalToConstant: 16),
+      glyph.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+      glyph.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
+      line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
+      line.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(count: Int) {
+    info.text = count == 1 ? "1 song" : "\(count) songs"
+    accessibilityLabel = "Saved songs, \(info.text ?? "")"
+  }
+
+  override var isHighlighted: Bool {
+    didSet { backgroundColor = isHighlighted ? UIColor.cassette(.surfaceSunken) : .clear }
   }
 }
 

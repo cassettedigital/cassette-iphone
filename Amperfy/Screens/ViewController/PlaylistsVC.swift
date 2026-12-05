@@ -218,6 +218,7 @@ class PlaylistsVC: SingleSnapshotFetchedResultsTableViewController<PlaylistMO> {
     applyEmptyState(
       emptyContentState,
       isEmpty: fetchedResultsController.fetchedObjects?.count ?? 0 == 0 && madeForYouHost == nil
+        && CassetteSaves.shared.read.yourSongs.isEmpty
     )
   }
 
@@ -253,6 +254,7 @@ class PlaylistsVC: SingleSnapshotFetchedResultsTableViewController<PlaylistMO> {
   override func viewIsAppearing(_ animated: Bool) {
     super.viewIsAppearing(animated)
     extendSafeAreaToAccountForMiniPlayer()
+    showSavedSongs()
     showMadeForYou()
     if appDelegate.storage.settings.user.isOfflineMode {
       isEditing = false
@@ -267,6 +269,37 @@ class PlaylistsVC: SingleSnapshotFetchedResultsTableViewController<PlaylistMO> {
       // Runs on its own as the list opens: a failure is logged, never a banner (BUG-972).
       self.appDelegate.eventLogger.report(topic: "Playlists Sync", error: error, isBackground: true)
     }}
+  }
+
+  // MARK: Saved songs
+
+  /// Round Save (the founder, 12-05): "Saved songs" pinned first, your own saved songs, the same
+  /// list as Saved › Yours › Songs. Shown while there are any.
+  private lazy var savedSongsRow: SavedSongsPinnedRow = {
+    let row = SavedSongsPinnedRow(frame: .zero)
+    row.addAction(UIAction { [weak self] _ in
+      guard let self else { return }
+      navigationController?.pushViewController(SavedVC(account: account, savedSongsOnly: true), animated: true)
+    }, for: .touchUpInside)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(savesChanged), name: CassetteSaves.didChange, object: nil
+    )
+    return row
+  }()
+
+  @objc
+  private func savesChanged() { showSavedSongs() }
+
+  private func showSavedSongs() {
+    let count = CassetteSaves.shared.read.yourSongs.count
+    guard count > 0 else {
+      if tableView.tableHeaderView === savedSongsRow { tableView.tableHeaderView = nil }
+      return
+    }
+    savedSongsRow.show(count: count)
+    let width = tableView.bounds.width > 0 ? tableView.bounds.width : view.bounds.width
+    savedSongsRow.frame = CGRect(x: 0, y: 0, width: width, height: PlaylistTableCell.rowHeight)
+    tableView.tableHeaderView = savedSongsRow
   }
 
   // MARK: Made for you

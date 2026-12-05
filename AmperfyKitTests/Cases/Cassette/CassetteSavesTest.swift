@@ -14,7 +14,7 @@ import XCTest
 
 // MARK: - FakeSavesCloud
 
-/// The contract's cloud in memory: it keeps saves, answers the read in piles, and records writes.
+/// The contract's cloud in memory: it keeps saves, answers the read as one list, and records writes.
 final class FakeSavesCloud: CassetteSavesCloud, @unchecked Sendable {
   private let lock = NSLock()
   private var saves = [CassetteSavedItem]()
@@ -31,14 +31,13 @@ final class FakeSavesCloud: CassetteSavesCloud, @unchecked Sendable {
     title: String,
     artist: String?,
     owned: Bool,
-    pile: String,
     savedAt: String = "2026-12-05T18:00:00Z",
     trackId: Int? = nil,
     localId: String? = nil
   )
     -> CassetteSavedItem {
     CassetteSavedItem(
-      kind: kind, id: id, owned: owned, pile: pile, next: nil, savedAt: savedAt, source: nil,
+      kind: kind, id: id, owned: owned, savedAt: savedAt, source: nil,
       title: title, artist: artist, imageRef: nil, trackId: trackId, localId: localId, mbid: nil,
       record: nil, slug: nil, fresh: nil, page: nil
     )
@@ -47,13 +46,7 @@ final class FakeSavesCloud: CassetteSavesCloud, @unchecked Sendable {
   func seed(_ items: [CassetteSavedItem]) { lock.withLock { saves = items } }
 
   func read() async throws -> CassetteSavedRead {
-    lock.withLock {
-      let piles = ["playlist", "hear", "get", "play", "artists"].compactMap { id -> CassetteSavedPile? in
-        let these = saves.filter { $0.pile == id }.sorted { $0.savedAt > $1.savedAt }
-        return these.isEmpty ? nil : CassetteSavedPile(id: id, title: id, saves: these)
-      }
-      return CassetteSavedRead(total: saves.count, piles: piles)
-    }
+    lock.withLock { CassetteSavedRead(saves: saves.sorted { $0.savedAt > $1.savedAt }) }
   }
 
   func post(_ body: Data) async throws -> CassetteSavedItem? {
@@ -66,10 +59,9 @@ final class FakeSavesCloud: CassetteSavesCloud, @unchecked Sendable {
       let owned = json["localId"] is String
       var item = Self.item(
         kind, json["id"] as? String ?? "new-\(saves.count)", title: title, artist: json["artist"] as? String,
-        owned: owned, pile: kind == "air_song" ? "hear" : owned ? "playlist" : "hear",
+        owned: owned,
         savedAt: json["savedAt"] as? String ?? "2026-12-05T19:00:00Z", localId: json["localId"] as? String
       )
-      item.next = owned ? "add_to_playlist" : "buy"
       saves.append(item)
       return item
     }
@@ -121,13 +113,13 @@ final class CassetteSavesTest: XCTestCase {
   func testABookmarkFindsItsThingTheContractsWay() {
     let catalog = FakeSavesCloud.item(
       "song", "11420085", title: "Just Another Moment", artist: "Michael Kiwanuka",
-      owned: false, pile: "hear", trackId: 11420085
+      owned: false, trackId: 11420085
     )
     let library = FakeSavesCloud.item(
-      "song", "lib-1", title: "Sledge", artist: "Sylvan Esso", owned: true, pile: "playlist", localId: "abc"
+      "song", "lib-1", title: "Sledge", artist: "Sylvan Esso", owned: true, localId: "abc"
     )
     let heard = FakeSavesCloud.item(
-      "air_song", "air-1", title: "You Got A Way", artist: "Squash Blossoms", owned: false, pile: "hear"
+      "air_song", "air-1", title: "You Got A Way", artist: "Squash Blossoms", owned: false
     )
     // the song on air, by its names, lights the catalog's copy and the radio song alike
     let onAir = CassetteSave.onAir(
@@ -143,7 +135,7 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertFalse(librarySong("Sledge", "Sylvan Esso", localId: "other").matches(library))
     XCTAssertTrue(librarySong("Sledge", "Sylvan Esso").matches(library), "no id: the names")
     // a record from the library, by its names; a slug beats names
-    var record = FakeSavesCloud.item("record", "r1", title: "When the Pawn", artist: "Fiona Apple", owned: true, pile: "play")
+    var record = FakeSavesCloud.item("record", "r1", title: "When the Pawn", artist: "Fiona Apple", owned: true)
     XCTAssertTrue(
       CassetteSave(kind: .record, source: .init(kind: .record), title: "when the pawn", artist: "fiona apple")
         .matches(record)
@@ -181,7 +173,7 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertTrue(saves.toggle(sledge))
     XCTAssertTrue(saves.isSaved(sledge), "at once, before the cloud answers")
     try await settle { self.saves.item(for: sledge) != nil }
-    XCTAssertEqual(saves.read.piles.map(\.id), ["playlist"], "the cloud's pile")
+    XCTAssertEqual(saves.read.saves.map(\.view), [.yoursSongs], "your song, in Yours › Songs")
     XCTAssertEqual(cloud.posts.count, 1)
 
     XCTAssertFalse(saves.toggle(sledge))
@@ -199,22 +191,20 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertFalse(saves.isSaved(unknown), "404: the bookmark goes back, nothing said")
   }
 
-  func testSettlingTakesTheRowOutAndUndoPutsItBackInItsPlace() async throws {
+  func testRemovingTakesTheRowOutAndUndoPutsItBackInItsPlace() async throws {
     let older = FakeSavesCloud.item(
-      "song", "lib-old", title: "In a Lake", artist: "Mitski", owned: true,
-      pile: "playlist", savedAt: "2026-12-05T10:00:00Z", localId: "old"
+      "song", "lib-old", title: "In a Lake", artist: "Mitski", owned: true, savedAt: "2026-12-05T10:00:00Z", localId: "old"
     )
     let newer = FakeSavesCloud.item(
-      "song", "lib-new", title: "Sledge", artist: "Sylvan Esso", owned: true,
-      pile: "playlist", savedAt: "2026-12-05T12:00:00Z", localId: "new"
+      "song", "lib-new", title: "Sledge", artist: "Sylvan Esso", owned: true, savedAt: "2026-12-05T12:00:00Z", localId: "new"
     )
     cloud.seed([older, newer])
     await saves.refresh(force: true)
     XCTAssertEqual(saves.read.saves.map(\.id), ["lib-new", "lib-old"], "newest first")
 
-    let restore = await saves.settle(older, reason: "playlist")
+    let restore = await saves.remove(older)
     XCTAssertEqual(saves.read.saves.map(\.id), ["lib-new"])
-    XCTAssertEqual(cloud.deletes.last?.1, "playlist")
+    XCTAssertEqual(cloud.deletes.last?.1, "removed", "only the person takes a save out; nothing settles")
     XCTAssertNotNil(restore)
     await saves.undo(restore!)
     XCTAssertEqual(saves.read.saves.map(\.id), ["lib-new", "lib-old"], "back in its own place, not on top")
@@ -226,26 +216,27 @@ final class CassetteSavesTest: XCTestCase {
     let locale = Locale(identifier: "en_US")
     let now = ISO8601DateFormatter().date(from: "2026-12-05T23:00:00Z")! // Sat 5:00 pm
     func item(_ kind: String, _ at: String, label: String?) -> CassetteSavedItem {
-      var x = FakeSavesCloud.item("song", "x", title: "T", artist: "A", owned: false, pile: "hear")
+      var x = FakeSavesCloud.item("song", "x", title: "T", artist: "A", owned: false)
       x.source = .init(kind: kind, stationId: nil, mark: nil, label: label, at: at)
       return x
     }
     // the system's time puts a narrow no-break space before "pm"; the words are what's checked
     func line(_ x: CassetteSavedItem) -> String? {
-      x.sourceLine(now: now, calendar: calendar, locale: locale)?.replacingOccurrences(of: "\u{202F}", with: " ")
+      x.sourceLine(now: now, calendar: calendar, locale: locale)?
+        .replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
     XCTAssertEqual(line(item("radio", "2026-12-05T22:19:00Z", label: "The Current")), "The Current, 4:19 pm")
     XCTAssertEqual(line(item("radio", "2026-12-05T03:56:00Z", label: "The Current")), "The Current, Fri 9:56 pm")
     XCTAssertEqual(line(item("discover", "2026-12-03T18:00:00Z", label: "Discover")), "Discover, Thu")
     XCTAssertEqual(line(item("discover", "2026-11-27T18:00:00Z", label: "Discover")), "Discover, Nov 27")
     XCTAssertNil(line(item("library", "2026-12-05T18:00:00Z", label: nil)), "no label, no line")
-    var heard = FakeSavesCloud.item("air_song", "h", title: "You Got A Way", artist: "Squash Blossoms", owned: false, pile: "hear")
+    var heard = FakeSavesCloud.item("air_song", "h", title: "You Got A Way", artist: "Squash Blossoms", owned: false)
     heard.source = .init(kind: "radio", stationId: "kexp", mark: nil, label: "KEXP", at: nil)
-    XCTAssertEqual(heard.artistLine, "Squash Blossoms · heard on KEXP")
+    XCTAssertEqual(heard.artistLine, "Squash Blossoms\u{00A0}· heard on KEXP")
     XCTAssertNil(line(heard), "its station is in its artist line")
     XCTAssertEqual(
-      FakeSavesCloud.item("record", "r", title: "Ride Lonesome", artist: "Beck", owned: false, pile: "get").artistLine,
-      "Beck · Record"
+      FakeSavesCloud.item("record", "r", title: "Ride Lonesome", artist: "Beck", owned: false).artistLine,
+      "Beck\u{00A0}· Record"
     )
   }
 
@@ -282,5 +273,58 @@ final class CassetteSavesTest: XCTestCase {
     var older = item
     older.href = nil
     XCTAssertEqual(older.rowPage, "/album/fudge-2f49bef5")
+  }
+
+  func testTheViewsAreTheFoundersTwoSwitches() throws {
+    let mine = FakeSavesCloud.item("song", "a", title: "Sledge", artist: "Sylvan Esso", owned: true, savedAt: "2026-12-05T20:00:00Z")
+    let notMine = FakeSavesCloud.item("song", "b", title: "Planets", artist: "Billie Marten", owned: false, savedAt: "2026-12-05T19:00:00Z")
+    let heard = FakeSavesCloud.item("air_song", "c", title: "You Got A Way", artist: "Squash Blossoms", owned: true)
+    let myRecord = FakeSavesCloud.item("record", "d", title: "When the Pawn", artist: "Fiona Apple", owned: true)
+    let record = FakeSavesCloud.item("record", "e", title: "Ride Lonesome", artist: "Beck", owned: false)
+    let artist = FakeSavesCloud.item("artist", "f", title: "Clinic", artist: nil, owned: true)
+    let read = CassetteSavedRead(saves: [mine, notMine, heard, myRecord, record, artist])
+    XCTAssertEqual(read.saves(in: .yoursSongs).map(\.id), ["a"], "Yours › Songs is the saved-songs playlist")
+    XCTAssertEqual(read.saves(in: .notYoursSongs).map(\.id), ["b", "c"], "a radio song is a song, never yours")
+    XCTAssertEqual(read.saves(in: .yoursRecords).map(\.id), ["d"])
+    XCTAssertEqual(read.saves(in: .notYoursRecords).map(\.id), ["e"])
+    XCTAssertEqual(read.saves(in: .notYoursArtists).map(\.id), ["f"], "an artist is always Not yours")
+    // a row's keys come from its facts
+    XCTAssertEqual(mine.keys, [.addToPlaylist])
+    XCTAssertEqual(notMine.keys, [.preview, .buy])
+    XCTAssertEqual(heard.keys, [.lookForIt])
+    XCTAssertEqual(myRecord.keys, [], "the tap plays it")
+    XCTAssertEqual(record.keys, [.preview, .buy])
+    XCTAssertEqual(artist.keys, [.open])
+
+    // which view opens: the last one used; the first time, Yours › Songs if there's any, else Not yours
+    XCTAssertEqual(CassetteSavedView.opening(last: nil, read: read), .yoursSongs)
+    XCTAssertEqual(CassetteSavedView.opening(last: nil, read: CassetteSavedRead(saves: [notMine])), .notYoursSongs)
+    XCTAssertEqual(CassetteSavedView.opening(last: .notYoursRecords, read: read), .notYoursRecords)
+    XCTAssertEqual(CassetteSavedView.opening(last: .notYoursArtists, read: CassetteSavedRead(saves: [notMine])), .notYoursSongs, "Artists only while one is saved")
+
+    // the time headers, in the person's own clock
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+    let now = ISO8601DateFormatter().date(from: "2026-12-05T23:00:00Z")!
+    func when(_ at: String) -> CassetteSavedWhen {
+      FakeSavesCloud.item("song", "w", title: "T", artist: "A", owned: true, savedAt: at).when(now: now, calendar: calendar)
+    }
+    XCTAssertEqual(when("2026-12-05T22:00:00Z"), .today)
+    XCTAssertEqual(when("2026-12-05T03:00:00Z"), .thisWeek, "Friday night in Chicago")
+    XCTAssertEqual(when("2026-11-29T18:00:00Z"), .thisWeek, "six days back")
+    XCTAssertEqual(when("2026-11-27T18:00:00Z"), .earlier)
+  }
+
+  func testAnOlderReadWithPilesIsTheSameOneList() throws {
+    let json = """
+    {"version":2,"total":2,"piles":[
+      {"id":"playlist","title":"Waiting for a playlist","saves":[
+        {"kind":"song","id":"old","owned":true,"pile":"playlist","next":"add_to_playlist","savedAt":"2026-12-01T12:00:00Z"}]},
+      {"id":"hear","title":"Songs to hear again","saves":[
+        {"kind":"song","id":"new","owned":false,"pile":"hear","next":"buy","savedAt":"2026-12-05T12:00:00Z"}]}]}
+    """
+    let read = try JSONDecoder().decode(CassetteSavedRead.self, from: Data(json.utf8))
+    XCTAssertEqual(read.saves.map(\.id), ["new", "old"], "newest first, no piles")
+    XCTAssertEqual(read.total, 2)
   }
 }
