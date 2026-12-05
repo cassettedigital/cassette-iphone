@@ -90,6 +90,10 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
   // phone's music is in. Header-only, phone Home only: never in the cloud's rows, the stand-in
   // line-up, the Home editor or CarPlay. Ordinal 24.
   case computer
+  // cassette round Save (2026-12-05): Home's Saved shelf, first whenever something is saved.
+  // Header-only like the computer card (a save from the catalog isn't a library entity), phone
+  // Home only. Ordinal 25.
+  case saved
 
   // cassette redesign (Surface 4): Resume leads the Home IA again - a
   // single full-width card sourced from the lastPlayedDate FRCs.
@@ -155,6 +159,7 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .reach: return "Shelf"
     case .allShelves: return "All Shelves"
     case .computer: return "Your Computer"
+    case .saved: return "Saved"
     }
   }
 
@@ -189,6 +194,7 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .reach: return false
     case .allShelves: return false
     case .computer: return false
+    case .saved: return false
     }
   }
 }

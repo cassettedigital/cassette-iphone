@@ -104,8 +104,16 @@ final class HomeVC: UICollectionViewController {
 
   // MARK: - Lifecycle
 
+  /// round Save: the Saved shelf's newest saves as last drawn.
+  private var appliedSavedSignature = ""
+
   override func viewDidLoad() {
     super.viewDidLoad()
+    NotificationCenter.default.addObserver(
+      forName: CassetteSaves.didChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.applySnapshot(animated: false) }
+    }
     // ensures that the collection view stops placing items under the sidebar
     collectionView.contentInsetAdjustmentBehavior = .scrollableAxes
 
@@ -468,7 +476,7 @@ final class HomeVC: UICollectionViewController {
     // HomeSection.swift) — a near-zero item group, all real height comes
     // from the boundary header that hosts MoodDoorRow's SwiftUI content.
     // One Home: All shelves is header-only too, its heading and chevron the whole row.
-    if section == .moodDoors || section == .allShelves || section == .computer {
+    if section == .moodDoors || section == .allShelves || section == .computer || section == .saved {
       let itemSize = NSCollectionLayoutSize(
         widthDimension: .fractionalWidth(1.0),
         heightDimension: .absolute(1)
@@ -662,6 +670,12 @@ final class HomeVC: UICollectionViewController {
       forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
       withReuseIdentifier: MoodDoorsHeaderView.reuseID
     )
+    // round Save: Home's Saved shelf (header-only: a save from the catalog isn't a library entity).
+    collectionView.register(
+      SavedShelfView.self,
+      forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+      withReuseIdentifier: SavedShelfView.reuseID
+    )
     // BUG-899: the first-run computer card's row (header-only; Home lends it the one card).
     collectionView.register(
       ComputerCardHeaderView.self,
@@ -818,6 +832,19 @@ final class HomeVC: UICollectionViewController {
         return cardHeader
       }
 
+      if snapshotSection == .saved {
+        guard let shelf = collectionView.dequeueReusableSupplementaryView(
+          ofKind: kind,
+          withReuseIdentifier: SavedShelfView.reuseID,
+          for: indexPath
+        ) as? SavedShelfView, let self else { return nil }
+        shelf.configure(host: self, account: account) { [weak self] in
+          guard let self else { return }
+          navigationController?.pushViewController(SavedVC(account: account), animated: true)
+        }
+        return shelf
+      }
+
       if snapshotSection == .moodDoors {
         guard let moodHeader = collectionView.dequeueReusableSupplementaryView(
           ofKind: kind,
@@ -970,6 +997,11 @@ final class HomeVC: UICollectionViewController {
       snapshot.appendSections([.computer])
       seenSections.insert(.computer)
     }
+    // round Save: the Saved shelf first whenever something is saved (the newest few).
+    if !CassetteSaves.shared.read.saves.isEmpty {
+      snapshot.appendSections([.saved])
+      seenSections.insert(.saved)
+    }
     for section in sharedHome.orderedVisibleSections {
       guard seenSections.insert(section).inserted else { continue }
       // cassette: .moodDoors is a static, always-present header-only
@@ -1030,6 +1062,14 @@ final class HomeVC: UICollectionViewController {
     }
     appliedMadeForYouSignature = madeForYouSignature
     appliedMadeForYouHeading = madeForYouHeading
+    // round Save: the shelf is a header too; redraw it when its newest saves changed.
+    let savedSignature = SavedShelfView.newest(CassetteSaves.shared.read).map(\.id).joined(separator: "|")
+    if savedSignature != appliedSavedSignature,
+       snapshot.sectionIdentifiers.contains(.saved),
+       current.sectionIdentifiers.contains(.saved) {
+      snapshot.reloadSections([.saved])
+    }
+    appliedSavedSignature = savedSignature
     // One Home: the cloud renames rows during the day (the time-of-day row, the reaching
     // row's shelf), and a header is only redrawn when its section is reloaded.
     func headingKey(_ section: HomeSection) -> String {

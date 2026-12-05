@@ -177,6 +177,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     // saves the song you're hearing, or on a station the song on air. The per-track overflow
     // (optionsButton) stays in this row, and Share Song… lives inside it (CASSETTE_SHARING.md).
     saveKey = NowPlayingSaveKey(adopting: favoriteButton, player: appDelegate.player)
+    saveKey?.onOpenSaved = { [weak self] in self?.rootView?.openSaved() }
     titleLabel.applyAmperfyStyle()
     albumLabel.applyAmperfyStyle()
     artistLabel.applyAmperfyStyle()

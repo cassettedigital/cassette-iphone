@@ -72,6 +72,8 @@ final class NowPlayingSaveKey: NSObject {
   private let player: PlayerFacade
   /// The mark last drawn, so the image changes only when the state does.
   private var shown: Bool?
+  /// Long-pressing the player's bookmark opens Saved (round Save, part 2).
+  var onOpenSaved: (() -> ())?
 
   init(adopting button: UIButton, player: PlayerFacade, width: CGFloat = 40) {
     self.button = button
@@ -88,10 +90,22 @@ final class NowPlayingSaveKey: NSObject {
     button.configuration = config
     button.tintColor = UIColor.cassette(.textPrimary)
     button.addAction(UIAction { [weak self] _ in self?.pressed() }, for: .primaryActionTriggered)
+    let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+    button.addGestureRecognizer(hold)
+    button.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Open Saved") { [weak self] _ in
+      self?.onOpenSaved?()
+      return true
+    }]
     NotificationCenter.default.addObserver(
       self, selector: #selector(savesChanged), name: CassetteSaves.didChange, object: nil
     )
     refresh()
+  }
+
+  @objc
+  private func held(_ gesture: UILongPressGestureRecognizer) {
+    guard gesture.state == .began else { return }
+    onOpenSaved?()
   }
 
   @objc
@@ -101,8 +115,12 @@ final class NowPlayingSaveKey: NSObject {
   func refresh() {
     guard let button else { return }
     let save = CassetteSave.playing(player, from: .player)
-    button.isEnabled = save != nil
-    button.alpha = save != nil ? 1 : 0.35
+    // Dimmed, not disabled, when nothing playing can be saved: a press does nothing then, and
+    // the long-press still opens Saved (a disabled button gets no touches at all). Dimmed by its
+    // ink, since the player resets its keys' alpha.
+    button.configuration?.baseForegroundColor = UIColor.cassette(.textPrimary)
+      .withAlphaComponent(save != nil ? 1 : 0.35)
+    button.accessibilityTraits = save != nil ? .button : [.button, .notEnabled]
     let saved = CassetteSaves.shared.isSaved(save)
     if saved != shown {
       shown = saved

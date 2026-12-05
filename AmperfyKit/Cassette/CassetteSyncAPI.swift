@@ -408,7 +408,7 @@ public struct CassetteIntentTracksResponse: Sendable, Decodable {
 /// @discovery/cassette-contract). `src` carries `{rung}`, replaced with one of the kit's rungs
 /// (120, 240, 480, 800, 1200); `w` and `h` are the natural size when the cloud knows it. Always
 /// sent beside the old url fields, which keep their exact values.
-public struct CassetteImageRef: Sendable, Decodable, Equatable {
+public struct CassetteImageRef: Sendable, Codable, Equatable {
   public let src: String
   public let w: Int?
   public let h: Int?
@@ -1721,64 +1721,39 @@ public final class CassetteSyncAPI: @unchecked Sendable {
     )
   }
 
-  // MARK: Saves (round Save)
+  // MARK: Saves (round Save, round-save/api-contract.md)
 
-  /// The cloud's one write for a save is POST / DELETE /api/saves {kind, id, source}, and its one
-  /// read GET /api/saves (round-save/api-contract.md). Until that route is live this is false and
-  /// each kind goes to the store that keeps it today. Turning it on is the whole switch.
-  static let savesRouteIsLive = false
+  /// The one read: everything saved, owned or not, already sorted into Saved's piles. `?v=2`
+  /// because shipped Android 0.1.180 reads plain /api/saves in its old shape.
+  public func getSaved() async throws -> CassetteSavedRead {
+    let data = try await get(path: "/api/saves?v=2")
+    return try JSONDecoder().decode(CassetteSavedRead.self, from: data)
+  }
 
-  /// Save or take away one thing, whatever it is. Never the music server's star: saves are the cloud's.
-  public func setSaved(_ save: CassetteSave, saved: Bool) async throws {
-    if Self.savesRouteIsLive {
-      _ = try await send(method: saved ? "POST" : "DELETE", path: "/api/saves", json: save.contractBody)
-      return
-    }
-    switch save.kind {
-    case .song:
-      // a song from the library: the owned-song store, by the id every device computes alike
-      if saved {
-        try await upsertFavorite(
-          cassetteLocalId: save.id,
-          mbid: save.mbid,
-          trackTitle: save.title,
-          artistName: save.artist,
-          albumName: save.album
-        )
-      } else {
-        try await removeFavorite(cassetteLocalId: save.id)
-      }
-    case .airSong:
-      _ = try await send(
-        method: saved ? "POST" : "DELETE",
-        path: "/api/follows",
-        json: ["type": "air_song", "id": save.id, "source": "ios"]
-      )
-    case .artist, .record:
-      // No store takes these from a phone before /api/saves: the shop's wishlist isn't a save
-      // (schema.ts:3434), and the follow edge wants the artist's web page, which the library
-      // doesn't know. The phone keeps them until the route is live.
-      return
+  /// Save one thing (the contract's JSON body for its kind). The save as the read draws it, or
+  /// nil when the cloud doesn't have it or can't keep it yet (404, 503): the bookmark stays as it was.
+  public func postSave(_ body: Data) async throws -> CassetteSavedItem? {
+    struct Answer: Decodable { let save: CassetteSavedItem? }
+    do {
+      let data = try await send(method: "POST", path: "/api/saves", body: body)
+      return try JSONDecoder().decode(Answer.self, from: data).save
+    } catch CassetteSyncError.http(let status) where status == 404 || status == 503 {
+      return nil
     }
   }
 
-  /// What the cloud holds today, as save keys: the library's saved songs and the station songs saved
-  /// before they could be named. Records and artists aren't answered for until /api/saves is live.
-  public func getSavedKeys() async throws -> CassetteSavedKeys? {
-    struct AirSongs: Decodable {
-      let saved: [String]
-      let signedIn: Bool?
-    }
-    let favorites = try await listFavorites()
-    var keys = favorites.map { "\(CassetteSave.Kind.song.rawValue):\($0.cassetteLocalId)" }
-    var kinds: Set<CassetteSave.Kind> = [.song]
-    let data = try await get(path: "/api/radio/saved-songs")
-    let air = try JSONDecoder().decode(AirSongs.self, from: data)
-    if air.signedIn == true {
-      keys += air.saved.map { "\(CassetteSave.Kind.airSong.rawValue):\($0)" }
-      kinds.insert(.airSong)
-    }
-    return CassetteSavedKeys(kinds: kinds, keys: keys)
+  /// Take one save out, by the read's own id. `reason` is "removed", "playlist" or "bought". The
+  /// answer's `restore` body (JSON) puts it back where it was (Undo); nil when nothing was saved.
+  public func deleteSave(kind: String, id: String, reason: String) async throws -> Data? {
+    let data = try await send(
+      method: "DELETE",
+      path: "/api/saves",
+      json: ["kind": kind, "id": id, "reason": reason]
+    )
+    guard let answer = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let restore = (answer["removed"] as? [String: Any])?["restore"]
+    else { return nil }
+    return try JSONSerialization.data(withJSONObject: restore)
   }
 
   /// GET /api/sync/plays?since=<iso> — cloud play history, newest first, plays

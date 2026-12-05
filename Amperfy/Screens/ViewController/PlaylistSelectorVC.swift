@@ -169,11 +169,16 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
     navigationItem.rightBarButtonItems = [closeButton, optionsButton]
   }
 
+  /// Round Save: told which playlist the songs went into, once they're in (Saved settles the
+  /// song and offers Undo).
+  var onAdded: ((Playlist) -> ())?
+
   func addSongsToSelectedPlaylists() {
     defer { selectedPlaylits.removeAll() }
     guard !selectedPlaylits.isEmpty else { return }
 
     let localCopySelectedPlaylits = selectedPlaylits
+    let onAdded = onAdded
     Task { @MainActor in do {
       for (playlist, songs) in localCopySelectedPlaylits {
         try await self.appDelegate.getMeta(self.account.info).librarySyncer.syncUpload(
@@ -181,6 +186,7 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
           songs: songs
         )
         playlist.append(playables: songs)
+        onAdded?(playlist)
       }
     } catch {
       self.appDelegate.eventLogger.report(topic: "Playlist Add Songs", error: error)
@@ -293,6 +299,8 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
         selectedPlaylits[playlist] = songs
       } else {
         selectedPlaylits.removeValue(forKey: playlist)
+        // Skip Duplicates with every song already in it: they're in the playlist, so Saved settles too.
+        if !itemsToAdd.filterSongs().isEmpty { onAdded?(playlist) }
       }
 
       var snap = diffableDataSource.snapshot()

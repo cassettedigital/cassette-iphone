@@ -51,6 +51,7 @@ class CurrentlyPlayingTableCell: BasicTableCell {
     // the large player.
     if saveKey == nil {
       saveKey = NowPlayingSaveKey(adopting: favoriteButton, player: appDelegate.player, width: 36)
+      saveKey?.onOpenSaved = { [weak self] in self?.rootView?.openSaved() }
     }
     titleLabel.applyAmperfyStyle()
     artistLabel.applyAmperfyStyle()

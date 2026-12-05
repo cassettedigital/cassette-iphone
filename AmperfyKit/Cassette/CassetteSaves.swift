@@ -4,29 +4,144 @@
 //
 //  Round Save (the founder, 2026-12-05): one act, the bookmark, saves whatever is in front of you:
 //  the song you're hearing (on a station, the song on air), a record, an artist, owned or not. It
-//  never asks which list. Saves are the cloud's; the phone keeps a copy of what's saved, newest
-//  first, so a key answers at once and the lock screen and the car know too. A save never stars
-//  the music server.
+//  never asks which list. One place, Saved, sorted by what's next. Saves are the cloud's
+//  (round-save/api-contract.md): one read, GET /api/saves?v=2, already sorted into Saved's piles,
+//  and one write, POST / DELETE /api/saves. The phone keeps the read in memory, so a key answers at
+//  once and the lock screen and the car know too. A save never stars the music server.
 //
 
 import Foundation
 
+// MARK: - The read
+
+/// Everything saved, sorted into Saved's piles, as the cloud draws it.
+public struct CassetteSavedRead: Codable, Sendable, Equatable {
+  public var version: Int
+  public var total: Int
+  public var piles: [CassetteSavedPile]
+
+  public init(version: Int = 2, total: Int, piles: [CassetteSavedPile]) {
+    self.version = version
+    self.total = total
+    self.piles = piles
+  }
+
+  public static let empty = CassetteSavedRead(total: 0, piles: [])
+
+  /// Every save, pile by pile, newest first inside each.
+  public var saves: [CassetteSavedItem] { piles.flatMap(\.saves) }
+}
+
+/// One of Saved's piles: its words come from the cloud and are drawn as given.
+public struct CassetteSavedPile: Codable, Sendable, Equatable, Identifiable {
+  public var id: String
+  public var title: String
+  public var saves: [CassetteSavedItem]
+
+  public init(id: String, title: String, saves: [CassetteSavedItem]) {
+    self.id = id
+    self.title = title
+    self.saves = saves
+  }
+}
+
+/// One save, as the read draws it.
+public struct CassetteSavedItem: Codable, Sendable, Equatable, Identifiable {
+  public struct Source: Codable, Sendable, Equatable {
+    public var kind: String
+    public var stationId: String?
+    public var mark: String?
+    public var label: String?
+    public var at: String?
+  }
+
+  public struct Record: Codable, Sendable, Equatable {
+    public var slug: String?
+    public var title: String?
+  }
+
+  public struct Fresh: Codable, Sendable, Equatable {
+    public var slug: String?
+    public var title: String?
+    public var released: String?
+    public var imageRef: CassetteImageRef?
+  }
+
+  public var kind: String
+  public var id: String
+  public var owned: Bool
+  public var pile: String
+  /// The row's one key: add_to_playlist, buy, look_for_it, open, or nil for none.
+  public var next: String?
+  public var savedAt: String
+  public var source: Source?
+  public var title: String?
+  public var artist: String?
+  public var imageRef: CassetteImageRef?
+  public var trackId: Int?
+  public var localId: String?
+  public var mbid: String?
+  public var record: Record?
+  public var slug: String?
+  public var fresh: Fresh?
+  public var page: String?
+
+  public var isAirSong: Bool { kind == CassetteSave.Kind.airSong.rawValue }
+
+  /// The line under the title: a song's artist; "Artist · Record" for a record; "Artist · heard on
+  /// KEXP" for a radio song we can't name yet. An artist's new record is drawn apart (NEW).
+  public var artistLine: String? {
+    switch kind {
+    case "record": return [artist, "Record"].compactMap { $0 }.joined(separator: " · ")
+    case "air_song":
+      let heard = source?.label.map { "heard on \($0)" }
+      return [artist, heard].compactMap { $0 }.joined(separator: " · ")
+    case "artist": return nil
+    default: return artist
+    }
+  }
+
+  /// Where it came from, in the person's own clock (the contract's words): "The Current, 4:19 pm"
+  /// today; "The Current, Fri 9:56 pm" or "Discover, Thu" within six days (the time only for the
+  /// radio); "Discover, Nov 27" before that. No label, no line. A radio song we can't name says
+  /// its station in its artist line instead.
+  public func sourceLine(now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String? {
+    guard !isAirSong, let source, let label = source.label, !label.isEmpty else { return nil }
+    let iso = ISO8601DateFormatter()
+    guard let at = source.at.flatMap(iso.date(from:)) ?? iso.date(from: savedAt) else { return label }
+    func format(_ template: String) -> String {
+      let f = DateFormatter()
+      f.calendar = calendar
+      f.timeZone = calendar.timeZone
+      f.locale = locale
+      f.setLocalizedDateFormatFromTemplate(template)
+      return f.string(from: at)
+    }
+    let time = format("jmm").lowercased()
+    if calendar.isDate(at, inSameDayAs: now) { return "\(label), \(time)" }
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 99
+    if days < 7 {
+      let day = format("EEE")
+      return source.kind == "radio" ? "\(label), \(day) \(time)" : "\(label), \(day)"
+    }
+    return "\(label), \(format("MMMd"))"
+  }
+}
+
 // MARK: - CassetteSave
 
-/// One thing a person saves, in the shape of the cloud's one write (POST / DELETE /api/saves
-/// {kind, id, source}, round-save/api-contract.md).
+/// The thing in front of you that the bookmark saves: what the phone knows about it, enough to
+/// write the contract's body for its kind and to find it in the read.
 public struct CassetteSave: Sendable, Equatable {
   public enum Kind: String, Sendable, CaseIterable {
     case song
     case record
     case artist
-    /// A song heard on a station that we can't name yet: the song as the station gave it, artist
-    /// and title (the website's `air_song`, lib/radio/air-songs.ts). Saved names it later.
+    /// A song heard on a station that we can't name yet: the song as the station gave it.
     case airSong = "air_song"
   }
 
-  /// Where the save came from: a station and the time (how you find the song from the car), or
-  /// the page it was saved on.
+  /// Where it was saved. The contract's own kinds come from it (`contractKind`).
   public struct Source: Sendable, Equatable {
     public enum Kind: String, Sendable {
       case station
@@ -36,12 +151,23 @@ public struct CassetteSave: Sendable, Equatable {
       case menu
       case lockScreen = "lock_screen"
       case car
+
+      /// The contract's source kind: a station is `radio`; your own music, wherever it was
+      /// saved from, is `library`; a page is its own.
+      public var contractKind: String {
+        switch self {
+        case .station: return "radio"
+        case .record: return "record"
+        case .artist: return "artist"
+        case .player, .menu, .lockScreen, .car: return "library"
+        }
+      }
     }
 
     public var kind: Kind
     /// The station's slug, when the song was on a station.
     public var stationId: String?
-    /// The station's own name ("The Current"), for "The Current, Tue 6:40 pm".
+    /// The station's own name, for the phone's own lines (the cloud fills the label in).
     public var label: String?
     public var at: Date
 
@@ -54,48 +180,114 @@ public struct CassetteSave: Sendable, Equatable {
   }
 
   public var kind: Kind
-  public var id: String
   public var source: Source
-  /// What today's owned-song store keeps beside the id (a snapshot, so a song that isn't in the
-  /// library index still reads right). The /api/saves write needs none of it.
+  /// A song of ours (a catalog song).
+  public var trackId: Int?
+  /// A song from the library: the id every device computes alike, and its MusicBrainz id.
+  public var localId: String?
+  public var mbid: String?
   public var title: String?
   public var artist: String?
   public var album: String?
-  public var mbid: String?
+  /// A record's or an artist's page, when the phone knows it.
+  public var slug: String?
 
   public init(
     kind: Kind,
-    id: String,
     source: Source,
+    trackId: Int? = nil,
+    localId: String? = nil,
+    mbid: String? = nil,
     title: String? = nil,
     artist: String? = nil,
     album: String? = nil,
-    mbid: String? = nil
+    slug: String? = nil
   ) {
     self.kind = kind
-    self.id = id
     self.source = source
+    self.trackId = trackId
+    self.localId = localId
+    self.mbid = mbid
     self.title = title
     self.artist = artist
     self.album = album
-    self.mbid = mbid
+    self.slug = slug
   }
 
-  /// The save's identity on the phone: the same thing saved twice is one save.
-  public var key: String { "\(kind.rawValue):\(id)" }
+  static func norm(_ s: String?) -> String {
+    (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
 
-  /// A song on the air, as the website keys it (lib/radio/air-songs.ts `airSongId`): the JSON of
-  /// `[artist, title]`, trimmed, exactly as JavaScript writes it, so a save on the phone and one on
-  /// the station's page are the same save.
-  public static func airSongId(artist: String, title: String) -> String {
-    let pair = [
-      artist.trimmingCharacters(in: .whitespacesAndNewlines),
-      title.trimmingCharacters(in: .whitespacesAndNewlines),
+  /// Its identity on the phone while a write is in flight.
+  public var key: String {
+    switch kind {
+    case .song, .airSong:
+      if let trackId { return "track:\(trackId)" }
+      if let localId { return "local:\(localId)" }
+      return "song:\(Self.norm(artist))|\(Self.norm(title))"
+    case .record:
+      return slug.map { "record:\($0)" } ?? "record:\(Self.norm(artist))|\(Self.norm(title))"
+    case .artist:
+      return slug.map { "artist:\($0)" } ?? "artist:\(Self.norm(artist))"
+    }
+  }
+
+  /// Whether `item` in the read is this thing (the contract's matching). A song matches the first
+  /// of these it has: its catalog id, its library id, its MusicBrainz id, then artist and title;
+  /// so the song on air, the same song in the library and the catalog's copy light one bookmark.
+  /// A record or an artist matches its page, else its names (the library knows only names).
+  public func matches(_ item: CassetteSavedItem) -> Bool {
+    switch kind {
+    case .song, .airSong:
+      guard item.kind == "song" || item.kind == "air_song" else { return false }
+      if let trackId, let other = item.trackId { return trackId == other }
+      if let localId, let other = item.localId { return localId == other }
+      if let mbid, let other = item.mbid { return mbid == other }
+      return !Self.norm(title).isEmpty && Self.norm(title) == Self.norm(item.title)
+        && Self.norm(artist) == Self.norm(item.artist)
+    case .record:
+      guard item.kind == "record" else { return false }
+      if let slug, let other = item.slug { return slug == other }
+      return !Self.norm(title).isEmpty && Self.norm(title) == Self.norm(item.title)
+        && Self.norm(artist) == Self.norm(item.artist)
+    case .artist:
+      guard item.kind == "artist" else { return false }
+      if let slug, let other = item.slug { return slug == other }
+      return !Self.norm(artist).isEmpty && Self.norm(artist) == Self.norm(item.title)
+    }
+  }
+
+  /// The contract's POST body for this kind.
+  public var body: [String: Any] {
+    var source: [String: Any] = [
+      "kind": self.source.kind.contractKind,
+      "at": ISO8601DateFormatter().string(from: self.source.at),
     ]
-    guard let data = try? JSONSerialization.data(withJSONObject: pair, options: [.withoutEscapingSlashes]),
-          let json = String(data: data, encoding: .utf8)
-    else { return "" }
-    return json
+    if let stationId = self.source.stationId { source["stationId"] = stationId }
+    var body: [String: Any] = ["kind": kind.rawValue, "source": source]
+    switch kind {
+    case .song:
+      if let trackId {
+        body["id"] = String(trackId)
+      } else {
+        body["localId"] = localId as Any? ?? NSNull()
+        body["mbid"] = mbid as Any? ?? NSNull()
+        body["title"] = title
+        body["artist"] = artist
+        body["album"] = album
+      }
+    case .airSong:
+      body["artist"] = artist
+      body["title"] = title
+    case .record:
+      if let slug { body["slug"] = slug } else {
+        body["title"] = title
+        body["artist"] = artist
+      }
+    case .artist:
+      if let slug { body["id"] = slug } else { body["name"] = artist }
+    }
+    return body
   }
 
   /// The song on a station: what the station names, never a guess. Nil when it names no song.
@@ -112,22 +304,10 @@ public struct CassetteSave: Sendable, Equatable {
     guard !artist.isEmpty, !title.isEmpty else { return nil }
     return CassetteSave(
       kind: .airSong,
-      id: airSongId(artist: artist, title: title),
       source: Source(kind: .station, stationId: stationId, label: stationName, at: at),
       title: title,
       artist: artist
     )
-  }
-
-  /// The body of the cloud's one write (round-save/api-contract.md).
-  public var contractBody: [String: Any] {
-    var source: [String: Any] = [
-      "kind": self.source.kind.rawValue,
-      "at": ISO8601DateFormatter().string(from: self.source.at),
-    ]
-    if let stationId = self.source.stationId { source["stationId"] = stationId }
-    if let label = self.source.label { source["label"] = label }
-    return ["kind": kind.rawValue, "id": id, "source": source]
   }
 
   public static func == (lhs: CassetteSave, rhs: CassetteSave) -> Bool { lhs.key == rhs.key }
@@ -136,72 +316,86 @@ public struct CassetteSave: Sendable, Equatable {
 // MARK: - From the library
 
 extension CassetteSave {
-  /// A song from the library, by the id every device computes alike (the owned-song store's).
+  /// A song from the library, by the id every device computes alike.
   @MainActor
   public static func song(_ song: Song, from source: Source.Kind, at: Date = Date()) -> CassetteSave {
     CassetteSave(
       kind: .song,
-      id: CassetteCloudPlaylistBridge.cassetteLocalId(for: song),
       source: Source(kind: source, at: at),
+      localId: CassetteCloudPlaylistBridge.cassetteLocalId(for: song),
+      mbid: song.musicBrainzId,
       title: song.title,
       artist: song.creatorName,
-      album: song.album?.name,
-      mbid: song.musicBrainzId
+      album: song.album?.name
     )
   }
 
-  /// A record from the library. Until /api/saves names records, the phone keeps it by the
-  /// library's own id.
+  /// A record from the library, by its names (the library doesn't know the record's page).
   @MainActor
   public static func record(_ album: Album, from source: Source.Kind = .record) -> CassetteSave {
-    CassetteSave(
-      kind: .record,
-      id: album.id,
-      source: Source(kind: source),
-      title: album.name,
-      artist: album.artist?.name
-    )
+    CassetteSave(kind: .record, source: Source(kind: source), title: album.name, artist: album.artist?.name)
   }
 
-  /// An artist from the library, by the library's own id until /api/saves names artists.
+  /// An artist from the library, by name.
   @MainActor
   public static func artist(_ artist: Artist, from source: Source.Kind = .artist) -> CassetteSave {
-    CassetteSave(kind: .artist, id: artist.id, source: Source(kind: source), artist: artist.name)
+    CassetteSave(kind: .artist, source: Source(kind: source), artist: artist.name)
+  }
+}
+
+// MARK: - The cloud, as the store sees it
+
+/// The read and the write (CassetteSyncAPI); a test hands in its own.
+public protocol CassetteSavesCloud: Sendable {
+  func read() async throws -> CassetteSavedRead
+  func post(_ body: Data) async throws -> CassetteSavedItem?
+  func delete(kind: String, id: String, reason: String) async throws -> Data?
+}
+
+struct CassetteSavesSyncCloud: CassetteSavesCloud {
+  func read() async throws -> CassetteSavedRead { try await CassetteSyncAPI.shared.getSaved() }
+  func post(_ body: Data) async throws -> CassetteSavedItem? { try await CassetteSyncAPI.shared.postSave(body) }
+  func delete(kind: String, id: String, reason: String) async throws -> Data? {
+    try await CassetteSyncAPI.shared.deleteSave(kind: kind, id: id, reason: reason)
   }
 }
 
 // MARK: - CassetteSaves
 
-/// The phone's copy of what's saved, newest first. A key answers at once; the cloud follows, and a
-/// write that fails puts the old state back (as the stations' RadioSaved does).
+/// The phone's copy of the read. A key answers at once; the cloud follows, and a write that
+/// fails leaves the read as it was. Read again after any write and when the app comes back.
 @MainActor
 public final class CassetteSaves {
   public static let shared = CassetteSaves()
-  /// Posted on the main thread whenever a save is made or taken away, here or by a refresh.
+  /// Posted on the main thread whenever what's saved changes, here or by a read.
   public static let didChange = Notification.Name("cassette.saves.didChange")
-  private static let storeKey = "cassette.saves.v1"
-  /// Don't ask the cloud more than this often (Now Playing and Home both ask on appear).
+  private static let storeKey = "cassette.saved.read.v2"
+  /// Don't ask the cloud more than this often unless forced.
   private static let refreshEvery: TimeInterval = 30
 
-  /// Saved keys (`CassetteSave.key`), newest first.
-  public private(set) var keys: [String]
-  /// Keys with a write in flight: a refresh that lands meanwhile keeps their state on the phone.
-  private var pending: Set<String> = []
+  /// The last read, kept on the phone so Saved and every bookmark draw at once, offline too.
+  public private(set) var read: CassetteSavedRead
+  /// Things with a write in flight, and what the phone says they are meanwhile.
+  private var pending: [String: Bool] = [:]
   private var lastRefresh: Date?
   private let defaults: UserDefaults
-  /// The one write (CassetteSyncAPI.setSaved); a test hands in its own.
-  private let write: @Sendable (CassetteSave, Bool) async throws -> ()
+  private let cloud: CassetteSavesCloud
+  private let hasAccount: () -> Bool
 
   public convenience init() {
-    self.init(defaults: .standard) { save, saved in
-      try await CassetteSyncAPI.shared.setSaved(save, saved: saved)
-    }
+    self.init(defaults: .standard, cloud: CassetteSavesSyncCloud()) { CassetteSyncAPI.bearerToken != nil }
   }
 
-  init(defaults: UserDefaults, write: @escaping @Sendable (CassetteSave, Bool) async throws -> ()) {
+  init(defaults: UserDefaults, cloud: CassetteSavesCloud, hasAccount: @escaping () -> Bool = { true }) {
     self.defaults = defaults
-    self.write = write
-    self.keys = defaults.stringArray(forKey: Self.storeKey) ?? []
+    self.cloud = cloud
+    self.hasAccount = hasAccount
+    if let data = defaults.data(forKey: Self.storeKey),
+       let kept = try? JSONDecoder().decode(CassetteSavedRead.self, from: data) {
+      self.read = kept
+    } else {
+      self.read = .empty
+    }
   }
 
   /// What's playing, as a save: the song you're hearing, or on a station the song on air. The app
@@ -212,28 +406,40 @@ public final class CassetteSaves {
     playingSave?(source)
   }
 
+  /// The save in the read that is this thing, if it's saved.
+  public func item(for save: CassetteSave?) -> CassetteSavedItem? {
+    guard let save else { return nil }
+    return read.saves.first { save.matches($0) }
+  }
+
   public func isSaved(_ save: CassetteSave?) -> Bool {
     guard let save else { return false }
-    return keys.contains(save.key)
+    if let state = pending[save.key] { return state }
+    return item(for: save) != nil
   }
 
   /// Save or take away; every key showing it changes at once, the cloud follows.
   public func setSaved(_ save: CassetteSave, _ saved: Bool) {
+    guard isSaved(save) != saved else { return }
     let key = save.key
-    let before = keys.contains(key)
-    guard before != saved else { return }
-    set(applying(key, saved: saved, to: keys))
-    pending.insert(key)
+    let existing = item(for: save)
+    pending[key] = saved
+    changed()
+    let body = try? JSONSerialization.data(withJSONObject: save.body)
     Task { @MainActor in
-      defer { self.pending.remove(key) }
       do {
-        try await self.write(save, saved)
-      } catch {
-        // Signed out, offline, or the cloud said no: back to how it was.
-        if self.keys.contains(key) == saved {
-          self.set(self.applying(key, saved: before, to: self.keys))
+        if saved, let body {
+          if let item = try await self.cloud.post(body) { self.insert(item) }
+        } else if !saved, let existing {
+          _ = try await self.cloud.delete(kind: existing.kind, id: existing.id, reason: "removed")
+          self.drop(existing.id)
         }
+      } catch {
+        // Signed out, offline, or the cloud said no: the read still says how it was.
       }
+      self.pending[key] = nil
+      self.changed()
+      await self.refresh(force: true)
     }
   }
 
@@ -245,65 +451,80 @@ public final class CassetteSaves {
     return next
   }
 
-  /// What the cloud holds, at most every 30 seconds unless `force`. The kinds the cloud answers for
-  /// replace the phone's copy of them; the rest stay as the phone has them.
+  /// Takes a save out from Saved itself: "removed" (Remove from Saved, a swipe), "playlist" (it was
+  /// added to one) or "bought". It leaves the page at once; the answer is what Undo posts back.
+  @discardableResult
+  public func settle(_ item: CassetteSavedItem, reason: String = "removed") async -> Data? {
+    drop(item.id)
+    let restore = try? await cloud.delete(kind: item.kind, id: item.id, reason: reason)
+    await refresh(force: true)
+    return restore ?? nil
+  }
+
+  /// Undo: puts a settled save back where it was (its own savedAt, so its own place in its pile).
+  public func undo(_ restore: Data) async {
+    if let item = try? await cloud.post(restore) { insert(item) }
+    await refresh(force: true)
+  }
+
+  /// The cloud's read, at most every 30 seconds unless `force`.
   public func refresh(force: Bool = false) async {
     if !force, let last = lastRefresh, Date().timeIntervalSince(last) < Self.refreshEvery { return }
-    guard CassetteSyncAPI.bearerToken != nil else { return }
+    guard hasAccount() else { return }
     lastRefresh = Date()
-    guard let remote = try? await CassetteSyncAPI.shared.getSavedKeys() else { return }
-    set(Self.merging(remote: remote, into: keys, keeping: pending))
+    guard let fresh = try? await cloud.read() else { return }
+    set(fresh)
   }
 
   /// Signed out: these are the account's.
   public func forget() {
     lastRefresh = nil
-    pending = []
-    set([])
+    pending = [:]
+    set(.empty)
   }
 
-  /// The cloud's answer laid over the phone's: for each kind the cloud spoke for, its keys (the
-  /// phone's order first, then the rest); for the others, the phone's; a key with a write in flight
-  /// keeps the phone's state.
-  nonisolated static func merging(
-    remote: CassetteSavedKeys,
-    into local: [String],
-    keeping pending: Set<String>
-  )
-    -> [String] {
-    func kind(_ key: String) -> String { String(key.prefix { $0 != ":" }) }
-    let answered = Set(remote.kinds.map(\.rawValue))
-    let theirs = Set(remote.keys)
-    let kept = local.filter { !answered.contains(kind($0)) || theirs.contains($0) || pending.contains($0) }
-    let have = Set(kept)
-    // a key in flight keeps the phone's state: a take-away in flight isn't put back
-    return kept + remote.keys.filter { !have.contains($0) && !pending.contains($0) }
+  // MARK: The read on the phone
+
+  private func insert(_ item: CassetteSavedItem) {
+    var next = read
+    for i in next.piles.indices { next.piles[i].saves.removeAll { $0.id == item.id } }
+    if let i = next.piles.firstIndex(where: { $0.id == item.pile }) {
+      next.piles[i].saves.append(item)
+      next.piles[i].saves.sort { $0.savedAt > $1.savedAt }
+    } else {
+      // a pile that wasn't there yet takes its place in the contract's order
+      let pile = CassetteSavedPile(id: item.pile, title: Self.pileTitles[item.pile] ?? item.pile, saves: [item])
+      next.piles.append(pile)
+      next.piles.sort { (Self.pileOrder.firstIndex(of: $0.id) ?? 9) < (Self.pileOrder.firstIndex(of: $1.id) ?? 9) }
+    }
+    next.piles.removeAll { $0.saves.isEmpty }
+    next.total = next.saves.count
+    set(next)
   }
 
-  private func applying(_ key: String, saved: Bool, to list: [String]) -> [String] {
-    var out = list.filter { $0 != key }
-    if saved { out.insert(key, at: 0) }
-    return out
+  private func drop(_ id: String) {
+    var next = read
+    for i in next.piles.indices { next.piles[i].saves.removeAll { $0.id == id } }
+    next.piles.removeAll { $0.saves.isEmpty }
+    next.total = next.saves.count
+    set(next)
   }
 
-  private func set(_ next: [String]) {
-    guard next != keys else { return }
-    keys = next
-    defaults.set(next, forKey: Self.storeKey)
+  static let pileOrder = ["playlist", "hear", "get", "play", "artists"]
+  /// The pile's words when the phone has to draw a pile before the next read gives them.
+  static let pileTitles = [
+    "playlist": "Waiting for a playlist", "hear": "Songs to hear again", "get": "Records to get",
+    "play": "Records to play", "artists": "Artists to look into",
+  ]
+
+  private func set(_ next: CassetteSavedRead) {
+    guard next != read else { return }
+    read = next
+    if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: Self.storeKey) }
+    changed()
+  }
+
+  private func changed() {
     NotificationCenter.default.post(name: Self.didChange, object: nil)
-  }
-}
-
-// MARK: - CassetteSavedKeys
-
-/// What the cloud says is saved: the keys, and which kinds it answered for (a kind it said nothing
-/// about keeps the phone's copy).
-public struct CassetteSavedKeys: Sendable {
-  public var kinds: Set<CassetteSave.Kind>
-  public var keys: [String]
-
-  public init(kinds: Set<CassetteSave.Kind>, keys: [String]) {
-    self.kinds = kinds
-    self.keys = keys
   }
 }
