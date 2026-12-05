@@ -8,6 +8,7 @@
 //
 
 @testable import AmperfyKit
+import MediaPlayer
 import XCTest
 
 // MARK: - CassetteSavesTest
@@ -98,6 +99,24 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertTrue(saves.isSaved(song("a")))
     try await settle { !saves.isSaved(self.song("a")) }
     XCTAssertFalse(saves.isSaved(song("a")), "back to not saved")
+  }
+
+  /// The lock screen's bookmark, as MPRemoteCommandCenter draws it: on while there's something
+  /// to save, active (filled) once saved, its words saying what pressing does. The simulator
+  /// draws no lock screen player, so this is the proof of what it shows.
+  func testTheLockScreensBookmarkFollowsWhatsPlaying() {
+    let command = MPRemoteCommandCenter.shared().bookmarkCommand
+    RemoteCommandCenterHandler.paintBookmark(command, saveable: true, saved: false)
+    XCTAssertTrue(command.isEnabled, "something to save: the bookmark is on")
+    XCTAssertFalse(command.isActive, "not saved: outline")
+    XCTAssertEqual(command.localizedTitle, "Save")
+
+    RemoteCommandCenterHandler.paintBookmark(command, saveable: true, saved: true)
+    XCTAssertTrue(command.isActive, "saved: filled")
+    XCTAssertEqual(command.localizedTitle, "Remove from Saved")
+
+    RemoteCommandCenterHandler.paintBookmark(command, saveable: false, saved: false)
+    XCTAssertFalse(command.isEnabled, "a station naming only its show: nothing to save")
   }
 
   func testTheCloudsAnswerLaysOverThePhonesKindByKind() {

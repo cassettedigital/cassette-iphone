@@ -190,14 +190,23 @@ public class RemoteCommandCenterHandler {
     }
   }
 
-  /// The bookmark is on while there's something to save, and active (filled) once it's saved.
+  /// The bookmark follows what's playing and whether it's saved.
   func refreshBookmark() {
     let save = CassetteSaves.shared.playing(from: .lockScreen)
-    let command = remoteCommandCenter.bookmarkCommand
-    command.isEnabled = save != nil
-    command.isActive = CassetteSaves.shared.isSaved(save)
-    command.localizedTitle = command.isActive ? "Remove from Saved" : "Save"
-    command.localizedShortTitle = command.isActive ? "Saved" : "Save"
+    Self.paintBookmark(
+      remoteCommandCenter.bookmarkCommand,
+      saveable: save != nil,
+      saved: CassetteSaves.shared.isSaved(save)
+    )
+  }
+
+  /// The bookmark as the lock screen draws it: on while there's something to save, active
+  /// (filled) once saved, and its words say what pressing does.
+  static func paintBookmark(_ command: MPFeedbackCommand, saveable: Bool, saved: Bool) {
+    command.isEnabled = saveable
+    command.isActive = saved
+    command.localizedTitle = saved ? "Remove from Saved" : "Save"
+    command.localizedShortTitle = saved ? "Saved" : "Save"
   }
 
   func changeRemoteCommandCenterControlsBasedOnCurrentPlayableType() {
