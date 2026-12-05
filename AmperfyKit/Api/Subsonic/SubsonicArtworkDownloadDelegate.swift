@@ -45,6 +45,17 @@ final class SubsonicArtworkDownloadDelegate: DownloadManagerDelegate {
     2
   }
 
+  /// cassette (#1337): the cover on screen goes ahead of the shelves asked for before it.
+  var newestAskFirst: Bool {
+    true
+  }
+
+  /// cassette (#1337): "The requested data was not found" (70): an artist with no photo, a
+  /// record with no cover. Asked again, it answers the same.
+  func saysNothingThere(_ error: ResponseError) -> Bool {
+    error.statusCode == SubsonicServerApi.SubsonicError.requestedDataNotFound.rawValue
+  }
+
   @MainActor
   func prepareDownload(
     downloadInfo: DownloadElementInfo,

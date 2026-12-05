@@ -72,6 +72,17 @@ public protocol DownloadManagerDelegate: Sendable {
     storage: AsyncCoreDataAccessWrapper
   ) async
   func failedDownload(downloadInfo: DownloadElementInfo, storage: AsyncCoreDataAccessWrapper) async
+  /// cassette (#1337): a fresh ask goes ahead of every ask before it. True for covers, so the
+  /// one on screen comes before the shelves behind it; songs keep the order they were asked in.
+  var newestAskFirst: Bool { get }
+  /// cassette (#1337): the server's answer says it has nothing at this id, so asking again
+  /// this run would only take a slot for nothing.
+  func saysNothingThere(_ error: ResponseError) -> Bool
+}
+
+extension DownloadManagerDelegate {
+  public var newestAskFirst: Bool { false }
+  public func saysNothingThere(_ error: ResponseError) -> Bool { false }
 }
 
 // MARK: - Downloadable

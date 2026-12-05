@@ -32,8 +32,10 @@ public typealias PreDownloadIsValidCB = @Sendable (_ downloadInfos: [DownloadEle
 class DownloadOperation: AsyncOperation, @unchecked Sendable {
   private let lock = NSLock()
 
-  public init(completeBlock: @escaping VoidAsyncClosure) {
-    self.completeBlock = completeBlock
+  /// cassette (#1337): the operation is a slot, not a fixed request. It is handed itself when it
+  /// starts, and the manager picks which waiting request it serves at that moment.
+  public init(run: @escaping @MainActor (DownloadOperation) async -> ()) {
+    self.run = run
   }
 
   override public func main() {
@@ -50,7 +52,7 @@ class DownloadOperation: AsyncOperation, @unchecked Sendable {
             }
           }
           guard continueExecution else { return }
-          await self.completeBlock()
+          await self.run(self)
         }
       }
       finish()
@@ -70,7 +72,7 @@ class DownloadOperation: AsyncOperation, @unchecked Sendable {
     }
   }
 
-  private let completeBlock: VoidAsyncClosure
+  private let run: @MainActor (DownloadOperation) async -> ()
   private var continuation: CheckedContinuation<(), Never>?
 }
 
@@ -101,6 +103,26 @@ actor DownloadManager: NSObject, DownloadManageable {
   private var isCacheSizeLimited: Bool
   @MainActor
   private var _urlSessionIdentifier: String?
+
+  // cassette (#1337, BUG-1250): which ask goes next, and never the same thing twice.
+  // Each waiting request holds a place in line; when a slot opens, the highest place goes.
+  // With `newestAskFirst` (covers) a fresh ask from a surface on screen takes the newest place,
+  // ahead of every ask before it; otherwise asks keep the order they came in.
+  private struct Waiting {
+    let request: DownloadRequest
+    var place: Int
+  }
+
+  private var waiting = [String: Waiting]()
+  /// The ids being fetched right now.
+  private var fetching = Set<String>()
+  /// Ids an ask has claimed while it writes its request, with the place it asked for. A second ask
+  /// for the same id only moves the place; it never writes a second request.
+  private var claimed = [String: Int]()
+  /// Ids the server said it has nothing for, remembered for this run and never asked for again.
+  private var nothingThere = Set<String>()
+  private var asks = 0
+  private var newestAskFirst = false
 
   init(
     name: String,
@@ -138,6 +160,7 @@ actor DownloadManager: NSObject, DownloadManageable {
     validationCB: PreDownloadIsValidCB?
   ) {
     taskQueue.maxConcurrentOperationCount = getDownloadDelegateCB().parallelDownloadsCount
+    let newestAskFirst = getDownloadDelegateCB().newestAskFirst
 
     notificationHandler.register(
       self,
@@ -152,7 +175,11 @@ actor DownloadManager: NSObject, DownloadManageable {
       object: nil
     )
     Task {
-      await _initialize(urlSession: urlSession, validationCB: validationCB)
+      await _initialize(
+        urlSession: urlSession,
+        validationCB: validationCB,
+        newestAskFirst: newestAskFirst
+      )
     }
   }
 
@@ -161,7 +188,12 @@ actor DownloadManager: NSObject, DownloadManageable {
     _urlSessionIdentifier
   }
 
-  private func _initialize(urlSession: URLSession, validationCB: PreDownloadIsValidCB?) {
+  private func _initialize(
+    urlSession: URLSession,
+    validationCB: PreDownloadIsValidCB?,
+    newestAskFirst: Bool
+  ) {
+    self.newestAskFirst = newestAskFirst
     self.urlSession = urlSession
     let ident = self.urlSession?.configuration.identifier
     preDownloadIsValidCheck = validationCB
@@ -191,47 +223,90 @@ actor DownloadManager: NSObject, DownloadManageable {
     guard !object.isCached,
           let downloadInfo = object.threadSafeInfo
     else { return }
+    let id = object.uniqueID
 
     Task.detached {
+      // cassette (#1337): an id already waiting, on its way or being written only moves up.
+      guard await self.claim([id], fresh: true).contains(id) else { return }
       let isStorageExceeded = await self.storageExceedsCacheLimit()
       guard await !self.isCacheSizeLimited || !isStorageExceeded
-      else { return }
+      else { await self.release([id]); return }
 
       var validDls = [downloadInfo]
       if let isValidCheck = await self.preDownloadIsValidCheck {
         validDls = await isValidCheck(validDls)
-        guard !validDls.isEmpty else { return }
+        guard !validDls.isEmpty else { await self.release([id]); return }
       }
 
-      guard let request = await self.requestManager.add(downloadInfo: downloadInfo) else { return }
-      guard await self.isAllowedToTriggerDownload else { return }
+      guard let request = await self.requestManager.add(downloadInfo: downloadInfo),
+            await self.isAllowedToTriggerDownload
+      else { await self.release([id]); return }
       await self.addDownloadTaskOperation(downloadRequest: request)
+      await self.release([id])
     }
   }
 
   @MainActor
   func download(objects: [Downloadable]) {
-    let downloadObjects = objects.filter { !$0.isCached }
-      .compactMap { $0.threadSafeInfo }
-    guard !downloadObjects.isEmpty else { return }
+    let asked = objects.filter { !$0.isCached }
+      .compactMap { object in object.threadSafeInfo.map { (object.uniqueID, $0) } }
+    guard !asked.isEmpty else { return }
 
     Task.detached {
+      // cassette (#1337): a batch (a backfill, a whole record) is never an ask from the screen,
+      // so it keeps its order behind fresh asks; ids already in line are left where they are.
+      let claimedIds = await self.claim(asked.map(\.0), fresh: false)
+      let downloadObjects = asked.filter { claimedIds.contains($0.0) }.map(\.1)
+      guard !downloadObjects.isEmpty else { return }
       let isStorageExceeded = await self.storageExceedsCacheLimit()
       guard await !self.isCacheSizeLimited || !isStorageExceeded
-      else { return }
+      else { await self.release(claimedIds); return }
 
       var validDls = downloadObjects
       if let isValidCheck = await self.preDownloadIsValidCheck {
         validDls = await isValidCheck(validDls)
       }
 
-      guard !validDls.isEmpty else { return }
+      guard !validDls.isEmpty else { await self.release(claimedIds); return }
       let requests = await self.requestManager.add(downloadInfos: validDls)
-      guard await self.isAllowedToTriggerDownload else { return }
-      for request in requests {
-        await self.addDownloadTaskOperation(downloadRequest: request)
+      if await self.isAllowedToTriggerDownload {
+        for request in requests {
+          await self.addDownloadTaskOperation(downloadRequest: request)
+        }
+      }
+      await self.release(claimedIds)
+    }
+  }
+
+  /// cassette (#1337): claims the ids no ask holds yet and returns them. For an id already
+  /// waiting, being fetched or being written, a fresh ask only moves it to the front (the newest
+  /// place); nothing new is written. Ids the server has nothing for are never claimed.
+  private func claim(_ ids: [String], fresh: Bool) -> Set<String> {
+    var claimedIds = Set<String>()
+    for id in ids where !nothingThere.contains(id) && !fetching.contains(id) {
+      let place = nextPlace(fresh: fresh)
+      if var line = waiting[id] {
+        if place > line.place { line.place = place; waiting[id] = line }
+      } else if let held = claimed[id] {
+        claimed[id] = max(held, place)
+      } else {
+        claimed[id] = place
+        claimedIds.insert(id)
       }
     }
+    return claimedIds
+  }
+
+  /// Lets go of ids whose ask ended without a request. A no-op for ids already in line.
+  private func release(_ ids: Set<String>) {
+    for id in ids { claimed.removeValue(forKey: id) }
+  }
+
+  /// The next place in line: a fresh ask goes ahead of all before it when the newest ask comes
+  /// first; every other ask (and every manager that keeps order) goes behind them.
+  private func nextPlace(fresh: Bool) -> Int {
+    asks += 1
+    return fresh && newestAskFirst ? asks : -asks
   }
 
   @MainActor
@@ -280,6 +355,8 @@ actor DownloadManager: NSObject, DownloadManageable {
     tasks.removeAll()
     taskQueue.cancelAllOperations()
     taskOperations.removeAll()
+    waiting.removeAll()
+    fetching.removeAll()
     await requestManager.cancelDownloads()
     guard let urlSessionTasks = await urlSession?.allTasks else { return }
     for task in urlSessionTasks {
@@ -297,6 +374,7 @@ actor DownloadManager: NSObject, DownloadManageable {
     os_log("Suspend active downloads", log: self.log, type: .info)
     tasks.removeAll()
     let objectIDs = taskOperations.compactMap { $0.key.objectID }
+      + waiting.values.map(\.request.objectID)
     try? await storage.perform { asyncCompanion in
       for objectID in objectIDs {
         let download = Download(
@@ -309,6 +387,8 @@ actor DownloadManager: NSObject, DownloadManageable {
     }
 
     taskOperations.removeAll()
+    waiting.removeAll()
+    fetching.removeAll()
     taskQueue.cancelAllOperations()
     guard let urlSessionTasks = await urlSession?.allTasks else { return }
     for task in urlSessionTasks {
@@ -386,21 +466,46 @@ actor DownloadManager: NSObject, DownloadManageable {
     }
   }
 
+  /// cassette (#1337): an id is in line once. A request for an id already waiting only moves it
+  /// up (when its place is newer); one for an id being fetched is dropped. Each new id adds one
+  /// slot, and a slot serves whichever request is first in line when it starts, not the one that
+  /// added it, so a cover asked for now goes ahead of the shelves asked for before.
   private func addDownloadTaskOperation(downloadRequest: DownloadRequest) {
-    let existingOperation = taskOperations[downloadRequest]
-    // the operation must be unique
-    guard existingOperation == nil else { return }
-    let asyncOperation = DownloadOperation {
-      await self.manageDownload(downloadRequest: downloadRequest)
+    let id = downloadRequest.id
+    let place = claimed.removeValue(forKey: id) ?? nextPlace(fresh: false)
+    guard !nothingThere.contains(id), !fetching.contains(id) else { return }
+    if var line = waiting[id] {
+      if place > line.place { line.place = place; waiting[id] = line }
+      return
     }
-    taskOperations[downloadRequest] = asyncOperation
-    taskQueue.addOperation(asyncOperation)
+    waiting[id] = Waiting(request: downloadRequest, place: place)
+    taskQueue.addOperation(DownloadOperation { slot in
+      await self.startNext(on: slot)
+    })
+  }
+
+  private func startNext(on slot: DownloadOperation) async {
+    guard let next = waiting.values.max(by: { $0.place < $1.place }) else {
+      slot.complete()
+      return
+    }
+    let downloadRequest = next.request
+    waiting.removeValue(forKey: downloadRequest.id)
+    fetching.insert(downloadRequest.id)
+    taskOperations[downloadRequest] = slot
+    await manageDownload(downloadRequest: downloadRequest)
+  }
+
+  /// The request is done (fetched, failed or dropped): its slot frees and its id may be asked again.
+  private func endSlot(_ downloadRequest: DownloadRequest) {
+    taskOperations[downloadRequest]?.complete()
+    taskOperations.removeValue(forKey: downloadRequest)
+    fetching.remove(downloadRequest.id)
   }
 
   private func manageDownload(downloadRequest: DownloadRequest) async {
     guard isAllowedToTriggerDownload else {
-      taskOperations[downloadRequest]?.complete()
-      taskOperations.removeValue(forKey: downloadRequest)
+      endSlot(downloadRequest)
       return
     }
     try? await storage.perform { asyncCompanion in
@@ -476,8 +581,7 @@ actor DownloadManager: NSObject, DownloadManageable {
     }
 
     if let task { tasks.removeValue(forKey: task) }
-    taskOperations[downloadRequest]?.complete()
-    taskOperations.removeValue(forKey: downloadRequest)
+    endSlot(downloadRequest)
   }
 
   func finishDownload(
@@ -505,6 +609,10 @@ actor DownloadManager: NSObject, DownloadManageable {
         error: responseError,
         displayPopup: isFailWithPopupError
       )
+      // cassette (#1337): a server that says it has nothing here is believed for the rest of the run.
+      if await getDownloadDelegateCB().saysNothingThere(responseError) {
+        nothingThere.insert(downloadRequest.id)
+      }
       await finishDownload(downloadRequest: downloadRequest, task: task, error: .apiErrorResponse)
       return
     }
@@ -544,8 +652,7 @@ actor DownloadManager: NSObject, DownloadManageable {
       await requestManager.cancelDownloads()
     }
     tasks.removeValue(forKey: task)
-    taskOperations[downloadRequest]?.complete()
-    taskOperations.removeValue(forKey: downloadRequest)
+    endSlot(downloadRequest)
   }
 
   private var isAllowedToTriggerDownload: Bool {

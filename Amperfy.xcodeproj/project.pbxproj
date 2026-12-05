@@ -597,6 +597,7 @@
 		CA55E0EC0000001A0000CAFE /* ImageLadderTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EC0000000A0000CAFE /* ImageLadderTest.swift */; };
 		CA55E0E40000001A0000CAFE /* CarAppearanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */; };
 		CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */; };
+		C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000A0000CAFE /* CoverQueueTest.swift */; };
 		CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */; };
 		CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */; };
 		CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */; };
@@ -1308,6 +1309,7 @@
 		CA55E0EC0000000A0000CAFE /* ImageLadderTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/ImageLadderTest.swift; sourceTree = "<group>"; };
 		CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CarAppearanceTest.swift; sourceTree = "<group>"; };
 		CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteKeyTest.swift; sourceTree = "<group>"; };
+		C0E40E150000000A0000CAFE /* CoverQueueTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverQueueTest.swift; sourceTree = "<group>"; };
 		CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CloudPlaylistPlaceTest.swift; sourceTree = "<group>"; };
 		CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/PhoneRoomTest.swift; sourceTree = "<group>"; };
 		CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/StreamErrorRestartTest.swift; sourceTree = "<group>"; };
@@ -2137,6 +2139,7 @@
 				CA55E0EC0000000A0000CAFE /* ImageLadderTest.swift */,
 				CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */,
 				CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */,
+				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
 				CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */,
 				CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */,
 				CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */,
@@ -3254,6 +3257,7 @@
 				CA55E0EC0000001A0000CAFE /* ImageLadderTest.swift in Sources */,
 				CA55E0E40000001A0000CAFE /* CarAppearanceTest.swift in Sources */,
 				CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */,
+				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
 				CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */,
 				CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */,
 				CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */,

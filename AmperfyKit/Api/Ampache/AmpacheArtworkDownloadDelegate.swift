@@ -44,6 +44,11 @@ final class AmpacheArtworkDownloadDelegate: DownloadManagerDelegate {
     2
   }
 
+  /// cassette (#1337): the cover on screen goes ahead of the shelves asked for before it.
+  var newestAskFirst: Bool {
+    true
+  }
+
   @MainActor
   func prepareDownload(
     downloadInfo: DownloadElementInfo,
