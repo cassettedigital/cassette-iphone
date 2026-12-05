@@ -99,15 +99,16 @@ class PlayerControlView: UIView {
 
   /// A station's two keys either side of Stop, where Previous and Next sit for a record (the
   /// founder, 2026-10-31: the cleaned-up radio sheet looked like an empty album player). Left:
-  /// save the station, the one save mark (+ / ✓). Right: the record the song on air matched,
+  /// save the station, the kit's bookmark, filled once saved, as the station page's Save (board
+  /// #1358; the founder, 2026-11-19: never a check). Right: the record the song on air matched,
   /// greyed when it matched none.
   private let stationSaveButton = UIButton(type: .system)
   private let stationAlbumButton = UIButton(type: .system)
   /// Drawn once: refreshView runs on every layout pass, and a freshly drawn image set on the
   /// key asked for another layout, a loop that froze the sheet.
   private lazy var stationSaveImages = (
-    save: CassetteIcon.plus.uiImage(size: .prominent),
-    saved: CassetteIcon.check.uiImage(size: .prominent)
+    save: CassetteIcon.bookmark.uiImage(size: .prominent),
+    saved: CassetteIcon.bookmarkFilled.uiImage(size: .prominent)
   )
   /// The save mark last drawn, so the key's image changes only when the state does.
   private var shownStationSaved: Bool?
