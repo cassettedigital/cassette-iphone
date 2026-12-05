@@ -124,7 +124,7 @@ final class MixDetailVC: MultiSourceTableViewController {
 
   @objc
   private func playerStateChanged() {
-    hero.setPlayState(isThisMixCurrent && appDelegate.player.isPlaying ? .pause : .play)
+    hero.setPlayState(.record(current: isThisMixCurrent, playing: appDelegate.player.isPlaying))
   }
 
   override func viewDidLayoutSubviews() {

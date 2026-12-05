@@ -27,10 +27,10 @@ import XCTest
 
 @MainActor
 class CassetteKeyTest: XCTestCase {
-  /// The keys whose words change with their state today: a record's play key, a station's, and
-  /// a station's Save.
+  /// The keys whose words change with their state today: a record's play key (Resume while paused
+  /// on it, board #1360), a station's, and a station's Save.
   private let stateSets: [[CassetteKeyFace]] = [
-    [CassetteKeyFace("Play", .play), CassetteKeyFace("Pause", .pause)],
+    [CassetteKeyFace("Play", .play), CassetteKeyFace("Pause", .pause), CassetteKeyFace("Resume", .play)],
     [CassetteKeyFace("Tune in", .play), CassetteKeyFace("Stop", .stop)],
     [CassetteKeyFace("Save", .bookmark), CassetteKeyFace("Saved", .bookmarkFilled)],
   ]

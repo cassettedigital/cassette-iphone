@@ -237,22 +237,25 @@ class LibraryElementDetailTableHeaderView: UIView {
     refreshPlayButtonState()
   }
 
-  /// Swap the Play/Pause glyph + title on both the Play pill and the
+  /// Swap the Play/Pause/Resume glyph + title on both the Play pill and the
   /// bordered button to match live state.
   func refreshPlayButtonState() {
-    let isPausable = isThisContextCurrent && (config?.player.isPlaying ?? false)
-    let icon = isPausable ? CassetteIcon.pause : CassetteIcon.play
-    let symbolName = icon.symbolName
-    let label = isPausable ? "Pause" : "Play"
+    let state = PlayPillState.record(
+      current: isThisContextCurrent,
+      playing: config?.player.isPlaying ?? false
+    )
 
     if let pill = prominentPlayButton {
-      Self.setPlayPill(pill, state: isPausable ? .pause : .play)
+      Self.setPlayPill(pill, state: state)
     }
 
     if playAllButton != nil {
-      playAllButton.configuration?.image = UIImage(systemName: symbolName)
-      playAllButton.configuration?.title = isPausable ? "Pause" : (config?.customPlayName ?? "Play")
-      playAllButton.accessibilityLabel = label
+      let words = state.face.words ?? "Play"
+      playAllButton.configuration?.image = UIImage(
+        systemName: (state.face.icon ?? CassetteIcon.play).symbolName
+      )
+      playAllButton.configuration?.title = state == .play ? (config?.customPlayName ?? words) : words
+      playAllButton.accessibilityLabel = words
     }
   }
 
@@ -377,26 +380,35 @@ class LibraryElementDetailTableHeaderView: UIView {
     prominentShuffleButton = shuffle
   }
 
-  /// What a PLAY key says: Play, or (once the player is on that page's music) Pause, or
-  /// Stop for a live station, the way the player's own button reads. A station's idle key
-  /// says Tune in, as the website's does (its RadioTuneInKey).
+  /// What a PLAY key says: what pressing it does (the navigator's 11-25 call, the kit's PlayKey).
+  /// Play while nothing of the page's music has started, Pause while it plays, Resume while the
+  /// player is paused on it part way, Stop for a live station. A station's idle key says Tune in,
+  /// as the website's does (its RadioTuneInKey).
   enum PlayPillState {
-    case play, pause, stop, tuneIn
+    case play, pause, resume, stop, tuneIn
 
     /// What the key shows in this state.
     var face: CassetteKeyFace {
       switch self {
       case .play: CassetteKeyFace("Play", .play)
       case .pause: CassetteKeyFace("Pause", .pause)
+      case .resume: CassetteKeyFace("Resume", .play)
       case .stop: CassetteKeyFace("Stop", .stop)
       case .tuneIn: CassetteKeyFace("Tune in", .play)
       }
     }
 
-    /// A record's play key: Play, or Pause while its music plays.
-    static let record: [PlayPillState] = [.play, .pause]
+    /// A record's play key: Play, Pause while its music plays, Resume while it's paused on it
+    /// (board #1360). The key holds the widest of the three.
+    static let record: [PlayPillState] = [.play, .pause, .resume]
     /// A station's: Tune in, or Stop while it plays.
     static let station: [PlayPillState] = [.tuneIn, .stop]
+
+    /// A record's key for where the player is: on this record (`current`) and playing or not.
+    static func record(current: Bool, playing: Bool) -> PlayPillState {
+      guard current else { return .play }
+      return playing ? .pause : .resume
+    }
   }
 
   /// cassette 2026-10-21 (founder: "it has no idea it is playing that thing"): every hero's
