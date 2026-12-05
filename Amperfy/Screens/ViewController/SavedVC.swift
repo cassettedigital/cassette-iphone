@@ -385,7 +385,7 @@ final class SavedActions {
     }
   }
 
-  /// The long-press: Share, Remove from Saved, Go to the record.
+  /// The long-press: Share, Remove from Saved, Go to Album.
   func menu(_ item: CassetteSavedItem) -> UIMenu {
     var actions = [UIMenuElement]()
     actions.append(UIAction(title: "Share", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
@@ -399,7 +399,7 @@ final class SavedActions {
       MainActor.assumeIsolated { self?.remove(item) }
     })
     if item.record?.slug != nil || (item.kind == "song" && item.owned) {
-      actions.append(UIAction(title: "Go to the Record", image: CassetteIcon.album.symbolImage) { [weak self] _ in
+      actions.append(UIAction(title: "Go to Album", image: CassetteIcon.album.symbolImage) { [weak self] _ in
         MainActor.assumeIsolated { self?.goToRecord(item) }
       })
     }
@@ -617,11 +617,11 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     return host
   }
 
-  /// Nothing saved: the kit's empty look with the drawn words, no new look of its own.
+  /// Nothing saved: the kit's empty look, the title alone (the phones' empty rule; the website keeps its line).
   static let emptyState = UIContentUnavailableConfiguration.cassetteEmpty(
     image: CassetteIcon.bookmark.uiImage,
     title: "Nothing saved yet",
-    body: "Tap the bookmark on a song, a record or an artist, and it waits here."
+    body: nil
   )
 
   @objc
