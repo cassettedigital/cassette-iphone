@@ -99,6 +99,12 @@ public final class CoverBitmapCache {
   private let cache = NSCache<NSString, UIImage>()
   /// The cached sizes of each file, so a re-downloaded cover drops all of them.
   private var keysByPath = [String: Set<CoverDecodeKey>]()
+  /// cassette (board #1338): each file's bytes as last evicted for (its modification date), so a
+  /// landing evicts once. Every view showing a cover hears it land and asks to evict; the first ask
+  /// drops the old bytes and the views start decoding the new ones, and the asks after it leave
+  /// those decodes alone. Before, each ask dropped every running decode of the file, so only the
+  /// last view's size survived and the others kept their letter (the page's head, the mini player).
+  private var evictedStamp = [String: Date]()
   private var memoryWarning: NSObjectProtocol?
 
   private init() {
@@ -126,12 +132,20 @@ public final class CoverBitmapCache {
     keysByPath[key.path, default: []].insert(key)
   }
 
-  /// Drop every size of the file at `path` (its bytes changed at the same path).
+  /// Drop every size of the file at `path` (its bytes changed at the same path), once per change.
   func evict(path: String) {
+    let stamp = Self.fileStamp(path)
+    if let stamp, evictedStamp[path] == stamp { return } // these bytes are already the ones being read
     for key in keysByPath.removeValue(forKey: path) ?? [] {
       cache.removeObject(forKey: Self.name(key))
     }
     CoverDecoder.forget(path: path)
+    evictedStamp[path] = stamp
+  }
+
+  /// When the file at `path` last changed; nil when there is none.
+  static func fileStamp(_ path: String) -> Date? {
+    (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
   }
 
   func removeAll() {
