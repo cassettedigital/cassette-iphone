@@ -101,9 +101,9 @@ class PlaylistAddAlbumsVC: SingleSnapshotFetchedResultsTableViewController<Album
       placeholder: "Search in \"\(common.filterTitle)\"",
       scopeButtonTitles: ["All", "Cached"]
     )
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.rowHeight = GenericTableCell.rowHeight
-    tableView.estimatedRowHeight = GenericTableCell.rowHeight
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.rowHeight = ArtistRowCell.rowHeight
+    tableView.estimatedRowHeight = ArtistRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -136,7 +136,7 @@ class PlaylistAddAlbumsVC: SingleSnapshotFetchedResultsTableViewController<Album
     album: Album
   )
     -> UITableViewCell {
-    let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
     if let album = (diffableDataSource as? AlbumsDiffableDataSource)?.getAlbum(at: indexPath) {
       cell.display(container: album, rootView: self)
     }
@@ -152,7 +152,7 @@ class PlaylistAddAlbumsVC: SingleSnapshotFetchedResultsTableViewController<Album
     case .artist, .duration, .name, .newest, .recent:
       return 0.0
     case .rating, .year:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     }
   }
 

@@ -170,9 +170,9 @@ class ArtistsVC: SingleSnapshotFetchedResultsTableViewController<ArtistMO> {
     change(sortType: appDelegate.storage.settings.user.artistsSortSetting)
     change(filterType: appDelegate.storage.settings.user.artistsFilterSetting)
     // cassette Polish 2 (B1/C3): per-category search removed; use the global Search tab.
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.rowHeight = GenericTableCell.rowHeight
-    tableView.estimatedRowHeight = GenericTableCell.rowHeight
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.rowHeight = ArtistRowCell.rowHeight
+    tableView.estimatedRowHeight = ArtistRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -373,7 +373,7 @@ class ArtistsVC: SingleSnapshotFetchedResultsTableViewController<ArtistMO> {
     artist: Artist
   )
     -> UITableViewCell {
-    let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
     // cassette Layer 3 Phase 3.2: dim non-owned artists in Server Mode.
     let isServerMode = CassetteLibraryFilterProvider.shared.currentFilter == .everything
     cell.display(
@@ -393,7 +393,7 @@ class ArtistsVC: SingleSnapshotFetchedResultsTableViewController<ArtistMO> {
     case .name:
       return 0.0
     case .rating:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     case .newest:
       return 0.0
     case .duration:

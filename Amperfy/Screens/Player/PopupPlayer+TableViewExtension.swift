@@ -50,14 +50,14 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
   }
 
   func setupTableView() {
-    tableView.register(nibName: PlayableTableCell.typeName)
+    tableView.register(cellClass: TrackRowCell.self)
     tableView.register(nibName: CurrentlyPlayingTableCell.typeName)
     tableView.register(
       KeepPlayingAlbumCell.self,
       forCellReuseIdentifier: KeepPlayingAlbumCell.reuseIdentifier
     )
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.backgroundColor = UIColor.clear
     tableView.sectionHeaderTopPadding = 0.0
     // cassette: no hairlines in the queue. The rows already read as rows via
@@ -80,7 +80,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
     queueEditedHere()
   }
 
-  func convertCellViewToPlayerIndex(cell: PlayableTableCell) -> PlayerIndex? {
+  func convertCellViewToPlayerIndex(cell: TrackRowCell) -> PlayerIndex? {
     guard let indexPath = tableView.indexPath(for: cell),
           let playerIndex = PlayerIndex.create(from: indexPath) else { return nil }
     return playerIndex
@@ -194,21 +194,18 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
 
   func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
     if indexPath.section == Self.keepPlayingSection {
-      return keepPlayingPick?.kind == .album ? KeepPlayingAlbumCell.rowHeight : PlayableTableCell.rowHeight
+      return keepPlayingPick?.kind == .album ? KeepPlayingAlbumCell.rowHeight : TrackRowCell.rowHeight
     }
     let sectionCategors = PlayerSectionCategory(rawValue: indexPath.section)
     switch sectionCategors {
     case .contextNext:
-      return isUpNextOneAlbum ? 48 + 2 * Self.oneAlbumRowMargin : PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     case .contextPrev, .none, .userQueue:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     case .currentlyPlaying:
       return CurrentlyPlayingTableCell.rowHeight
     }
   }
-
-  /// A one-album Up Next's rows: the album page's 52pt (48 plus 2 above and below).
-  static var oneAlbumRowMargin: CGFloat { 2 }
 
   /// Up Next is the rest of the album playing now: nothing queued by hand, and the song on now
   /// and the songs after it (the first few dozen) from one album by one artist.
@@ -239,7 +236,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
     }
     switch PlayerSectionCategory(rawValue: indexPath.section) {
     case .contextNext, .contextPrev, .userQueue:
-      let cell: PlayableTableCell = self.tableView.dequeueCell(for: tableView, at: indexPath)
+      let cell: TrackRowCell = self.tableView.dequeueCell(for: tableView, at: indexPath)
       guard let playerIndex = PlayerIndex.create(from: indexPath),
             let playable = player.getPlayable(at: playerIndex)
       else { return cell }
@@ -252,12 +249,11 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
         playerIndexCb: convertCellViewToPlayerIndex,
         isDislayAlbumTrackNumberStyle: oneAlbum,
         hideArtistSubtitle: oneAlbum,
-        // the album page's 52pt rows
-        options: oneAlbum ? PlayableCellOptions(verticalMargin: Self.oneAlbumRowMargin) : .standard
+        options: TrackRowOptions(clearsBackground: true)
       )
       // cassette Patch 024: queue rows over the popup player's gradient
       // backdrop. Clearing both the cell and its content view stops
-      // the `bg` solid that `PlayableTableCell.refresh()` paints from
+      // the `bg` solid the row paints from
       // showing as a flat dark rectangle on top of the gradient.
       cell.backgroundColor = UIColor.clear
       cell.contentView.backgroundColor = UIColor.clear
@@ -296,7 +292,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
       cell.onPlay = { [weak self] in self?.player.playKeepPlaying(at: 0) }
       return cell
     }
-    let cell: PlayableTableCell = tableView.dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = tableView.dequeueCell(for: tableView, at: indexPath)
     guard row < pick.songs.count else { return cell }
     cell.display(playable: pick.songs[row], playContextCb: nil, rootView: self)
     cell.cassetteTapAction = { [weak self] in self?.player.playKeepPlaying(at: row) }
@@ -401,7 +397,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
     guard let identifier = configuration.identifier as? String,
           let tvPreviewInfo = TableViewPreviewInfo.create(fromIdentifier: identifier),
           let indexPath = tvPreviewInfo.indexPath,
-          let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell
+          let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell
     else { return nil }
 
     let parameters = UIPreviewParameters()
@@ -524,7 +520,7 @@ extension PopupPlayerVC: UITableViewDropDelegate {
   }
 }
 
-extension PlayableTableCell {
+extension TrackRowCell {
   public func maskCell(fromTop margin: CGFloat) {
     if margin > 0 {
       layer.mask = visibilityMask(withLocation: margin / frame.size.height)

@@ -53,9 +53,9 @@ class PlaylistAddSongsVC: SingleFetchedResultsTableViewController<SongMO>, Playl
     navigationItem.rightBarButtonItems = [doneButton]
 
     applyFilter()
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -159,7 +159,7 @@ class PlaylistAddSongsVC: SingleFetchedResultsTableViewController<SongMO>, Playl
     cellForRowAt indexPath: IndexPath
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     let song = fetchedResultsController.getWrappedEntity(at: indexPath)
     cell.display(
       playable: song,
@@ -175,7 +175,7 @@ class PlaylistAddSongsVC: SingleFetchedResultsTableViewController<SongMO>, Playl
     tableView.deselectRow(at: indexPath, animated: false)
 
     let song = fetchedResultsController.getWrappedEntity(at: indexPath)
-    if let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+    if let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell {
       addToPlaylistManager.toggleSelection(playable: song, rootVC: self) {
         cell.isMarked = $0
         cell.refresh()
@@ -193,7 +193,7 @@ class PlaylistAddSongsVC: SingleFetchedResultsTableViewController<SongMO>, Playl
     case .name:
       return 0.0
     case .rating:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     case .addedDate:
       return 0.0
     case .duration:

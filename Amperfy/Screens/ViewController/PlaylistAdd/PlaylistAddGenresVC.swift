@@ -56,9 +56,9 @@ class PlaylistAddGenresVC: SingleFetchedResultsTableViewController<GenreMO>, Pla
       scopeButtonTitles: ["All", "Cached"]
     )
     setNavBarTitle(title: "Genres")
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.rowHeight = GenericTableCell.rowHeightWithoutImage
-    tableView.estimatedRowHeight = GenericTableCell.rowHeightWithoutImage
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.rowHeight = ArtistRowCell.rowHeight
+    tableView.estimatedRowHeight = ArtistRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -80,7 +80,7 @@ class PlaylistAddGenresVC: SingleFetchedResultsTableViewController<GenreMO>, Pla
     cellForRowAt indexPath: IndexPath
   )
     -> UITableViewCell {
-    let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
     let genre = fetchedResultsController.getWrappedEntity(at: indexPath)
     cell.display(
       container: genre,

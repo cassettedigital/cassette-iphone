@@ -84,7 +84,7 @@ class TableViewKeyCommandsController {
 
     let focussedCell = tableView.cellForRow(at: focussedIndexPath)
 
-    if let cell = focussedCell as? PlayableTableCell {
+    if let cell = focussedCell as? TrackRowCell {
       cell.playThisSong()
     } else {
       tableView.delegate?.tableView?(tableView, didSelectRowAt: focussedIndexPath)

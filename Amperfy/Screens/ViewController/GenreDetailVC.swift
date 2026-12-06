@@ -68,9 +68,9 @@ class GenreDetailVC: MultiSourceTableViewController {
       name: CassetteLibraryFilterProvider.filterChangedNotification,
       object: nil
     )
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.register(nibName: PlayableTableCell.typeName)
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.register(cellClass: TrackRowCell.self)
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -473,7 +473,7 @@ class GenreDetailVC: MultiSourceTableViewController {
     -> UITableViewCell {
     switch indexPath.section + 0 {
     case LibraryElement.Artist.rawValue:
-      let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
       let artist = artistsFetchedResultsController.getWrappedEntity(at: IndexPath(
         row: indexPath.row,
         section: 0
@@ -481,7 +481,7 @@ class GenreDetailVC: MultiSourceTableViewController {
       cell.display(container: artist, rootView: self)
       return cell
     case LibraryElement.Album.rawValue:
-      let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
       let album = albumsFetchedResultsController.getWrappedEntity(at: IndexPath(
         row: indexPath.row,
         section: 0
@@ -489,7 +489,7 @@ class GenreDetailVC: MultiSourceTableViewController {
       cell.display(container: album, rootView: self)
       return cell
     case LibraryElement.Song.rawValue:
-      let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
       let song = songsFetchedResultsController.getWrappedEntity(at: IndexPath(
         row: indexPath.row,
         section: 0
@@ -509,13 +509,13 @@ class GenreDetailVC: MultiSourceTableViewController {
     switch section + 0 {
     case LibraryElement.Artist.rawValue:
       return artistsFetchedResultsController.sections?[0]
-        .numberOfObjects ?? 0 > 0 ? CommonScreenOperations.tableSectionHeightLarge : 0
+        .numberOfObjects ?? 0 > 0 ? LetterHeadView.height : 0
     case LibraryElement.Album.rawValue:
       return albumsFetchedResultsController.sections?[0]
-        .numberOfObjects ?? 0 > 0 ? CommonScreenOperations.tableSectionHeightLarge : 0
+        .numberOfObjects ?? 0 > 0 ? LetterHeadView.height : 0
     case LibraryElement.Song.rawValue:
       return songsFetchedResultsController.sections?[0]
-        .numberOfObjects ?? 0 > 0 ? CommonScreenOperations.tableSectionHeightLarge : 0
+        .numberOfObjects ?? 0 > 0 ? LetterHeadView.height : 0
     default:
       return 0.0
     }
@@ -528,11 +528,11 @@ class GenreDetailVC: MultiSourceTableViewController {
     -> CGFloat {
     switch indexPath.section + 0 {
     case LibraryElement.Artist.rawValue:
-      return GenericTableCell.rowHeight
+      return ArtistRowCell.rowHeight
     case LibraryElement.Album.rawValue:
-      return GenericTableCell.rowHeight
+      return ArtistRowCell.rowHeight
     case LibraryElement.Song.rawValue:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     default:
       return 0.0
     }
@@ -545,11 +545,11 @@ class GenreDetailVC: MultiSourceTableViewController {
     -> CGFloat {
     switch indexPath.section + 0 {
     case LibraryElement.Artist.rawValue:
-      return GenericTableCell.rowHeight
+      return ArtistRowCell.rowHeight
     case LibraryElement.Album.rawValue:
-      return GenericTableCell.rowHeight
+      return ArtistRowCell.rowHeight
     case LibraryElement.Song.rawValue:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     default:
       return 0.0
     }

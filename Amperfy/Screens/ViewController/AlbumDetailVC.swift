@@ -73,11 +73,8 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
   /// moods (founder, 2026-10-21: "why not show Albums like Father of the Bride?"). Empty
   /// until the mood index is ready; it never builds on the main thread here.
   private var moreLikeAlbumsCache: [Album] = []
-  /// The album rows' height: one 48pt line plus 2pt top and bottom (was 76).
-  private static let rowHeight: CGFloat = 52
-  private static let rowVerticalMargin: CGFloat = (rowHeight - 48) / 2
-  /// The page gutter the rows, disc labels and shelf share.
-  private static let gutter: CGFloat = 20
+  /// The tracklist's rows: the kit's song row, the track number in the picture's place.
+  private static let rowHeight: CGFloat = TrackRowCell.rowHeight
   // Cassette fork — Layer 3 Phase 3.2 (library filtering). Owned track ids used
   // to dim non-owned rows in Server Mode. On the phone the list itself holds only
   // songs that are on it (AlbumSongsFetchedResultsController, UX review 2026-10-20).
@@ -189,8 +186,7 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
     // cassette Patch 045: in-view search removed from album detail.
     // Library / Songs / Playlists category lists keep search; the
     // detail view presents a fixed track list instead.
-    tableView.register(nibName: PlayableTableCell.typeName)
-    // phone-taste: tighter one-line rows (the mock's density).
+    tableView.register(cellClass: TrackRowCell.self)
     tableView.rowHeight = Self.rowHeight
     // Catalyst also need an estimate to calculate the correct height before scrolling
     tableView.estimatedRowHeight = Self.rowHeight
@@ -608,7 +604,7 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
     song: Song
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     cell.display(
       playable: song,
       playContextCb: convertCellViewToPlayContext,
@@ -616,12 +612,8 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
       isDislayAlbumTrackNumberStyle: true,
       contextArtistName: album.artist?.name,
       cassetteIsOwned: cassetteOwnedTrackIds.contains(song.id),
-      // phone-taste: track numbers in the cover's colour, 52pt rows at a 20pt inset.
-      options: PlayableCellOptions(
-        trackNumberColor: chrome.tint.text,
-        horizontalMargin: Self.gutter,
-        verticalMargin: Self.rowVerticalMargin
-      )
+      // phone-taste: track numbers in the cover's colour.
+      options: TrackRowOptions(trackNumberColor: chrome.tint.text)
     )
     return cell
   }
@@ -644,7 +636,7 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
     heightForHeaderInSection section: Int
   )
     -> CGFloat {
-    isMultiDisc ? 35.0 : 0.0
+    isMultiDisc ? GroupLabelView.height : 0.0
   }
 
   override func tableView(
@@ -653,31 +645,12 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
   )
     -> UIView? {
     guard isMultiDisc else { return nil }
-    // The FRC sections by `disk`, so the section name is the raw disc value
-    // (e.g. "1", "2") — display it as-is under a "Disc" label.
+    // The FRC sections by `disk`, so the section name is the raw disc value ("1", "2"):
+    // shown as it is after "Disc", at the heading's group level (GroupLabelView).
     let discValue = fetchedResultsController?.sections?.element(at: section)?
       .name ?? "\(section + 1)"
-    return makeDiscHeaderView(disc: discValue)
-  }
-
-  /// Patch 111 (1/2): a quiet disc label only, no hairline or divider. phone-taste: "DISC N"
-  /// in the tracked mono kicker (13pt, the mono floor), at the rows' 20pt gutter, 2pt off
-  /// the bottom of a 35pt header (the mock's 18 above).
-  private func makeDiscHeaderView(disc: String) -> UIView {
-    let container = UIView()
-    container.backgroundColor = .clear
-    let label = UILabel()
-    label.attributedText = NSAttributedString.cassette(
-      "Disc \(disc)",
-      .kicker,
-      color: .cassette(.textSecondary)
-    )
-    label.translatesAutoresizingMaskIntoConstraints = false
-    container.addSubview(label)
-    NSLayoutConstraint.activate([
-      label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.gutter),
-      label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
-    ])
-    return container
+    let label = GroupLabelView()
+    label.text = "Disc \(discValue)"
+    return label
   }
 }

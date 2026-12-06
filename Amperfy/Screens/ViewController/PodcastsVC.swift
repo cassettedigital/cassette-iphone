@@ -56,7 +56,7 @@ class PodcastsVC: MultiSourceTableViewController {
 
     // cassette Polish 2 (B1): per-category search removed; use the global Search tab.
     setNavBarTitle(title: "Podcasts")
-    tableView.register(nibName: GenericTableCell.typeName)
+    tableView.register(cellClass: ArtistRowCell.self)
     tableView.register(nibName: PodcastEpisodeTableCell.typeName)
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
@@ -219,7 +219,7 @@ class PodcastsVC: MultiSourceTableViewController {
     -> UITableViewCell {
     switch showType {
     case .podcasts:
-      let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
       let podcast = podcastsFetchedResultsController.getWrappedEntity(at: indexPath)
       cell.display(container: podcast, rootView: self)
       return cell
@@ -238,7 +238,7 @@ class PodcastsVC: MultiSourceTableViewController {
     -> CGFloat {
     switch showType {
     case .podcasts:
-      return GenericTableCell.rowHeight
+      return ArtistRowCell.rowHeight
     case .episodesSortedByReleaseDate:
       return PodcastEpisodeTableCell.rowHeight
     }

@@ -79,12 +79,12 @@ class AlbumsCollectionDiffableDataSource: BasicUICollectionViewDiffableDataSourc
     guard kind == UICollectionView.elementKindSectionHeader else {
       return UICollectionReusableView()
     }
-    let sectionHeader: CommonCollectionSectionHeader = collectionView
+    let sectionHeader = collectionView
       .dequeueReusableSupplementaryView(
         ofKind: kind,
-        withReuseIdentifier: CommonCollectionSectionHeader.typeName,
+        withReuseIdentifier: LetterHeadView.InGrid.reuseIdentifier,
         for: indexPath
-      ) as! CommonCollectionSectionHeader
+      ) as! LetterHeadView.InGrid
     // cassette Polish 2 (B2): no Play/Shuffle header on the Albums grid listing.
     configure(header: sectionHeader, section: indexPath.section, in: collectionView)
     return sectionHeader
@@ -94,7 +94,7 @@ class AlbumsCollectionDiffableDataSource: BasicUICollectionViewDiffableDataSourc
   /// count line, both starting at the grid's own left inset. Also used to refresh headers
   /// already on screen when the albums change.
   func configure(
-    header: CommonCollectionSectionHeader,
+    header: LetterHeadView.InGrid,
     section: Int,
     in collectionView: UICollectionView
   ) {
@@ -332,9 +332,9 @@ class AlbumsCollectionVC: SingleSnapshotFetchedResultsCollectionViewController<A
     common.applyFilter()
     // cassette Polish 2 (B1): per-category search removed; use the global Search tab.
     collectionView.register(
-      UINib(nibName: CommonCollectionSectionHeader.typeName, bundle: .main),
+      LetterHeadView.InGrid.self,
       forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
-      withReuseIdentifier: CommonCollectionSectionHeader.typeName
+      withReuseIdentifier: LetterHeadView.InGrid.reuseIdentifier
     )
     collectionView.register(
       UINib(nibName: AlbumCollectionCell.typeName, bundle: .main),
@@ -495,7 +495,7 @@ class AlbumsCollectionVC: SingleSnapshotFetchedResultsCollectionViewController<A
       guard let header = collectionView.supplementaryView(
         forElementKind: kind,
         at: indexPath
-      ) as? CommonCollectionSectionHeader else { continue }
+      ) as? LetterHeadView.InGrid else { continue }
       albumsDataSource.configure(header: header, section: indexPath.section, in: collectionView)
     }
   }
@@ -686,7 +686,7 @@ extension AlbumsCollectionVC: UICollectionViewDelegateFlowLayout {
   /// (or the sort's title). Zero when it would be empty.
   private func headerHeight(for section: Int) -> CGFloat {
     guard let albumsDataSource else { return 0 }
-    return CommonCollectionSectionHeader.height(
+    return LetterHeadView.InGrid.height(
       showsCount: albumsDataSource.countLine(for: section) != nil,
       showsTitle: albumsDataSource.showsHeaderTitle(in: section)
     )

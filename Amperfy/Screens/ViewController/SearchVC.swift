@@ -305,9 +305,9 @@ class SearchVC: BasicTableViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    tableView.register(nibName: PlaylistTableCell.typeName)
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.register(nibName: PlayableTableCell.typeName)
+    tableView.register(cellClass: PlaylistRowCell.self)
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.register(cellClass: TrackRowCell.self)
     tableView.register(
       SearchTopResultCell.self,
       forCellReuseIdentifier: SearchTopResultCell.reuseIdentifier
@@ -751,23 +751,21 @@ class SearchVC: BasicTableViewController {
       case let .history(history):
         guard let container = history.searchedPlayableContainable else { return UITableViewCell() }
         if let playlist = container as? Playlist {
-          let cell: PlaylistTableCell = dequeueCell(for: tableView, at: indexPath)
-          cell.display(playlist: playlist, rootView: self)
+          let cell: PlaylistRowCell = dequeueCell(for: tableView, at: indexPath)
+          cell.display(playlist: playlist)
           return cell
         } else if let song = container as? Song {
-          let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+          let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
           cell.display(playable: song, playContextCb: convertCellViewToPlayContext, rootView: self)
           return cell
         } else {
-          let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+          let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
           cell.display(container: container, rootView: self)
           return cell
         }
       case let .song(song):
-        let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
-        // "artist · album" under the title, so two songs of one name tell apart; the
-        // app's 48pt art and 18/13 type stay. The 20pt gutter lines the rows up with
-        // the SONGS heading and the shelves (the mock's page gutter).
+        let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
+        // "artist · album" under the title, so two songs of one name tell apart.
         let subtitle = [song.creatorName, song.album?.name ?? ""]
           .filter { !$0.isEmpty }
           .joined(separator: " \(CommonString.oneMiddleDot) ")
@@ -775,15 +773,12 @@ class SearchVC: BasicTableViewController {
           playable: song,
           playContextCb: convertCellViewToPlayContext,
           rootView: self,
-          options: PlayableCellOptions(
-            horizontalMargin: CassetteHeading.sideInset,
-            subtitleOverride: subtitle.isEmpty ? nil : subtitle
-          )
+          options: TrackRowOptions(subtitleOverride: subtitle.isEmpty ? nil : subtitle)
         )
         return cell
       case let .playlist(playlist):
-        let cell: PlaylistTableCell = dequeueCell(for: tableView, at: indexPath)
-        cell.display(playlist: playlist, rootView: self)
+        let cell: PlaylistRowCell = dequeueCell(for: tableView, at: indexPath)
+        cell.display(playlist: playlist)
         return cell
       default:
         return UITableViewCell()
@@ -853,22 +848,22 @@ class SearchVC: BasicTableViewController {
     case let .history(history):
       guard let container = history.searchedPlayableContainable else { return 0.0 }
       if container is Playlist {
-        return PlaylistTableCell.rowHeight
+        return PlaylistRowCell.rowHeight
       } else if container is Song {
-        return PlayableTableCell.rowHeight
+        return TrackRowCell.rowHeight
       } else {
-        return GenericTableCell.rowHeight
+        return ArtistRowCell.rowHeight
       }
     case .top:
       return SearchTopResultCell.rowHeight
     case .song:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     case .albumShelf:
       return AlbumShelfView.preferredHeight(for: .mock)
     case .artistShelf:
       return SearchArtistShelfCell.rowHeight
     case .playlist:
-      return PlaylistTableCell.rowHeight
+      return PlaylistRowCell.rowHeight
     case .station:
       return UITableView.automaticDimension
     case .catalog, .catalogWaiting:

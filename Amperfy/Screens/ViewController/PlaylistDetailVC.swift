@@ -190,9 +190,9 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     singleFetchedResultsController?.delegate = self
     singleFetchedResultsController?.fetch()
 
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionFooterHeight = 0.0
     tableView.estimatedSectionFooterHeight = 0.0
     tableView.sectionHeaderHeight = 0.0
@@ -569,17 +569,14 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     playlistItem: PlaylistItem
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     if let song = playlistItem.playable.asSong {
-      // phone-taste: the page's 20pt gutter, the one the MORE LIKE shelf, the album page and
-      // Search's song rows share. The row height stays (the 52pt rows are the album page's
-      // alone).
+      // The kit's song row, as on every list of songs.
       cell.display(
         playable: song,
         playContextCb: convertCellViewToPlayContext,
         rootView: self,
-        cassetteIsOwned: cassetteOwnedTrackIds.contains(song.id),
-        options: PlayableCellOptions(horizontalMargin: CassetteHeading.sideInset)
+        cassetteIsOwned: cassetteOwnedTrackIds.contains(song.id)
       )
     }
     return cell

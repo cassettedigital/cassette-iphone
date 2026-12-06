@@ -283,6 +283,11 @@ extension UITableView {
     register(UINib(nibName: nibName, bundle: nil), forCellReuseIdentifier: nibName)
   }
 
+  /// A cell built in code (the row parts), under its type's name, as `dequeueCell` looks it up.
+  func register(cellClass: UITableViewCell.Type) {
+    register(cellClass, forCellReuseIdentifier: cellClass.typeName)
+  }
+
   func dequeueCell<CellType: UITableViewCell>(
     for tableView: UITableView,
     at indexPath: IndexPath

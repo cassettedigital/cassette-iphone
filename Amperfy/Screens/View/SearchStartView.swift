@@ -58,8 +58,8 @@ final class SearchStartView: UIView {
   private static let chipHeight: CGFloat = 36
   /// Air between the title and the chips (`.chips` padding-top).
   private static let chipTopGap: CGFloat = 16
-  /// The grid's gaps, both ways (`.genreGrid` gap).
-  private static let gridGap: CGFloat = 10
+  /// The grid's gaps, both ways: the genre tiles' (GenreTileCell, the kit tile's gap).
+  private static let gridGap: CGFloat = CassetteRows.genreTileGap
 
   private let scrollView = UIScrollView()
   private let stack = UIStackView()
@@ -158,7 +158,7 @@ final class SearchStartView: UIView {
     let chips = Self.chipTopGap + Self.chipHeight
     guard genreRowCount > 0 else { return chips }
     let rows = CGFloat(genreRowCount)
-    let grid = rows * GenreTileView.height + (rows - 1) * Self.gridGap
+    let grid = rows * GenreTileCell.height + (rows - 1) * Self.gridGap
     return chips + CassetteHeading.tableHeaderHeight + grid
   }
 
@@ -174,10 +174,10 @@ final class SearchStartView: UIView {
       row.axis = .horizontal
       row.distribution = .fillEqually
       row.spacing = Self.gridGap
-      row.heightAnchor.constraint(equalToConstant: GenreTileView.height).isActive = true
-      row.addArrangedSubview(GenreTileView(genre: genres[index]))
+      row.heightAnchor.constraint(equalToConstant: GenreTileCell.height).isActive = true
+      row.addArrangedSubview(Self.tile(genres[index]))
       if index + 1 < genres.count {
-        row.addArrangedSubview(GenreTileView(genre: genres[index + 1]))
+        row.addArrangedSubview(Self.tile(genres[index + 1]))
       } else {
         // An odd last tile keeps its column width.
         row.addArrangedSubview(UIView())
@@ -186,6 +186,21 @@ final class SearchStartView: UIView {
       genreRowCount += 1
       index += 2
     }
+  }
+
+  /// One genre on the start page: the Library grid's tile (GenreTileCell), standing alone as a button.
+  private static func tile(_ genre: GenreTile) -> GenreTileCell.Tile {
+    let tile = GenreTileCell.Tile()
+    tile.show(
+      GenreTileCell.Genre(
+        name: genre.name,
+        albumCount: genre.albumCount,
+        cover: genre.cover,
+        coverPath: genre.coverPath
+      ),
+      action: genre.action
+    )
+    return tile
   }
 
   private static func chip(for start: Start) -> UIButton {
@@ -205,139 +220,5 @@ final class SearchStartView: UIView {
     let button = UIButton(configuration: config, primaryAction: UIAction { _ in start.action() })
     button.heightAnchor.constraint(equalToConstant: chipHeight).isActive = true
     return button
-  }
-}
-
-// MARK: - GenreTileView
-
-/// One genre tile (`.genreTile`): 104pt tall, in the record's hue at the shared soft tone,
-/// the record itself tipped into the top-right corner, the name and the album count at the
-/// bottom. The whole tile is one button.
-@MainActor
-private final class GenreTileView: UIControl {
-  static let height: CGFloat = 104
-  private static let padding: CGFloat = 12
-  private static let coverSide: CGFloat = 64
-
-  private let coverHost = UIView()
-  private let nameLabel = UILabel()
-  private let countLabel = UILabel()
-  private var tint: CoverTint = .neutral
-  private let action: () -> ()
-
-  init(genre: SearchStartView.GenreTile) {
-    action = genre.action
-    super.init(frame: .zero)
-    layer.cornerRadius = CassetteRadius.genreTile
-    layer.cornerCurve = .continuous
-    clipsToBounds = true
-
-    // The record (`.genreCover`): 64pt, pinned 8pt past the right edge and 10pt from the
-    // top, turned 14 degrees, with the one cover shadow (`CoverShadow`, round 1202; it was the
-    // tile's hue at 0.45, radius 9 down 8). The shadow sits on a host view because the image
-    // clips to its corners.
-    coverHost.translatesAutoresizingMaskIntoConstraints = false
-    coverHost.isUserInteractionEnabled = false
-    coverHost.isHidden = (genre.cover == nil)
-    coverHost.transform = CGAffineTransform(rotationAngle: 14 * .pi / 180)
-    let coverView = UIImageView(image: genre.cover)
-    coverView.translatesAutoresizingMaskIntoConstraints = false
-    coverView.contentMode = .scaleAspectFill
-    coverView.layer.cornerRadius = CassetteRadius.artworkRow
-    coverView.layer.masksToBounds = true
-    coverHost.addSubview(coverView)
-    addSubview(coverHost)
-
-    // The name: Barlow ExtraBold 20 in capitals, at most 70% of the tile.
-    nameLabel.translatesAutoresizingMaskIntoConstraints = false
-    nameLabel.font = UIFont.cassetteDisplay(size: 20, weight: .extraBold)
-    nameLabel.text = genre.name.uppercased()
-    nameLabel.numberOfLines = 2
-    nameLabel.lineBreakMode = .byTruncatingTail
-    nameLabel.adjustsFontForContentSizeCategory = false
-    addSubview(nameLabel)
-
-    // The count: the bare number, mono at the 13pt floor (the mock's 11px is not used).
-    countLabel.translatesAutoresizingMaskIntoConstraints = false
-    countLabel.font = UIFont.cassette(.caption)
-    countLabel.text = "\(genre.albumCount)"
-    addSubview(countLabel)
-
-    NSLayoutConstraint.activate([
-      coverHost.widthAnchor.constraint(equalToConstant: Self.coverSide),
-      coverHost.heightAnchor.constraint(equalToConstant: Self.coverSide),
-      coverHost.trailingAnchor.constraint(equalTo: trailingAnchor, constant: 8),
-      coverHost.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-      coverView.topAnchor.constraint(equalTo: coverHost.topAnchor),
-      coverView.bottomAnchor.constraint(equalTo: coverHost.bottomAnchor),
-      coverView.leadingAnchor.constraint(equalTo: coverHost.leadingAnchor),
-      coverView.trailingAnchor.constraint(equalTo: coverHost.trailingAnchor),
-
-      countLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding),
-      countLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.padding),
-      nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding),
-      nameLabel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.7),
-      nameLabel.bottomAnchor.constraint(equalTo: countLabel.topAnchor, constant: -4),
-      nameLabel.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Self.padding),
-    ])
-
-    // The colour: from the cache when the cover has been read before (so the grid does not
-    // flash neutral), else neutral until the read lands.
-    if let coverPath = genre.coverPath, !coverPath.isEmpty {
-      if let hit = CoverTint.cached(coverPath: coverPath) { tint = hit }
-      Task { [weak self] in
-        guard let read = await CoverTint.resolve(coverPath: coverPath) else { return }
-        self?.apply(read)
-      }
-    } else if let cover = genre.cover {
-      let key = "genre-tile:\(genre.name)"
-      if let hit = CoverTint.cached(key: key) { tint = hit }
-      Task { [weak self] in
-        self?.apply(await CoverTint.resolve(image: cover, key: key))
-      }
-    }
-    paint()
-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
-      self.paint()
-    }
-
-    isAccessibilityElement = true
-    accessibilityTraits = .button
-    accessibilityLabel = "\(genre.name), \(genre.albumCount) album\(genre.albumCount == 1 ? "" : "s")"
-    addAction(UIAction { [weak self] _ in self?.action() }, for: .touchUpInside)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-
-  private func apply(_ read: CoverTint) {
-    guard read != tint else { return }
-    tint = read
-    paint()
-  }
-
-  /// The tile and its words in the tint, and the record's shadow. The shadow is a CGColor, so
-  /// it is laid for the current appearance here and again when the appearance changes.
-  private func paint() {
-    backgroundColor = tint.tileFill
-    nameLabel.textColor = tint.tileInk
-    countLabel.textColor = tint.tileCount
-    CoverShadow.apply(
-      to: coverHost.layer,
-      bounds: CGRect(x: 0, y: 0, width: Self.coverSide, height: Self.coverSide),
-      cornerRadius: CassetteRadius.artworkRow,
-      traits: traitCollection
-    )
-  }
-
-  override var isHighlighted: Bool {
-    didSet {
-      guard isHighlighted != oldValue else { return }
-      UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-        self.alpha = self.isHighlighted ? 0.7 : 1
-      }
-    }
   }
 }

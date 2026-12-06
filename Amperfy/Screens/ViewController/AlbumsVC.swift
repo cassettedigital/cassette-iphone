@@ -211,9 +211,9 @@ class AlbumsVC: SingleSnapshotFetchedResultsTableViewController<AlbumMO> {
     common.applyFilter()
     // cassette Polish 2 (B1): per-category search removed; the global Search
     // tab covers this. No `navigationItem.searchController` is installed.
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.rowHeight = GenericTableCell.rowHeight
-    tableView.estimatedRowHeight = GenericTableCell.rowHeight
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.rowHeight = ArtistRowCell.rowHeight
+    tableView.estimatedRowHeight = ArtistRowCell.rowHeight
     tableView.sectionFooterHeight = 0.0
     tableView.estimatedSectionFooterHeight = 0.0
     tableView.sectionHeaderHeight = 0.0
@@ -335,7 +335,7 @@ class AlbumsVC: SingleSnapshotFetchedResultsTableViewController<AlbumMO> {
     album: Album
   )
     -> UITableViewCell {
-    let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
     if let album = (diffableDataSource as? AlbumsDiffableDataSource)?.getAlbum(at: indexPath) {
       // cassette Layer 3 Phase 3.2: dim non-owned albums in Server Mode.
       let isServerMode = CassetteLibraryFilterProvider.shared.currentFilter == .everything
@@ -357,7 +357,7 @@ class AlbumsVC: SingleSnapshotFetchedResultsTableViewController<AlbumMO> {
     case .artist, .duration, .name, .newest, .recent:
       return 0.0
     case .rating, .year:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     }
   }
 

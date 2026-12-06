@@ -51,9 +51,9 @@ final class MixDetailVC: MultiSourceTableViewController {
     chrome.prepareBeforeLoad()
     super.viewDidLoad()
 
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionHeaderHeight = 0
     tableView.estimatedSectionHeaderHeight = 0
     tableView.sectionFooterHeight = 0
@@ -170,14 +170,13 @@ final class MixDetailVC: MultiSourceTableViewController {
   }
 
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     if let song = songs.element(at: indexPath.row) {
-      // The page's 20pt gutter, as on the playlist page; each row shows its own record.
+      // The kit's song row; each row shows its own record.
       cell.display(
         playable: song,
         playContextCb: { [weak self] cell in self?.playContext(for: cell) },
-        rootView: self,
-        options: PlayableCellOptions(horizontalMargin: CassetteHeading.sideInset)
+        rootView: self
       )
     }
     return cell

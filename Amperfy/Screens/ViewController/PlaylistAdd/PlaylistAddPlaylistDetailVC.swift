@@ -80,9 +80,9 @@ class PlaylistAddPlaylistDetailVC: SingleSnapshotFetchedResultsTableViewControll
     singleFetchedResultsController?.delegate = self
     singleFetchedResultsController?.fetch()
 
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -146,7 +146,7 @@ class PlaylistAddPlaylistDetailVC: SingleSnapshotFetchedResultsTableViewControll
     playlistItem: PlaylistItem
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     if let song = playlistItem.playable.asSong {
       cell.display(
         playable: song,
@@ -163,7 +163,7 @@ class PlaylistAddPlaylistDetailVC: SingleSnapshotFetchedResultsTableViewControll
     tableView.deselectRow(at: indexPath, animated: false)
 
     let item = fetchedResultsController.getWrappedEntity(at: indexPath)
-    if let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell,
+    if let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell,
        let song = item.playable.asSong {
       addToPlaylistManager.toggleSelection(playable: song, rootVC: self) {
         cell.isMarked = $0

@@ -113,9 +113,9 @@ class PlaylistAddPlaylistsVC: SingleSnapshotFetchedResultsTableViewController<Pl
       placeholder: "Search in \"Playlists\"",
       scopeButtonTitles: searchTiles
     )
-    tableView.register(nibName: PlaylistTableCell.typeName)
-    tableView.rowHeight = PlaylistTableCell.rowHeight
-    tableView.estimatedRowHeight = PlaylistTableCell.rowHeight
+    tableView.register(cellClass: PlaylistRowCell.self)
+    tableView.rowHeight = PlaylistRowCell.rowHeight
+    tableView.estimatedRowHeight = PlaylistRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -168,8 +168,8 @@ class PlaylistAddPlaylistsVC: SingleSnapshotFetchedResultsTableViewController<Pl
     playlist: Playlist
   )
     -> UITableViewCell {
-    let cell: PlaylistTableCell = dequeueCell(for: tableView, at: indexPath)
-    cell.display(playlist: playlist, rootView: self)
+    let cell: PlaylistRowCell = dequeueCell(for: tableView, at: indexPath)
+    cell.display(playlist: playlist)
     return cell
   }
 

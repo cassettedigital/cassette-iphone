@@ -78,9 +78,9 @@ class PlaylistAddAlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<
       placeholder: "Search in \"Album\"",
       scopeButtonTitles: ["All", "Cached"]
     )
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -140,7 +140,7 @@ class PlaylistAddAlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<
     song: Song
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     cell.display(
       playable: song,
       displayMode: .add,
@@ -156,7 +156,7 @@ class PlaylistAddAlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<
     tableView.deselectRow(at: indexPath, animated: false)
 
     let item = fetchedResultsController.getWrappedEntity(at: indexPath)
-    if let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+    if let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell {
       addToPlaylistManager.toggleSelection(playable: item, rootVC: self) {
         cell.isMarked = $0
         cell.refresh()

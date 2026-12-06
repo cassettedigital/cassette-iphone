@@ -65,11 +65,8 @@ class ArtistDetailVC: MultiSourceTableViewController {
   private static let mostPlayedLatelyFetchLimit = 5000
   /// Whether MOST PLAYED is showing the lately order (its heading says so).
   private var mostPlayedIsLately = false
-  /// A MOST PLAYED row: the 44pt cover plus 8pt above and below.
-  private static let mostPlayedRowHeight: CGFloat = 60
-  private static let mostPlayedVerticalMargin: CGFloat = 8
-  /// The page gutter the rows share with the shelves.
-  private static let gutter: CGFloat = 20
+  /// A MOST PLAYED row: the kit's song row, the rank before the picture.
+  private static let mostPlayedRowHeight: CGFloat = TrackRowCell.rowHeight
   /// The shelves' tiles (150pt, clear over the lit page).
   private static let shelfStyle = AlbumShelfStyle.mockLit
   /// Bumps when a new rank request starts so a late response can't paint stale.
@@ -335,8 +332,7 @@ class ArtistDetailVC: MultiSourceTableViewController {
     songsFetchedResultsController.fetch()
     recomputeAlbumState()
     seedMostPlayedIfNeeded(listedSongs())
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.register(nibName: PlayableTableCell.typeName)
+    tableView.register(cellClass: TrackRowCell.self)
     // Patch 110 (3b): the artist's albums render as a horizontal carousel
     // (one row hosting AlbumCarouselTableCell) instead of vertical list rows.
     tableView.register(
@@ -745,7 +741,7 @@ class ArtistDetailVC: MultiSourceTableViewController {
   private func landLight(tint: CoverTint, glow: UIImage?, key: String) {
     detailOperationsView?.applyCoverLight(tint: tint, glowImage: glow, glowKey: key)
     for cell in tableView.visibleCells {
-      guard let cell = cell as? PlayableTableCell,
+      guard let cell = cell as? TrackRowCell,
             let indexPath = tableView.indexPath(for: cell),
             BodySection(rawValue: indexPath.section) == .mostPlayed
       else { continue }
@@ -897,18 +893,16 @@ class ArtistDetailVC: MultiSourceTableViewController {
     -> UITableViewCell {
     switch BodySection(rawValue: indexPath.section) {
     case .mostPlayed:
-      let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
       guard let song = frozenMostPlayedSong(at: indexPath.row) else { return UITableViewCell() }
-      // A ranked row: the number in the record's colour, a 44pt cover, the album under the
+      // A ranked row: the number in the record's colour, then the cover, the album under the
       // title, no length, clear over the lit page.
       cell.display(
         playable: song,
         playContextCb: convertCellViewToPlayContext,
         rootView: self,
         contextArtistName: artist.name,
-        options: PlayableCellOptions(
-          horizontalMargin: Self.gutter,
-          verticalMargin: Self.mostPlayedVerticalMargin,
+        options: TrackRowOptions(
           subtitleOverride: song.album?.name,
           hidesDuration: true,
           clearsBackground: true,

@@ -93,9 +93,9 @@ class PlaylistEditVC: SingleSnapshotFetchedResultsTableViewController<PlaylistIt
     singleFetchedResultsController?.delegate = self
     singleFetchedResultsController?.fetch()
 
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionFooterHeight = 0.0
     tableView.estimatedSectionFooterHeight = 0.0
     tableView.sectionHeaderHeight = 0.0
@@ -245,7 +245,7 @@ class PlaylistEditVC: SingleSnapshotFetchedResultsTableViewController<PlaylistIt
     playlistItem: PlaylistItem
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = tableView.dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = tableView.dequeueCell(for: tableView, at: indexPath)
     if let song = playlistItem.playable.asSong {
       cell.display(
         playable: song,
@@ -263,7 +263,7 @@ class PlaylistEditVC: SingleSnapshotFetchedResultsTableViewController<PlaylistIt
     guard editMode == .delete else { return }
 
     let item = fetchedResultsController.getWrappedEntity(at: indexPath)
-    if let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+    if let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell {
       let markedIndex = selectedItems.firstIndex { $0 == item }
       if let markedIndex = markedIndex {
         selectedItems.remove(at: markedIndex)

@@ -24,6 +24,11 @@ import UIKit
 class BasicTableCell: UITableViewCell {
   static let margin = UIView.defaultMarginCell
 
+  override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+    super.init(style: style, reuseIdentifier: reuseIdentifier)
+    self.layoutMargins = BasicTableCell.margin
+  }
+
   required init?(coder: NSCoder) {
     super.init(coder: coder)
     self.layoutMargins = BasicTableCell.margin

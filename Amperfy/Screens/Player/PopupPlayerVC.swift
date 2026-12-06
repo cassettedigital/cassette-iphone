@@ -463,7 +463,7 @@ class PopupPlayerVC: UIViewController, UIScrollViewDelegate {
     for cell in tableView.visibleCells {
       let hiddenFrameHeight = scrollOffset + topSectionHeight - cell.frame.origin.y
       if hiddenFrameHeight >= 0 || hiddenFrameHeight <= cell.frame.size.height {
-        if let customCell = cell as? PlayableTableCell {
+        if let customCell = cell as? TrackRowCell {
           customCell.maskCell(fromTop: hiddenFrameHeight)
         }
       }
@@ -472,7 +472,7 @@ class PopupPlayerVC: UIViewController, UIScrollViewDelegate {
 
   func refreshCellsContent() {
     for cell in tableView.visibleCells {
-      guard let playableCell = cell as? PlayableTableCell else { continue }
+      guard let playableCell = cell as? TrackRowCell else { continue }
       playableCell.refresh()
     }
   }

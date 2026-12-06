@@ -67,7 +67,7 @@ class PlaylistAddDirectoriesVC: MultiSourceTableViewController, PlaylistVCAddabl
     )
     setNavBarTitle(title: directory.name)
     tableView.register(nibName: DirectoryTableCell.typeName)
-    tableView.register(nibName: PlayableTableCell.typeName)
+    tableView.register(cellClass: TrackRowCell.self)
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -153,7 +153,7 @@ class PlaylistAddDirectoriesVC: MultiSourceTableViewController, PlaylistVCAddabl
       cell.display(directory: cellDirectory)
       return cell
     case 1:
-      let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+      let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
       let song = songsFetchedResultsController.getWrappedEntity(at: IndexPath(
         row: indexPath.row,
         section: 0
@@ -180,7 +180,7 @@ class PlaylistAddDirectoriesVC: MultiSourceTableViewController, PlaylistVCAddabl
     case 0:
       return DirectoryTableCell.rowHeight
     case 1:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     default:
       return 0.0
     }
@@ -195,7 +195,7 @@ class PlaylistAddDirectoriesVC: MultiSourceTableViewController, PlaylistVCAddabl
     case 0:
       return DirectoryTableCell.rowHeight
     case 1:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     default:
       return 0.0
     }
@@ -216,7 +216,7 @@ class PlaylistAddDirectoriesVC: MultiSourceTableViewController, PlaylistVCAddabl
         row: indexPath.row,
         section: 0
       ))
-      if let cell = tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+      if let cell = tableView.cellForRow(at: indexPath) as? TrackRowCell {
         addToPlaylistManager.toggleSelection(playable: song, rootVC: self) {
           cell.isMarked = $0
           cell.refresh()

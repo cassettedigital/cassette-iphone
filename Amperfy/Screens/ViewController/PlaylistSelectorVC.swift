@@ -100,9 +100,9 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
     change(sortType: appDelegate.storage.settings.user.playlistsSortSetting)
 
     configureSearchController(placeholder: "Search in \"Playlists\"")
-    tableView.register(nibName: PlaylistTableCell.typeName)
-    tableView.rowHeight = PlaylistTableCell.rowHeight
-    tableView.estimatedRowHeight = PlaylistTableCell.rowHeight
+    tableView.register(cellClass: PlaylistRowCell.self)
+    tableView.rowHeight = PlaylistRowCell.rowHeight
+    tableView.estimatedRowHeight = PlaylistRowCell.rowHeight
     tableView.sectionFooterHeight = 0.0
     tableView.estimatedSectionFooterHeight = 0.0
     tableView.sectionHeaderHeight = 0.0
@@ -268,19 +268,12 @@ class PlaylistSelectorVC: SingleSnapshotFetchedResultsTableViewController<Playli
     playlist: Playlist
   )
     -> UITableViewCell {
-    let cell: PlaylistTableCell = dequeueCell(for: tableView, at: indexPath)
-    cell.display(playlist: playlist, rootView: nil)
-    cell.accessoryView = nil
-    if picksSeveral {
-      let isIn = !playlist.contains(playables: itemsToAdd).isEmpty
-      if isIn {
-        let tick = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
-        tick.tintColor = UIColor.cassette(.textPrimary)
-        tick.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
-        cell.accessoryView = tick
-      }
-      cell.accessibilityTraits = isIn ? [.button, .selected] : .button
-    }
+    let cell: PlaylistRowCell = dequeueCell(for: tableView, at: indexPath)
+    // Several playlists: the row carries the platform's tick for a playlist the song is in.
+    cell.display(
+      playlist: playlist,
+      ticked: picksSeveral ? !playlist.contains(playables: itemsToAdd).isEmpty : nil
+    )
     return cell
   }
 

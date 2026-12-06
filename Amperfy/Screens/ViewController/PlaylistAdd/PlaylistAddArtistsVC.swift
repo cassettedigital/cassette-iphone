@@ -83,9 +83,9 @@ class PlaylistAddArtistsVC: SingleSnapshotFetchedResultsTableViewController<Arti
       placeholder: "Search in \"\(sceneTitle ?? "Artists")\"",
       scopeButtonTitles: ["All", "Cached"]
     )
-    tableView.register(nibName: GenericTableCell.typeName)
-    tableView.rowHeight = GenericTableCell.rowHeight
-    tableView.estimatedRowHeight = GenericTableCell.rowHeight
+    tableView.register(cellClass: ArtistRowCell.self)
+    tableView.rowHeight = ArtistRowCell.rowHeight
+    tableView.estimatedRowHeight = ArtistRowCell.rowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0
@@ -133,7 +133,7 @@ class PlaylistAddArtistsVC: SingleSnapshotFetchedResultsTableViewController<Arti
     artist: Artist
   )
     -> UITableViewCell {
-    let cell: GenericTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: ArtistRowCell = dequeueCell(for: tableView, at: indexPath)
     cell.display(container: artist, rootView: self)
     return cell
   }
@@ -147,7 +147,7 @@ class PlaylistAddArtistsVC: SingleSnapshotFetchedResultsTableViewController<Arti
     case .name:
       return 0.0
     case .rating:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     case .newest:
       return 0.0
     case .duration:

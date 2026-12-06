@@ -71,9 +71,9 @@ class SongsVC: SingleFetchedResultsTableViewController<SongMO> {
     // cassette Polish 2 (B1): per-category search removed; use the global
     // Search tab. (B2): no Play/Shuffle listing header either. `detailHeaderView`
     // stays nil and all `detailHeaderView?.` calls are no-ops.
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.backgroundColor = .backgroundColor
 
     #if !targetEnvironment(macCatalyst)
@@ -194,8 +194,8 @@ class SongsVC: SingleFetchedResultsTableViewController<SongMO> {
     tableView.estimatedSectionFooterHeight = 0.0
     switch sortType {
     case .rating:
-      tableView.sectionHeaderHeight = CommonScreenOperations.tableSectionHeightLarge
-      tableView.estimatedSectionHeaderHeight = CommonScreenOperations.tableSectionHeightLarge
+      tableView.sectionHeaderHeight = LetterHeadView.height
+      tableView.estimatedSectionHeaderHeight = LetterHeadView.height
     default:
       tableView.sectionHeaderHeight = 0.0
       tableView.estimatedSectionHeaderHeight = 0.0
@@ -261,7 +261,7 @@ class SongsVC: SingleFetchedResultsTableViewController<SongMO> {
     cellForRowAt indexPath: IndexPath
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     let song = fetchedResultsController.getWrappedEntity(at: indexPath)
     // cassette Layer 3 Phase 3.2: in Server Mode the list shows the full catalog;
     // dim the tracks that aren't on this phone so ownership stays legible. In
@@ -285,7 +285,7 @@ class SongsVC: SingleFetchedResultsTableViewController<SongMO> {
     case .name:
       return 0.0
     case .rating:
-      return CommonScreenOperations.tableSectionHeightLarge
+      return LetterHeadView.height
     case .addedDate:
       return 0.0
     case .duration:

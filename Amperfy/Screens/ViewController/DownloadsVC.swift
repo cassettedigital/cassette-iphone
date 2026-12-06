@@ -49,9 +49,9 @@ class DownloadsVC: SingleFetchedResultsTableViewController<DownloadMO> {
     )
     singleFetchedResultsController = fetchedResultsController
 
-    tableView.register(nibName: PlayableTableCell.typeName)
-    tableView.rowHeight = PlayableTableCell.rowHeight
-    tableView.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView.register(cellClass: TrackRowCell.self)
+    tableView.rowHeight = TrackRowCell.rowHeight
+    tableView.estimatedRowHeight = TrackRowCell.rowHeight
     tableView.sectionFooterHeight = 0.0
     tableView.estimatedSectionFooterHeight = 0.0
     tableView.sectionHeaderHeight = 0.0
@@ -116,7 +116,7 @@ class DownloadsVC: SingleFetchedResultsTableViewController<DownloadMO> {
     cellForRowAt indexPath: IndexPath
   )
     -> UITableViewCell {
-    let cell: PlayableTableCell = dequeueCell(for: tableView, at: indexPath)
+    let cell: TrackRowCell = dequeueCell(for: tableView, at: indexPath)
     let download = fetchedResultsController.getWrappedEntity(at: indexPath)
     if let playable = download.element as? AbstractPlayable {
       cell.display(

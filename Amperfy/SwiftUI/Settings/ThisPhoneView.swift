@@ -220,7 +220,7 @@ import SwiftUI
 
   // MARK: - BiggestRow
 
-  /// One album on the phone: its cover, title, "artist · n songs", and its size.
+  /// One album on the phone, on the record row: its cover, its name, the artist, and its size.
   private struct BiggestRow: View {
     let album: DeviceOwnershipManager.OnPhoneAlbum
     @ObservedObject
@@ -229,44 +229,13 @@ import SwiftUI
     @State
     private var coverPath: String?
 
-    private var subtitle: String {
-      let songs = album.tracks == 1 ? "1 song" : "\(album.tracks) songs"
-      return album.artist.isEmpty ? songs : "\(album.artist) · \(songs)"
-    }
-
     var body: some View {
-      VStack(spacing: 0) {
-        HStack(spacing: 12) {
-          DeviceCoverView(
-            path: coverPath,
-            title: album.name,
-            side: 48,
-            radius: CassetteRadius.artworkRow
-          )
-          .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(album.name)
-              .font(.cassetteDisplay(size: 17, weight: .semibold))
-              .foregroundStyle(Color.cassette(.textPrimary))
-              .lineLimit(1)
-            Text(subtitle)
-              .font(.cassette(.cardSubtitle))
-              .foregroundStyle(Color.cassette(.textSecondary))
-              .lineLimit(1)
-          }
-          Spacer(minLength: 8)
-          Text(DeviceFormat.size(album.bytes))
-            .font(.cassette(.caption))
-            .foregroundStyle(Color.cassette(.textSecondary))
-        }
-        .padding(.vertical, 8)
-        Rectangle()
-          .fill(Color.cassette(.textPrimary).opacity(0.08))
-          .frame(height: 0.5)
-      }
-      .padding(.horizontal, 20)
-      .background(Color.cassette(.surfaceBase))
-      .accessibilityElement(children: .combine)
+      RecordRow(
+        name: album.name,
+        line: album.artist.isEmpty ? (album.tracks == 1 ? "1 song" : "\(album.tracks) songs") : album.artist,
+        figure: DeviceFormat.size(album.bytes),
+        coverPath: coverPath
+      )
       .task(id: album.albumId) {
         coverPath = model.coverPath(albumId: album.albumId)
       }

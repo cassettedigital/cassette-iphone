@@ -140,9 +140,9 @@ class QueueVC: UIViewController {
 
 extension QueueVC: UITableViewDelegate, UITableViewDataSource {
   func setupTableView() {
-    tableView?.register(nibName: PlayableTableCell.typeName)
-    tableView?.rowHeight = PlayableTableCell.rowHeight
-    tableView?.estimatedRowHeight = PlayableTableCell.rowHeight
+    tableView?.register(cellClass: TrackRowCell.self)
+    tableView?.rowHeight = TrackRowCell.rowHeight
+    tableView?.estimatedRowHeight = TrackRowCell.rowHeight
     tableView?.backgroundColor = .clear
     tableView?.sectionHeaderTopPadding = 0.0
   }
@@ -176,7 +176,7 @@ extension QueueVC: UITableViewDelegate, UITableViewDataSource {
     player.queueEdited(by: self) // BUG-1031
   }
 
-  func convertCellViewToPlayerIndex(cell: PlayableTableCell) -> PlayerIndex? {
+  func convertCellViewToPlayerIndex(cell: TrackRowCell) -> PlayerIndex? {
     guard let indexPath = tableView?.indexPath(for: cell),
           let playerIndex = PlayerIndex.create(from: indexPath) else { return nil }
     return playerIndex
@@ -248,7 +248,7 @@ extension QueueVC: UITableViewDelegate, UITableViewDataSource {
     let sectionCategors = PlayerSectionCategory(rawValue: indexPath.section)
     switch sectionCategors {
     case .contextNext, .contextPrev, .none, .userQueue:
-      return PlayableTableCell.rowHeight
+      return TrackRowCell.rowHeight
     default:
       return 0
     }
@@ -260,7 +260,7 @@ extension QueueVC: UITableViewDelegate, UITableViewDataSource {
     }
     switch PlayerSectionCategory(rawValue: indexPath.section) {
     case .contextNext, .contextPrev, .userQueue:
-      let cell: PlayableTableCell = tableView.dequeueCell(for: tableView, at: indexPath)
+      let cell: TrackRowCell = tableView.dequeueCell(for: tableView, at: indexPath)
 
       guard let playerIndex = PlayerIndex.create(from: indexPath),
             let playable = player.getPlayable(at: playerIndex)
@@ -343,7 +343,7 @@ extension QueueVC: UITableViewDelegate, UITableViewDataSource {
     guard let identifier = configuration.identifier as? String,
           let tvPreviewInfo = TableViewPreviewInfo.create(fromIdentifier: identifier),
           let indexPath = tvPreviewInfo.indexPath,
-          let cell = tableView?.cellForRow(at: indexPath) as? PlayableTableCell
+          let cell = tableView?.cellForRow(at: indexPath) as? TrackRowCell
     else { return nil }
 
     let parameters = UIPreviewParameters()

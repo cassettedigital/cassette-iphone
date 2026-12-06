@@ -260,7 +260,7 @@ final class DetailScreenChrome {
     if tintsTrackNumbers, let tableView = host?.tableView {
       // In place: a reload would restart the playing row's waveform, and
       // reconfigureRows is the wrong tool on this diffable table.
-      for case let cell as PlayableTableCell in tableView.visibleCells {
+      for case let cell as TrackRowCell in tableView.visibleCells {
         cell.setTrackNumberColor(tint.text)
       }
     }

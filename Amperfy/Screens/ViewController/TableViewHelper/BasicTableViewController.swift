@@ -261,6 +261,7 @@ class BasicTableViewController: KeyCommandTableViewController, ListScreenChrome 
   override func viewDidLoad() {
     super.viewDidLoad()
     tableView.keyboardDismissMode = .onDrag
+    tableView.register(LetterHeadView.self, forHeaderFooterViewReuseIdentifier: LetterHeadView.reuseIdentifier)
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -283,27 +284,17 @@ class BasicTableViewController: KeyCommandTableViewController, ListScreenChrome 
     updateSearchResults(for: searchController)
   }
 
-  override func tableView(
-    _ tableView: UITableView,
-    willDisplayHeaderView view: UIView,
-    forSection section: Int
-  ) {
-    // cassette Patch 015: every table section header (Library, Search,
-    // Playlists, etc.) gets the Cassette display face + warm ink colour.
-    // Done at willDisplay so we don't have to override
-    // viewForHeaderInSection in every subclass.
-    if let header = view as? UITableViewHeaderFooterView {
-      var config = header.defaultContentConfiguration()
-      config.text = header.textLabel?.text ?? config.text
-      // cassette Patch 032: section header routes through .sectionLabel
-      // (13pt bold display, uppercased here). 13pt matches iOS section-
-      // header conventions (Settings.app, Music.app sidebar).
-      config.textProperties.font = UIFont.cassette(.sectionLabel)
-      config.textProperties.color = UIColor.cassette(.textSecondary)
-      config.textProperties.transform = .uppercase
-      header.contentConfiguration = config
-      header.contentView.backgroundColor = .clear
-    }
+  /// Every list's section head (a letter, "5 Stars", a year, a genre page's ALBUMS) is the one
+  /// letter head (LetterHeadView, design wave 7), drawn from the list's section title. A list that
+  /// draws its own head overrides this.
+  override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+    guard let title = self.tableView(tableView, titleForHeaderInSection: section), !title.isEmpty,
+          let head = tableView.dequeueReusableHeaderFooterView(
+            withIdentifier: LetterHeadView.reuseIdentifier
+          ) as? LetterHeadView
+    else { return nil }
+    head.show(title)
+    return head
   }
 
   override func tableView(_ tableView: UITableView, willBeginEditingRowAt indexPath: IndexPath) {
@@ -539,7 +530,7 @@ class BasicTableViewController: KeyCommandTableViewController, ListScreenChrome 
             }
             self.appDelegate.storage.main.library.deleteCache(of: actionContext.playables)
             self.appDelegate.storage.main.saveContext()
-            if let cell = self.tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+            if let cell = self.tableView.cellForRow(at: indexPath) as? TrackRowCell {
               cell.refresh()
             }
           }))
@@ -589,7 +580,7 @@ class BasicTableViewController: KeyCommandTableViewController, ListScreenChrome 
             } catch {
               self.appDelegate.eventLogger.report(topic: "Toggle Favorite", error: error)
             }
-            if let cell = self.tableView.cellForRow(at: indexPath) as? PlayableTableCell {
+            if let cell = self.tableView.cellForRow(at: indexPath) as? TrackRowCell {
               cell.refresh()
             }
           }
