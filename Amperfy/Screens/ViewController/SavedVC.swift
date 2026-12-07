@@ -557,6 +557,7 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
   private let table = UITableView(frame: .zero, style: .plain)
   private let header = UIView()
   private let headerStack = UIStackView()
+  private let pageTitle = UILabel()
   private let ownership = UISegmentedControl(items: ["Yours", "Not yours"])
   private let what = UISegmentedControl(items: ["Songs", "Records"])
   private let playRow = UIStackView()
@@ -590,6 +591,8 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     // room under the last row, so it never ends pressed against the floating player and tabs
     table.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 32))
     view.addSubview(table)
+    // the list the tab bar watches as it scrolls (Library forwards it from its places)
+    setContentScrollView(table, for: .bottom)
     NSLayoutConstraint.activate([
       table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -614,19 +617,26 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
     sizeHeader()
   }
 
+  /// One of Library's places: Library's title menu names the page ("Saved"), so the page's own
+  /// title steps aside, as on Library's other places.
+  override func didMove(toParent parent: UIViewController?) {
+    super.didMove(toParent: parent)
+    pageTitle.isHidden = parent is LibraryContainerVC
+    sizeHeader()
+  }
+
   // MARK: The head: title, the two switches, Play and Shuffle
 
   private func buildHeader() {
-    let title = UILabel()
-    title.attributedText = NSAttributedString.cassette(
+    pageTitle.attributedText = NSAttributedString.cassette(
       savedSongsOnly ? "Saved songs" : "Saved", .pageTitle, color: UIColor.cassette(.textPrimary)
     )
-    title.accessibilityTraits = .header
+    pageTitle.accessibilityTraits = .header
     headerStack.axis = .vertical
     headerStack.spacing = 10
     headerStack.translatesAutoresizingMaskIntoConstraints = false
-    headerStack.addArrangedSubview(title)
-    headerStack.setCustomSpacing(16, after: title)
+    headerStack.addArrangedSubview(pageTitle)
+    headerStack.setCustomSpacing(16, after: pageTitle)
     if !savedSongsOnly {
       for control in [ownership, what] {
         control.backgroundColor = UIColor.cassette(.surfaceSunken)
@@ -837,10 +847,12 @@ final class SavedItemCell: UITableViewCell {
 // MARK: - The player's way in
 
 extension PopupPlayerVC {
-  /// Long-pressing the player's bookmark opens Saved, in the Library tab with the player closed.
+  /// Long-pressing the player's bookmark opens Saved, with the player closed: Library's Saved place,
+  /// the same page a person reaches from Library's places (the only way into Saved from outside it).
   func openSaved() {
-    guard let info = appDelegate.storage.settings.accounts.active else { return }
-    let account = appDelegate.storage.main.library.getAccount(info: info)
-    closePopupPlayerAndDisplayInLibraryTab(vc: SavedVC(account: account))
+    guard let host = AppDelegate.mainWindowHostVC else { return }
+    host.visualizePopupPlayer(direction: .close, animated: true) {
+      host.switchToLibrary(category: .saved)
+    }
   }
 }

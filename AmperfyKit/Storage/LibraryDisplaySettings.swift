@@ -49,6 +49,9 @@ public enum LibraryDisplayType: Int, CaseIterable, Sendable, Codable {
   case newestAlbums = 12
   case recentAlbums = 13
   case radios = 14
+  // cassette (Saved off Home, 2026-12-07): Saved, one of the phone's Library places, right after
+  // Playlists (the founder: "I could see a section for 'saved' in the library").
+  case saved = 15
 
   public static func createByDisplayName(name: String) -> LibraryDisplayType? {
     .allCases.first {
@@ -86,6 +89,8 @@ public enum LibraryDisplayType: Int, CaseIterable, Sendable, Codable {
       return "Recently Played Albums"
     case .radios:
       return "Radio"
+    case .saved:
+      return "Saved"
     }
   }
 
@@ -119,6 +124,8 @@ public enum LibraryDisplayType: Int, CaseIterable, Sendable, Codable {
       return UIImage.albumRecent
     case .radios:
       return UIImage.radio
+    case .saved:
+      return CassetteIcon.bookmark.uiImage
     }
   }
 
@@ -140,7 +147,7 @@ public enum LibraryDisplayType: Int, CaseIterable, Sendable, Codable {
     case .radios:
       return UIImage.lucideRadio
     case .directories, .downloads, .favoriteAlbums,
-         .favoriteArtists, .favoriteSongs, .podcasts:
+         .favoriteArtists, .favoriteSongs, .podcasts, .saved:
       return image
     }
   }
@@ -164,7 +171,7 @@ public enum LibraryDisplayType: Int, CaseIterable, Sendable, Codable {
     // cassette (audit ICO-1): genres is a Lucide glyph like the other library types; its
     // SF "guitars" outline made the tab change icon family on selection.
     case .albums, .artists, .genres, .newestAlbums, .playlists, .podcasts,
-         .radios, .recentAlbums, .songs:
+         .radios, .recentAlbums, .songs, .saved:
       return image
     }
   }
@@ -188,12 +195,16 @@ public struct LibraryDisplaySettings: Sendable, Codable {
   // LibraryDisplayType enum cases + segue factories are kept (Codable +
   // exhaustive switches); this hard-hides them from every non-CarPlay browse
   // surface. Re-enable is a one-line revert.
+  //
+  // cassette (Saved off Home, 2026-12-07): Saved is a place in the phone's Library dropdown only;
+  // the Mac's sidebar and the edit picker take it in their own round.
   private static let hiddenBrowseTypes: Set<LibraryDisplayType> = [
     .podcasts,
     .directories,
     .favoriteSongs,
     .favoriteAlbums,
     .favoriteArtists,
+    .saved,
   ]
 
   public var inUse: [LibraryDisplayType] {

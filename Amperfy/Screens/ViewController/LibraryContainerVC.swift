@@ -54,11 +54,15 @@ final class LibraryContainerVC: UIViewController {
   /// 2026-10-31 (the founder): Radio stays in Library, right after Playlists, not a tab of its
   /// own: "plenty of folks won't use the radio, others will treat radio like their own little
   /// playlist".
+  /// 2026-12-07 (the founder): Saved is a place here too, right after Playlists, shown even with
+  /// nothing saved so a person learns where saves go (the page's own empty look covers that).
+  /// Nothing you don't own joins Artists, Albums or Songs: Saved holds it.
   private static let dropdownCategories: [LibraryDisplayType] = [
     .artists,
     .albums,
     .songs,
     .playlists,
+    .saved,
     .radios,
     .genres,
   ]
