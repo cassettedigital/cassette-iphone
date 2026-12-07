@@ -256,15 +256,14 @@ private struct PlayKeyRepresentable: UIViewRepresentable {
 
 /// PlayerTransport's side key: a bare glyph in the ink, in a round box (`PlayerDisc.sideKey`),
 /// squeezing to 0.92 while pressed and dimming to `Opacity.disabled` when it can't act. Previous,
-/// Next, the 10-second keys and a station's album key are all this key; its job picks the glyph:
-/// the transport's own (`PlayerDisc.side`), or the 10-second keys' smaller one (`IconSize.control`),
-/// so five keys keep their air on the narrowest phone.
+/// Next, the 10-second keys and a station's album key are all this key; its job picks the glyph and
+/// the box: the transport's own (`PlayerDisc.side` in `PlayerDisc.sideKey`), or the 10-second keys'
+/// smaller ones (`IconSize.control` in `Control.touch`), so five keys keep their air on the
+/// narrowest phone.
 @MainActor
 public final class CassetteTransportKey: UIButton {
   typealias Player = CassetteKitTokens.Component.PlayerDisc
 
-  /// The key's box, the website's `.side`.
-  public static let box: CGFloat = Player.sideKey
   /// The pressed squeeze (the website's `.side:active`).
   static let pressedScale: CGFloat = 0.92
 
@@ -272,7 +271,8 @@ public final class CassetteTransportKey: UIButton {
   public enum Job: Sendable {
     /// Previous, Next and a station's album key: the transport's glyph (`PlayerDisc.side`).
     case side
-    /// The 10-second keys: a control's glyph (`IconSize.control`).
+    /// The 10-second keys: a control's glyph (`IconSize.control`) in the platform's touch
+    /// (`Control.touch`), so five keys leave room either side of Play on a small phone.
     case skip
 
     public var glyphSize: CGFloat {
@@ -281,15 +281,25 @@ public final class CassetteTransportKey: UIButton {
       case .skip: CassetteKitTokens.IconSize.control
       }
     }
+
+    /// Its box: the website's `.side` for Previous and Next, a touch for the 10-second keys.
+    public var box: CGFloat {
+      switch self {
+      case .side: Player.sideKey
+      case .skip: CassetteKitTokens.Control.touch
+      }
+    }
   }
 
   public let job: Job
   /// Its glyph.
   public var glyphSize: CGFloat { job.glyphSize }
+  /// Its box.
+  public var box: CGFloat { job.box }
 
   public init(job: Job = .side) {
     self.job = job
-    super.init(frame: CGRect(x: 0, y: 0, width: Self.box, height: Self.box))
+    super.init(frame: CGRect(x: 0, y: 0, width: job.box, height: job.box))
     var config = UIButton.Configuration.plain()
     config.contentInsets = .zero
     config.background = .clear()
@@ -310,7 +320,7 @@ public final class CassetteTransportKey: UIButton {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override public var intrinsicContentSize: CGSize {
-    CGSize(width: Self.box, height: Self.box)
+    CGSize(width: box, height: box)
   }
 
   /// A glyph the kit draws (a record): drawn into the key's glyph box. A system symbol goes through

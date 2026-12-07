@@ -87,12 +87,17 @@ class PlayerControlView: UIView {
   weak var optionsButton: UIButton!
 
   /// The transport (round 7b): the kit's PlayerTransport through the key row's transport form. Its
-  /// keys sit in fixed slots spread evenly across the scrubber's width, Play always in the middle; a
-  /// key hidden for a moment (Previous and Next on a station) leaves its slot empty, and the 10-second
-  /// keys' slots come and go only with their setting. The nib's own keys leave the view; its
-  /// transport stack stays as the row's vertical anchor. Set once.
+  /// keys sit in fixed slots spread evenly across the row, Play always in the middle; a key hidden
+  /// for a moment (Previous and Next on a station) leaves its slot empty, and the 10-second keys'
+  /// slots come and go only with their setting. Three keys spread across the scrubber's width; with
+  /// the 10-second keys, five spread across the sheet's whole width, as the transport did before
+  /// round 7b, so Previous and Next keep their room from Play on a small phone. The nib's own keys
+  /// leave the view; its transport stack stays as the row's vertical anchor. Set once.
   private var didSetupCassetteTransportLayout = false
   private let transportRow = CassetteKeyRow(form: .transport)
+  /// The row's two spans: the scrubber's width (the view's margins), or the sheet's whole width.
+  private var transportScrubberSpan = [NSLayoutConstraint]()
+  private var transportSheetSpan = [NSLayoutConstraint]()
   /// Play, Pause or Stop: the kit's PlayKey at the player's job.
   private let playKey = CassettePlayKey(job: .player)
   private let previousKey = CassetteTransportKey()
@@ -280,9 +285,9 @@ class PlayerControlView: UIView {
   func volumeButtonPressed(_ sender: Any) {}
 
   /// Round 7b: the nib's five keys leave the view for the kit's parts in the key row's transport
-  /// form, as wide as the scrubber above it (the view's margins). The nib's now-empty transport
-  /// stack stays in the hierarchy as the row's vertical anchor, so the time row above and the
-  /// AirPlay and queue row below keep their spacing.
+  /// form, as wide as the scrubber above it or the whole sheet (refreshTransportSlots). The nib's
+  /// now-empty transport stack stays in the hierarchy as the row's vertical anchor, so the time row
+  /// above and the AirPlay and queue row below keep their spacing.
   private func setupCassetteTransportLayout() {
     guard !didSetupCassetteTransportLayout else { return }
     guard let transportStack = playButton.superview else { return }
@@ -315,9 +320,15 @@ class PlayerControlView: UIView {
     stationAlbumKey.isHidden = true
 
     addSubview(transportRow)
-    NSLayoutConstraint.activate([
+    transportScrubberSpan = [
       transportRow.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
       transportRow.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+    ]
+    transportSheetSpan = [
+      transportRow.leadingAnchor.constraint(equalTo: leadingAnchor),
+      transportRow.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ]
+    NSLayoutConstraint.activate([
       transportRow.centerYAnchor.constraint(equalTo: transportStack.centerYAnchor),
       transportRow.heightAnchor.constraint(equalToConstant: CassettePlayKey.Job.player.face),
     ])
@@ -325,11 +336,14 @@ class PlayerControlView: UIView {
   }
 
   /// The transport's slots: Previous, Play and Next (Next's slot shared with a station's album key),
-  /// and the 10-second keys outside them while their setting is on.
+  /// and the 10-second keys outside them while their setting is on, when the row takes the sheet's
+  /// whole width.
   private func refreshTransportSlots() {
     let hasSkipSlots = appDelegate.storage.settings.user.isShowMusicPlayerSkipButtons
     guard hasSkipSlots != transportHasSkipSlots else { return }
     transportHasSkipSlots = hasSkipSlots
+    NSLayoutConstraint.deactivate(hasSkipSlots ? transportScrubberSpan : transportSheetSpan)
+    NSLayoutConstraint.activate(hasSkipSlots ? transportSheetSpan : transportScrubberSpan)
     let middle: [[UIView]] = [[previousKey], [playKey], [nextKey, stationAlbumKey]]
     transportRow.setSlots(hasSkipSlots ? [[skipBackwardKey]] + middle + [[skipForwardKey]] : middle)
   }

@@ -79,29 +79,35 @@ final class CassettePlayerPartsTest: XCTestCase {
   // MARK: The transport
 
   func testTransportKeepsPlayInTheMiddle() {
-    let side = CassetteTransportKey.box
+    let side = CassetteTransportKey.Job.side.box
     let play = CassettePlayKey.Job.player.face
     XCTAssertEqual(side, K.Component.PlayerDisc.sideKey)
+    XCTAssertEqual(CassetteTransportKey().intrinsicContentSize, CGSize(width: side, height: side))
     XCTAssertEqual(CassetteTransportKey.Job.side.glyphSize, K.Component.PlayerDisc.side)
-    // the 10-second keys: the same box, a control's glyph
-    XCTAssertEqual(CassetteTransportKey.Job.skip.glyphSize, K.IconSize.control)
+    // the 10-second keys: a control's glyph in a touch's box
     let skip = CassetteTransportKey(job: .skip)
-    XCTAssertEqual(skip.intrinsicContentSize, CGSize(width: side, height: side))
+    XCTAssertEqual(skip.box, K.Control.touch)
+    XCTAssertEqual(skip.intrinsicContentSize, CGSize(width: K.Control.touch, height: K.Control.touch))
     XCTAssertEqual(skip.glyphSize, K.IconSize.control)
-    // the scrubber's width on each phone (the margins either side)
-    for width in widths.map({ $0 - 2 * 25 }) {
-      for slots in [[side, play, side], [side, side, play, side, side]] {
-        let centres = CassetteKeyRow.transportCentres(width: width, slotWidths: slots)
-        XCTAssertEqual(centres[slots.count / 2], width / 2, accuracy: 0.001)
-        // space-evenly: the same room before, between and after the keys
-        let lefts = zip(centres, slots).map { $0 - $1 / 2 }
-        let rights = zip(centres, slots).map { $0 + $1 / 2 }
-        let room = lefts[0]
-        for i in 1 ..< slots.count {
-          XCTAssertEqual(lefts[i] - rights[i - 1], room, accuracy: 0.001)
-        }
-        XCTAssertEqual(width - rights[slots.count - 1], room, accuracy: 0.001)
+    // three keys spread across the scrubber's width (the margins either side); with the 10-second
+    // keys, five spread across the sheet's whole width
+    let rows: [(width: CGFloat, slots: [CGFloat])] = widths.flatMap { width in [
+      (width - 2 * 25, [side, play, side]),
+      (width, [skip.box, side, play, side, skip.box]),
+    ] }
+    for (width, slots) in rows {
+      let centres = CassetteKeyRow.transportCentres(width: width, slotWidths: slots)
+      XCTAssertEqual(centres[slots.count / 2], width / 2, accuracy: 0.001)
+      // space-evenly: the same room before, between and after the keys
+      let lefts = zip(centres, slots).map { $0 - $1 / 2 }
+      let rights = zip(centres, slots).map { $0 + $1 / 2 }
+      let room = lefts[0]
+      for i in 1 ..< slots.count {
+        XCTAssertEqual(lefts[i] - rights[i - 1], room, accuracy: 0.001)
       }
+      XCTAssertEqual(width - rights[slots.count - 1], room, accuracy: 0.001)
+      // Previous's and Next's boxes keep at least 16 from Play's face on every phone
+      XCTAssertGreaterThanOrEqual(room, 16)
     }
     // a key hidden for a moment keeps its slot: Play does not move
     let row = CassetteKeyRow(form: .transport)
