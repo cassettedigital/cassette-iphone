@@ -315,6 +315,15 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertEqual(when("2026-11-27T18:00:00Z"), .earlier)
   }
 
+  func testSavedSongsShowsInPlaylistsFromAMadeForYouPlaylistsBar() {
+    // the website's MIX_MIN_SONGS (apps/cassette/src/lib/taste/made-for-you.ts:302)
+    XCTAssertEqual(CassetteSavedRead.savedSongsPlaylistMinimum, 15)
+    XCTAssertFalse(CassetteSavedRead.showsSavedSongsPlaylist(holding: 0))
+    XCTAssertFalse(CassetteSavedRead.showsSavedSongsPlaylist(holding: 14), "14 hides")
+    XCTAssertTrue(CassetteSavedRead.showsSavedSongsPlaylist(holding: 15), "15 shows")
+    XCTAssertTrue(CassetteSavedRead.showsSavedSongsPlaylist(holding: 40))
+  }
+
   func testAnOlderReadWithPilesIsTheSameOneList() throws {
     let json = """
     {"version":2,"total":2,"piles":[

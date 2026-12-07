@@ -274,8 +274,9 @@ class PlaylistsVC: SingleSnapshotFetchedResultsTableViewController<PlaylistMO> {
   // MARK: Saved songs
 
   /// Round Save (the founder, 12-05): "Saved songs" pinned first, your own saved songs, the same
-  /// list as Saved › Yours › Songs. Shown while there are any. It is the playlist row with the
-  /// bookmark tile.
+  /// list as Saved › Yours › Songs. Shown from 15 songs, a made-for-you playlist's bar
+  /// (`CassetteSavedRead.savedSongsPlaylistMinimum`, the founder 12-07). It is the playlist row with
+  /// the bookmark tile.
   private lazy var savedSongsRow: PlaylistRowCell.Row = {
     let row = PlaylistRowCell.Row(frame: .zero)
     row.addAction(UIAction { [weak self] _ in
@@ -293,7 +294,7 @@ class PlaylistsVC: SingleSnapshotFetchedResultsTableViewController<PlaylistMO> {
 
   private func showSavedSongs() {
     let count = CassetteSaves.shared.read.yourSongs.count
-    guard count > 0 else {
+    guard CassetteSavedRead.showsSavedSongsPlaylist(holding: count) else {
       if tableView.tableHeaderView === savedSongsRow { tableView.tableHeaderView = nil }
       return
     }

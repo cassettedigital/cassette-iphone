@@ -929,11 +929,11 @@ extension CarPlaySceneDelegate {
 
   /// "Saved songs", pinned first in Playlists: your own saved songs on this phone, newest first,
   /// the same list as Saved › Yours › Songs. Opens like a playlist: Play/Shuffle, then its songs.
-  /// nil while there are none.
+  /// nil below the phone's bar (`CassetteSavedRead.savedSongsPlaylistMinimum`, 15 songs).
   func createSavedSongsRow() -> CPListItem? {
     guard let account = activeAccount else { return nil }
     let songs = OneTapPlay.playables(SavedActions.savedSongs(account: account))
-    guard !songs.isEmpty else { return nil }
+    guard CassetteSavedRead.showsSavedSongsPlaylist(holding: songs.count) else { return nil }
     let row = CPListItem(
       text: "Saved songs",
       detailText: songs.count == 1 ? "1 song" : "\(songs.count) songs",

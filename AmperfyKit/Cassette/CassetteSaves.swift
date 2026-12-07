@@ -39,6 +39,17 @@ public struct CassetteSavedRead: Sendable, Equatable {
 
   /// Artists is a choice only when one is saved.
   public var hasArtists: Bool { saves.contains { $0.kind == "artist" } }
+
+  /// The fewest songs "Saved songs" holds before Playlists shows it (on the phone and in the car): the
+  /// bar a made-for-you playlist must clear to be shown, the website's `MIX_MIN_SONGS`
+  /// (apps/cassette/src/lib/taste/made-for-you.ts:302). A product rule, not a kit size. Below it, your
+  /// saved songs play from Library's Saved place (Yours, Songs).
+  public static let savedSongsPlaylistMinimum = 15
+
+  /// Whether "Saved songs" shows in Playlists while it holds `count` songs.
+  public static func showsSavedSongsPlaylist(holding count: Int) -> Bool {
+    count >= savedSongsPlaylistMinimum
+  }
 }
 
 extension CassetteSavedRead: Codable {
