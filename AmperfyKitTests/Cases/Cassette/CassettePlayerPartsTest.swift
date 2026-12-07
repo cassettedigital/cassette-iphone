@@ -195,6 +195,43 @@ final class CassettePlayerPartsTest: XCTestCase {
 
   // MARK: Up Next's heads and the THEN card
 
+  func testLiveMarkKeepsItsAirInALabel() throws {
+    XCTAssertEqual(CassetteScrubber.liveDot, 8)
+    XCTAssertEqual(CassetteScrubber.liveGap, 6)
+    // what a label draws, at one pixel a point: the dot's ink, then the air, then LIVE's L
+    let label = UILabel()
+    label.attributedText = CassetteScrubber.liveWords(font: .systemFont(ofSize: 12), color: .black, kern: 1)
+    label.sizeToFit()
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = false
+    let image = UIGraphicsImageRenderer(size: label.bounds.size, format: format).image { context in
+      label.layer.render(in: context.cgContext)
+    }
+    let cg = try XCTUnwrap(image.cgImage)
+    let width = cg.width, height = cg.height
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let space = CGColorSpaceCreateDeviceRGB()
+    let drawn = try XCTUnwrap(CGContext(
+      data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    drawn.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let inked = (0 ..< width).map { x in (0 ..< height).contains { y in pixels[(y * width + x) * 4 + 3] > 127 } }
+    var runs = [(start: Int, end: Int)]()
+    for (x, ink) in inked.enumerated() where ink {
+      if let last = runs.last, last.end == x - 1 { runs[runs.count - 1].end = x } else { runs.append((x, x)) }
+    }
+    XCTAssertGreaterThanOrEqual(runs.count, 2)
+    let dot = runs[0], letter = runs[1]
+    let dotWidth = Double(dot.end - dot.start + 1)
+    let air = Double(letter.start - dot.end - 1)
+    print("live mark: dot \(dotWidth), air \(air)")
+    XCTAssertEqual(dotWidth, 8, accuracy: 1, "the 8 dot")
+    // the 6 of air (the L's own side bearing may add a point)
+    XCTAssertEqual(air, 6, accuracy: 1.5, "the air between the dot and LIVE")
+  }
+
   func testUpNextHeadsAndThenCard() {
     // the heads sit at the heading's side, over the rows' pictures
     XCTAssertEqual(CassetteHeading.sideInset, K.Component.Heading.side)

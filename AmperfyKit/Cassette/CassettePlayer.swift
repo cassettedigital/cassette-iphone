@@ -631,4 +631,28 @@ public enum CassetteScrubber {
   public static func line(in bounds: CGRect, track: CGFloat) -> CGRect {
     CGRect(x: bounds.minX, y: bounds.midY - track / 2, width: bounds.width, height: track)
   }
+
+  /// A station's mark where the times stand (the kit's `.scrubLive`): an 8 dot, 6 of air, then LIVE.
+  /// Typed once, here, as the kit types them (kit.module.css `.scrubLive`, `gap: 6px`, `::before` 8px).
+  public static let liveDot: CGFloat = 8
+  public static let liveGap: CGFloat = 6
+
+  /// LIVE after its dot, in `font` and `color`, tracked `kern`. The air is drawn into the dot's own
+  /// attachment, the dot at its start: a label keeps no kern on an attachment, so kern there drew none.
+  public static func liveWords(font: UIFont, color: UIColor, kern: CGFloat) -> NSAttributedString {
+    let box = CGSize(width: liveDot + liveGap, height: liveDot)
+    let dot = UIGraphicsImageRenderer(size: box).image { _ in
+      color.setFill()
+      UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: liveDot, height: liveDot)).fill()
+    }
+    let attachment = NSTextAttachment(image: dot)
+    attachment.bounds = CGRect(x: 0, y: (font.capHeight - liveDot) / 2, width: box.width, height: box.height)
+    let words = NSMutableAttributedString(attachment: attachment)
+    words.append(NSAttributedString(string: "LIVE", attributes: [
+      .font: font,
+      .foregroundColor: color,
+      .kern: kern,
+    ]))
+    return words
+  }
 }

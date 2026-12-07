@@ -505,23 +505,11 @@ class PlayerUIHandler: NSObject {
   /// A station's word where the times stand (the kit's `.scrubLive`): an 8 dot, 6 of air, then LIVE in
   /// the metadata role's capitals, tracked as the meta role is, all in the live orange.
   static var liveWords: NSAttributedString {
-    let accent = UIColor.cassette(.accentProgress)
-    let font = UIFont.cassette(.metadata)
-    let side: CGFloat = 8
-    let dot = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-      accent.setFill()
-      UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).fill()
-    }
-    let attachment = NSTextAttachment(image: dot)
-    attachment.bounds = CGRect(x: 0, y: (font.capHeight - side) / 2, width: side, height: side)
-    let words = NSMutableAttributedString(attachment: attachment)
-    words.addAttribute(.kern, value: 6, range: NSRange(location: 0, length: words.length))
-    words.append(NSAttributedString(string: "LIVE", attributes: [
-      .font: font,
-      .foregroundColor: accent,
-      .kern: CassetteTextStyle.meta.kern,
-    ]))
-    return words
+    CassetteScrubber.liveWords(
+      font: UIFont.cassette(.metadata),
+      color: UIColor.cassette(.accentProgress),
+      kern: CassetteTextStyle.meta.kern
+    )
   }
 
   /// The song's length in whole seconds, when there is a song with a known length.
