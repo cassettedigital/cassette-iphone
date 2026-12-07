@@ -1,0 +1,220 @@
+//
+//  CassettePlayerPartsTest.swift
+//  AmperfyKitTests
+//
+//  Cassette fork, design wave 7 (round 7b, Now Playing): the player's parts read the shared kit
+//  (`CassetteKitTokens`). The PlayKey's face, hit and glyph for each job; the transport keeps Play in the
+//  middle with keys hidden; the mode keys say the kit's words for each state; the scrubber and the mini
+//  line read Scrubber and MiniScrubber and write the kit's times; the heads sit at `Heading.side`; the
+//  THEN card's corner is `Radius.card` and its picture is at the gutter; the Chip reads `Control.chip`.
+//
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+
+@testable import AmperfyKit
+import UIKit
+import XCTest
+
+@MainActor
+final class CassettePlayerPartsTest: XCTestCase {
+  typealias K = CassetteKitTokens
+
+  /// The SE (the narrowest iPhone) and the iPhone 17.
+  private let widths: [CGFloat] = [375, 402]
+
+  // MARK: PlayKey
+
+  func testPlayKeyJobsReadTheKit() {
+    let jobs: [(CassettePlayKey.Job, CGFloat, CGFloat)] = [
+      (.player, K.Control.player, 34),
+      (.card, K.Control.card, 18),
+      (.row, K.Control.row, 15),
+    ]
+    for (job, face, glyph) in jobs {
+      XCTAssertEqual(job.face, face)
+      XCTAssertEqual(
+        CassettePlayKey.glyphSize(for: job),
+        (face * K.Component.PlayDisc.glyphRatio).rounded()
+      )
+      XCTAssertEqual(CassettePlayKey.glyphSize(for: job), glyph)
+      let key = CassettePlayKey(job: job)
+      XCTAssertEqual(key.intrinsicContentSize, CGSize(width: face, height: face))
+      // the touch reaches at least the kit's hit, however small the face
+      key.frame = CGRect(x: 0, y: 0, width: face, height: face)
+      let reach = max(face, K.Component.PlayDisc.hit) / 2 - 0.5
+      XCTAssertTrue(key.point(inside: CGPoint(x: face / 2 + reach, y: face / 2), with: nil))
+      XCTAssertTrue(key.point(inside: CGPoint(x: face / 2, y: face / 2 - reach), with: nil))
+      XCTAssertFalse(key.point(inside: CGPoint(x: face / 2 + reach + 2, y: face / 2), with: nil))
+    }
+    XCTAssertEqual(CassettePlayKey.hit, K.Component.PlayDisc.hit)
+  }
+
+  func testPlayKeyNudgeAndStates() {
+    // the play triangle sits right of centre by about 8% of its glyph, in half points
+    XCTAssertEqual(CassettePlayKey.playNudge(for: .row), 1)
+    XCTAssertEqual(CassettePlayKey.playNudge(for: .card), 1.5)
+    XCTAssertEqual(CassettePlayKey.playNudge(for: .player), 2.5)
+    // VoiceOver hears it selected only while the music plays (pause, or stop on a station)
+    let key = CassettePlayKey(job: .card)
+    XCTAssertFalse(key.accessibilityTraits.contains(.selected))
+    key.glyph = .pause
+    XCTAssertTrue(key.accessibilityTraits.contains(.selected))
+    key.glyph = .stop
+    XCTAssertTrue(key.accessibilityTraits.contains(.selected))
+    key.glyph = .play
+    XCTAssertFalse(key.accessibilityTraits.contains(.selected))
+  }
+
+  // MARK: The transport
+
+  func testTransportKeepsPlayInTheMiddle() {
+    let side = CassetteTransportKey.box
+    let play = CassettePlayKey.Job.player.face
+    XCTAssertEqual(side, K.Component.PlayerDisc.sideKey)
+    XCTAssertEqual(CassetteTransportKey.glyphSize, K.Component.PlayerDisc.side)
+    // the scrubber's width on each phone (the margins either side)
+    for width in widths.map({ $0 - 2 * 25 }) {
+      for slots in [[side, play, side], [side, side, play, side, side]] {
+        let centres = CassetteKeyRow.transportCentres(width: width, slotWidths: slots)
+        XCTAssertEqual(centres[slots.count / 2], width / 2, accuracy: 0.001)
+        // space-evenly: the same room before, between and after the keys
+        let lefts = zip(centres, slots).map { $0 - $1 / 2 }
+        let rights = zip(centres, slots).map { $0 + $1 / 2 }
+        let room = lefts[0]
+        for i in 1 ..< slots.count {
+          XCTAssertEqual(lefts[i] - rights[i - 1], room, accuracy: 0.001)
+        }
+        XCTAssertEqual(width - rights[slots.count - 1], room, accuracy: 0.001)
+      }
+    }
+    // a key hidden for a moment keeps its slot: Play does not move
+    let row = CassetteKeyRow(form: .transport)
+    let previous = CassetteTransportKey()
+    let next = CassetteTransportKey()
+    let key = CassettePlayKey(job: .player)
+    row.setSlots([[previous], [key], [next]])
+    // on its own, with no parent to place it, the row keeps the frame it is given
+    row.translatesAutoresizingMaskIntoConstraints = true
+    row.frame = CGRect(x: 0, y: 0, width: 325, height: play)
+    row.layoutIfNeeded()
+    let centre = key.center
+    previous.isHidden = true
+    next.isHidden = true
+    row.setNeedsLayout()
+    row.layoutIfNeeded()
+    XCTAssertEqual(key.center, centre)
+    XCTAssertEqual(key.center.x, 325 / 2, accuracy: 0.001)
+  }
+
+  // MARK: The mode keys
+
+  func testModeKeysSayTheKitsWords() {
+    XCTAssertTrue(CassetteModeKey.words(.shuffle, .off) == ("Shuffle", "off"))
+    XCTAssertTrue(CassetteModeKey.words(.shuffle, .on) == ("Shuffle", "on"))
+    XCTAssertTrue(CassetteModeKey.words(.repeat, .off) == ("Repeat", "off"))
+    XCTAssertTrue(CassetteModeKey.words(.repeat, .on) == ("Repeat", "all"))
+    XCTAssertTrue(CassetteModeKey.words(.repeat, .repeatOne) == ("Repeat", "this song"))
+    XCTAssertTrue(CassetteModeKey.words(.keepPlaying, .off) == ("Keep playing", "off"))
+    XCTAssertTrue(CassetteModeKey.words(.keepPlaying, .on) == ("Keep playing", "on"))
+    XCTAssertTrue(CassetteModeKey.words(.keepPlaying, .waiting) == (
+      "Keep playing",
+      "waiting while repeat is on"
+    ))
+    // a 44 to touch, the kit's row glyph, the toolbar's 4 between keys
+    XCTAssertEqual(CassetteModeKey.width, K.Control.row)
+    XCTAssertEqual(CassetteModeKey.side, K.Control.touch)
+    XCTAssertEqual(CassetteModeKey.glyphSize, K.IconSize.row)
+    XCTAssertEqual(CassetteKeyRow.toolbarGap, K.Space.xs)
+    let key = CassetteModeKey(.keepPlaying)
+    key.show(.waiting)
+    XCTAssertEqual(key.alpha, CassetteModeKey.waitingAlpha, accuracy: 0.001)
+    XCTAssertEqual(key.accessibilityValue, "waiting while repeat is on")
+    key.show(.on)
+    XCTAssertEqual(key.alpha, 1)
+    XCTAssertTrue(key.accessibilityTraits.contains(.selected))
+    XCTAssertFalse(key.isSelected)
+    // the toolbar is as wide as its shown keys
+    let row = CassetteKeyRow(form: .toolbar)
+    let keys = [CassetteModeKey(.shuffle), CassetteModeKey(.repeat), key]
+    row.setTools(keys)
+    XCTAssertEqual(row.intrinsicContentSize.width, 3 * K.Control.row + 2 * K.Space.xs)
+    keys[0].isHidden = true
+    row.toolsChanged()
+    XCTAssertEqual(row.intrinsicContentSize.width, 2 * K.Control.row + K.Space.xs)
+    // the touch reaches the full 44 across
+    key.frame = CGRect(x: 0, y: 0, width: K.Control.row, height: K.Control.touch)
+    XCTAssertTrue(key.point(inside: CGPoint(x: K.Control.row + 4.5, y: 22), with: nil))
+  }
+
+  // MARK: The scrubber and the mini line
+
+  func testScrubberReadsTheKit() {
+    XCTAssertEqual(CassetteScrubber.track, K.Component.Scrubber.track)
+    XCTAssertEqual(CassetteScrubber.hitExtra, K.Component.Scrubber.hitExtra)
+    XCTAssertEqual(CassetteScrubber.timesGap, K.Space.sm)
+    XCTAssertEqual(CassetteScrubber.miniTrack, K.Component.MiniScrubber.track)
+    XCTAssertEqual(CassetteScrubber.miniInset, K.Component.MiniScrubber.inset)
+    XCTAssertEqual(CassetteScrubber.heldScale, 1.75)
+    let line = CassetteScrubber.line(
+      in: CGRect(x: 0, y: 0, width: 300, height: 31),
+      track: CassetteScrubber.track
+    )
+    XCTAssertEqual(line.height, K.Component.Scrubber.track)
+    XCTAssertEqual(line.midY, 15.5)
+    // the kit's words: elapsed at the start, the time left with a plain hyphen at the end, en dashes
+    // while the length is unknown
+    XCTAssertEqual(CassetteScrubber.clock(83), "1:23")
+    XCTAssertEqual(CassetteScrubber.clock(4442), "74:02")
+    XCTAssertEqual(CassetteScrubber.left(at: 30, of: 213), "-3:03")
+    XCTAssertEqual(CassetteScrubber.left(at: 0, of: nil), "\u{2013}:\u{2013}\u{2013}")
+    XCTAssertEqual(CassetteScrubber.clock(nil), CassetteScrubber.unknown)
+    XCTAssertEqual(CassetteScrubber.unknown, "–:––")
+  }
+
+  // MARK: Up Next's heads and the THEN card
+
+  func testUpNextHeadsAndThenCard() {
+    // the heads sit at the heading's side, over the rows' pictures
+    XCTAssertEqual(CassetteHeading.sideInset, K.Component.Heading.side)
+    XCTAssertEqual(CassetteHeading.sideInset, CassetteRows.gutter)
+    XCTAssertEqual(CassetteRows.groupLabelInset, K.Component.Heading.side)
+    // the THEN card: the kit's card corner, its picture at the gutter, a song row inside
+    XCTAssertEqual(CassetteThenCard.corner, K.Radius.card)
+    XCTAssertEqual(CassetteThenCard.inset + CassetteThenCard.padding, K.Component.TrackRow.gutter)
+    XCTAssertEqual(CassetteThenCard.padding, K.Space.sm)
+    for width in widths {
+      let card = CassetteThenCard.card(width: width)
+      let frames = CassetteThenCard.frames(width: width, swapWidth: 70)
+      XCTAssertEqual(frames.art.minX, K.Component.TrackRow.gutter)
+      XCTAssertEqual(frames.art.width, K.Component.TrackRow.art)
+      XCTAssertEqual(frames.art.midY, card.midY)
+      XCTAssertEqual(frames.trailing.maxX, card.maxX - CassetteThenCard.padding)
+      XCTAssertEqual(card.height, K.Component.TrackRow.height)
+    }
+  }
+
+  // MARK: Chip
+
+  func testChipReadsTheKit() {
+    let chip = CassetteChip(words: "Swap")
+    XCTAssertEqual(chip.intrinsicContentSize.height, K.Control.chip)
+    XCTAssertEqual(CassetteChip.side, K.Space.md)
+    let words = NSAttributedString.cassette("Swap", .sectionLabel, color: .black, uppercase: true)
+    XCTAssertEqual(chip.intrinsicContentSize.width, ceil(words.size().width) + 2 * K.Space.md)
+    XCTAssertEqual(chip.layer.borderWidth, 1)
+    // a touch lands within the platform's 44 of its middle
+    chip.frame = CGRect(x: 0, y: 0, width: 80, height: K.Control.chip)
+    XCTAssertTrue(chip.point(inside: CGPoint(x: 40, y: -3), with: nil))
+  }
+}

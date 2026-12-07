@@ -94,7 +94,7 @@ final class ArtistCircleCollectionCell: BasicCollectionCell {
     return label
   }()
 
-  private var playOverlay: UIButton?
+  private var playOverlay: CassettePlayKey?
   var showsPlayOverlay = false
   var onPlayTapped: (() -> ())?
 
@@ -209,13 +209,12 @@ final class ArtistCircleCollectionCell: BasicCollectionCell {
   // straddles the photo's edge at the 45 degree point rather than the square's corner.
   private func setupPlayOverlayIfNeeded() {
     guard playOverlay == nil else { return }
-    let button = AlbumCollectionCell.makePlayOverlayButton()
+    let button = CassettePlayKey(job: .row)
+    button.translatesAutoresizingMaskIntoConstraints = false
     button.isHidden = !showsPlayOverlay
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)
     artworkContainer.addSubview(button)
     NSLayoutConstraint.activate([
-      button.widthAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
-      button.heightAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
       button.trailingAnchor.constraint(equalTo: entityImage.trailingAnchor, constant: -4),
       button.bottomAnchor.constraint(equalTo: entityImage.bottomAnchor, constant: -4),
     ])

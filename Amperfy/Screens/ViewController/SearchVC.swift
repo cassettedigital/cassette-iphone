@@ -1843,8 +1843,6 @@ final class SearchTopResultCell: UITableViewCell {
   private static let sideInset: CGFloat = 20
   private static let padding: CGFloat = 14
   private static let imageSide: CGFloat = 96
-  /// The play disc ending the sure result: the kit's card step (C-play-sizes, design wave 6).
-  private static let discDiameter: CGFloat = CassetteKitTokens.Control.card
   static let rowHeight: CGFloat = topInset + 2 * padding + imageSide
 
   var onPlay: (() -> ())?
@@ -1873,19 +1871,9 @@ final class SearchTopResultCell: UITableViewCell {
   private let kickerLabel = UILabel()
   private let nameLabel = UILabel()
   private let subtitleLabel = UILabel()
-  private lazy var playButton: UIButton = {
-    // The cream disc, 52pt with a 22pt glyph (`.bigPlay`), nudged 3pt for optical
-    // centring.
-    let button = LibraryElementDetailTableHeaderView.makeDetailPlayCTA(
-      diameter: SearchTopResultCell.discDiameter,
-      glyphScale: 0.43
-    )
-    button.configuration?.contentInsets = NSDirectionalEdgeInsets(
-      top: 0,
-      leading: 3,
-      bottom: 0,
-      trailing: 0
-    )
+  /// The sure result's play key (the kit's PlayKey, card job).
+  private lazy var playButton: CassettePlayKey = {
+    let button = CassettePlayKey(job: .card)
     button.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
     return button
   }()
@@ -1973,8 +1961,6 @@ final class SearchTopResultCell: UITableViewCell {
 
       playButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Self.padding),
       playButton.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-      playButton.widthAnchor.constraint(equalToConstant: Self.discDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: Self.discDiameter),
 
       textStack.leadingAnchor.constraint(equalTo: imageHost.trailingAnchor, constant: Self.padding),
       textStack.trailingAnchor.constraint(

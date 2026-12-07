@@ -264,8 +264,125 @@ public enum CassetteKey {
 /// for their glyph until the row fits; any other key holds its words. A stretched row is a
 /// phone's record head: its keys share the row's whole width as equal parts, 12 apart, and each
 /// always shows its words (build 8's halves; the founder, 2026-12-04).
+///
+/// Two more of the kit's forms (D44: the player's transport and an editor's toolbar go through the
+/// one row), each holding any keys, never giving way:
+///   transport  Now Playing's keys in fixed slots spread evenly across the row (the kit's
+///              `space-evenly`), so the middle slot, Play, is always at the row's centre; a key hidden
+///              for a moment leaves its slot empty and nothing moves (`setSlots`)
+///   toolbar    small keys close together (`Space.xs` apart), as wide as they are; a hidden key takes
+///              no room (`setTools`)
 @MainActor
 public final class CassetteKeyRow: UIView {
+  /// The kit's ActionRow forms this row draws.
+  public enum Form: Sendable {
+    /// A page's or a record head's keys, giving way as above.
+    case keys
+    /// Now Playing's transport.
+    case transport
+    /// Up Next's mode keys.
+    case toolbar
+  }
+
+  /// The room between a toolbar's keys (the kit's toolbar gap).
+  public static let toolbarGap: CGFloat = CassetteKitTokens.Space.xs
+
+  /// The centres of a transport's slots in a row `width` wide, each slot as wide as its key: the free
+  /// room shared evenly before, between and after them (the kit's `space-evenly`).
+  public static func transportCentres(width: CGFloat, slotWidths: [CGFloat]) -> [CGFloat] {
+    guard !slotWidths.isEmpty else { return [] }
+    let gap = (width - slotWidths.reduce(0, +)) / CGFloat(slotWidths.count + 1)
+    var x: CGFloat = 0
+    return slotWidths.map { slot in
+      x += gap
+      defer { x += slot }
+      return x + slot / 2
+    }
+  }
+
+  public private(set) var form: Form = .keys
+  /// The transport's slots, each holding the keys that take turns in it (Next and a station's album).
+  public private(set) var slots = [[UIView]]()
+  /// The toolbar's keys.
+  public private(set) var tools = [UIView]()
+
+  /// A transport or a toolbar row.
+  public convenience init(form: Form) {
+    self.init(alignment: .leading)
+    self.form = form
+  }
+
+  /// A transport's slots, left to right. Each slot holds one key, or keys that take turns in the same
+  /// place; a slot is as wide as its widest key, and a hidden key leaves it empty.
+  public func setSlots(_ slots: [[UIView]]) {
+    for view in self.slots.flatMap({ $0 }) where !slots.flatMap({ $0 }).contains(view) {
+      view.removeFromSuperview()
+    }
+    self.slots = slots
+    for view in slots.flatMap({ $0 }) where view.superview !== self {
+      view.translatesAutoresizingMaskIntoConstraints = true
+      addSubview(view)
+    }
+    invalidateIntrinsicContentSize()
+    setNeedsLayout()
+  }
+
+  /// A toolbar's keys, left to right.
+  public func setTools(_ tools: [UIView]) {
+    for view in self.tools where !tools.contains(view) { view.removeFromSuperview() }
+    self.tools = tools
+    for view in tools where view.superview !== self {
+      view.translatesAutoresizingMaskIntoConstraints = true
+      addSubview(view)
+    }
+    invalidateIntrinsicContentSize()
+    setNeedsLayout()
+  }
+
+  /// A toolbar asks again for its width when one of its keys shows or hides.
+  public func toolsChanged() {
+    invalidateIntrinsicContentSize()
+    setNeedsLayout()
+  }
+
+  override public var intrinsicContentSize: CGSize {
+    switch form {
+    case .keys:
+      return super.intrinsicContentSize
+    case .transport:
+      let height = slots.flatMap { $0 }.map(\.intrinsicContentSize.height).max() ?? 0
+      return CGSize(width: UIView.noIntrinsicMetric, height: height)
+    case .toolbar:
+      let shown = tools.filter { !$0.isHidden }
+      let width = shown.map(\.intrinsicContentSize.width).reduce(0, +)
+        + CGFloat(max(0, shown.count - 1)) * Self.toolbarGap
+      let height = shown.map(\.intrinsicContentSize.height).max() ?? 0
+      return CGSize(width: width, height: height)
+    }
+  }
+
+  private func layOutTransport() {
+    let widths = slots.map { slot in slot.map(\.intrinsicContentSize.width).max() ?? 0 }
+    let centres = Self.transportCentres(width: bounds.width, slotWidths: widths)
+    for (slot, centre) in zip(slots, centres) {
+      for view in slot {
+        let size = view.intrinsicContentSize
+        view.bounds = CGRect(origin: .zero, size: size)
+        view.center = CGPoint(x: centre, y: bounds.midY)
+      }
+    }
+  }
+
+  private func layOutToolbar() {
+    var x: CGFloat = 0
+    for view in tools where !view.isHidden {
+      let size = view.intrinsicContentSize
+      view.bounds = CGRect(origin: .zero, size: size)
+      view.center = CGPoint(x: x + size.width / 2, y: bounds.midY)
+      x += size.width + Self.toolbarGap
+    }
+  }
+
   public enum Alignment: Sendable {
     case leading
     case center
@@ -333,6 +450,16 @@ public final class CassetteKeyRow: UIView {
 
   override public func layoutSubviews() {
     super.layoutSubviews()
+    switch form {
+    case .transport:
+      layOutTransport()
+      return
+    case .toolbar:
+      layOutToolbar()
+      return
+    case .keys:
+      break
+    }
     let room = bounds.width
     guard room > 0 else { return }
     for key in keys { key.setGlyphOnly(false) }

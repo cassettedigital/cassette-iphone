@@ -16,6 +16,8 @@
 		CA57A7000000000000000206 /* GenreTileCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000106 /* GenreTileCell.swift */; };
 		CA57A7000000000000000207 /* CassetteRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000107 /* CassetteRows.swift */; };
 		CA57A7000000000000000208 /* CassetteRowsTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000108 /* CassetteRowsTest.swift */; };
+		CA57B7000000000000000201 /* CassettePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57B7000000000000000101 /* CassettePlayer.swift */; };
+		CA57B7000000000000000202 /* CassettePlayerPartsTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57B7000000000000000102 /* CassettePlayerPartsTest.swift */; };
 		097F9310AEE8773952166D12 /* CardMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 391CA06635F7DA4438C20194 /* CardMotion.swift */; };
 		387C4B56BE84EB4861CE9F74 /* BlurText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C11029D42FA5E20718ECA9B /* BlurText.swift */; };
 		A09A6D9EEEBADF902CC37977 /* FadeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C718AFD4FEDDEBAF0591E310 /* FadeText.swift */; };
@@ -693,6 +695,8 @@
 		CA57A7000000000000000106 /* GenreTileCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenreTileCell.swift; sourceTree = "<group>"; };
 		CA57A7000000000000000107 /* CassetteRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteRows.swift; sourceTree = "<group>"; };
 		CA57A7000000000000000108 /* CassetteRowsTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteRowsTest.swift; sourceTree = "<group>"; };
+		CA57B7000000000000000101 /* CassettePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePlayer.swift; sourceTree = "<group>"; };
+		CA57B7000000000000000102 /* CassettePlayerPartsTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassettePlayerPartsTest.swift; sourceTree = "<group>"; };
 		391CA06635F7DA4438C20194 /* CardMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardMotion.swift; sourceTree = "<group>"; };
 		9C11029D42FA5E20718ECA9B /* BlurText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurText.swift; sourceTree = "<group>"; };
 		C718AFD4FEDDEBAF0591E310 /* FadeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FadeText.swift; sourceTree = "<group>"; };
@@ -2161,6 +2165,7 @@
 				CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */,
 				CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */,
 				CA57A7000000000000000108 /* CassetteRowsTest.swift */,
+				CA57B7000000000000000102 /* CassettePlayerPartsTest.swift */,
 				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
 				C0E40E150000000B0000CAFE /* CoverLandingTest.swift */,
 				5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */,
@@ -2463,6 +2468,7 @@
 				CA55F014000000010000CAFE /* CassetteSignIn.swift */,
 				CA55E0E3000000010000CAFE /* CassetteKitTokens.swift */,
 				CA57A7000000000000000107 /* CassetteRows.swift */,
+				CA57B7000000000000000101 /* CassettePlayer.swift */,
 				CA55E0EA0000000A0000CAFE /* AlbumRegrouper.swift */,
 				CA55E0E1000000030000CAFE /* CassetteSyncAPI.swift */,
 				CA55E0E1000000230000CAFE /* CassetteCloudPlaylistBridge.swift */,
@@ -3169,6 +3175,7 @@
 				CA55F014000000110000CAFE /* CassetteSignIn.swift in Sources */,
 				CA55E0E3000000110000CAFE /* CassetteKitTokens.swift in Sources */,
 				CA57A7000000000000000207 /* CassetteRows.swift in Sources */,
+				CA57B7000000000000000201 /* CassettePlayer.swift in Sources */,
 				CA55E0EA0000001A0000CAFE /* AlbumRegrouper.swift in Sources */,
 				CA55E0E1000000190000CAFE /* DiagnosticEntry.swift in Sources */,
 				CA55E0E10000001A0000CAFE /* DiagnosticLog.swift in Sources */,
@@ -3287,6 +3294,7 @@
 				CA55E0E40000001A0000CAFE /* CarAppearanceTest.swift in Sources */,
 				CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */,
 				CA57A7000000000000000208 /* CassetteRowsTest.swift in Sources */,
+				CA57B7000000000000000202 /* CassettePlayerPartsTest.swift in Sources */,
 				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
 				C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */,
 				5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */,

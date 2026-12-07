@@ -51,6 +51,51 @@ class ContextQueueNextSectionHeader: UIView {
   /// the Mac queue, which shares the nib, gets it too.
   private let keepPlayingButton = UIButton(type: .system)
 
+  /// Round 7b: in the player sheet the head is the kit's: the heading at `Heading.side`, over the
+  /// rows' pictures, and its mode keys the kit's (QueueModes) through the key row's toolbar form.
+  /// The Mac's queue (QueueVC), which shares this nib, keeps the nib's keys and margins.
+  private var isInSheet = false
+  private let modeRow = CassetteKeyRow(form: .toolbar)
+  private let shuffleKey = CassetteModeKey(.shuffle)
+  private let repeatKey = CassetteModeKey(.repeat)
+  private let keepPlayingKey = CassetteModeKey(.keepPlaying)
+  private var shuffleControl: UIButton { isInSheet ? shuffleKey : shuffleButton }
+  private var repeatControl: UIButton { isInSheet ? repeatKey : repeatButton }
+  private var keepPlayingControl: UIButton { isInSheet ? keepPlayingKey : keepPlayingButton }
+
+  /// The sheet's head: the heading at the kit's heading side and the kit's mode keys at its end.
+  func useSheetHead() {
+    guard !isInSheet else { return }
+    isInSheet = true
+    layoutMargins = UIEdgeInsets(
+      top: Self.margin.top,
+      left: CassetteHeading.sideInset,
+      bottom: Self.margin.bottom,
+      right: CassetteHeading.sideInset
+    )
+    for button in [shuffleButton, repeatButton, keepPlayingButton] {
+      button?.isHidden = true
+      button?.removeFromSuperview()
+    }
+    shuffleKey.addTarget(self, action: #selector(pressedShuffle(_:)), for: .touchUpInside)
+    repeatKey.addTarget(self, action: #selector(pressedRepeat(_:)), for: .touchUpInside)
+    keepPlayingKey.addTarget(self, action: #selector(pressedKeepPlaying), for: .touchUpInside)
+    modeRow.setTools([shuffleKey, repeatKey, keepPlayingKey])
+    modeRow.setContentHuggingPriority(.required, for: .horizontal)
+    modeRow.setContentCompressionResistancePriority(.required, for: .horizontal)
+    addSubview(modeRow)
+    NSLayoutConstraint.activate([
+      modeRow.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+      modeRow.centerYAnchor.constraint(equalTo: centerYAnchor),
+      queueNameLabel.centerYAnchor.constraint(equalTo: modeRow.centerYAnchor),
+      queueNameLabel.trailingAnchor.constraint(
+        lessThanOrEqualTo: modeRow.leadingAnchor,
+        constant: -CassetteKitTokens.Space.md
+      ),
+    ])
+    refresh()
+  }
+
   required init?(coder aDecoder: NSCoder) {
     super.init(coder: aDecoder)
     self.layoutMargins = Self.margin
@@ -112,7 +157,7 @@ class ContextQueueNextSectionHeader: UIView {
 
   @objc
   private func keepPlayingChanged() {
-    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingButton)
+    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingControl)
   }
 
   func prepare(toWorkOnRootView: PopupPlayerVC?) {
@@ -174,43 +219,44 @@ class ContextQueueNextSectionHeader: UIView {
   func refresh() {
     refreshHeading()
     refreshCurrentlyPlayingInfo()
-    playerHandler?.refreshRepeatButton(repeatButton: repeatButton)
-    playerHandler?.refreshShuffleButton(shuffleButton: shuffleButton)
-    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingButton)
+    playerHandler?.refreshRepeatButton(repeatButton: repeatControl)
+    playerHandler?.refreshShuffleButton(shuffleButton: shuffleControl)
+    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingControl)
   }
 
   func refreshCurrentlyPlayingInfo() {
     switch player.playerMode {
     case .music:
-      repeatButton.isHidden = false
-      shuffleButton.isHidden = false
-      keepPlayingButton.isHidden = false
+      repeatControl.isHidden = false
+      shuffleControl.isHidden = false
+      keepPlayingControl.isHidden = false
     case .podcast:
-      repeatButton.isHidden = true
-      shuffleButton.isHidden = true
-      keepPlayingButton.isHidden = true
+      repeatControl.isHidden = true
+      shuffleControl.isHidden = true
+      keepPlayingControl.isHidden = true
     }
+    if isInSheet { modeRow.toolsChanged() }
   }
 
   @IBAction
   func pressedShuffle(_ sender: Any) {
     playerHandler?.shuffleButtonPushed()
-    playerHandler?.refreshShuffleButton(shuffleButton: shuffleButton)
+    playerHandler?.refreshShuffleButton(shuffleButton: shuffleControl)
     rootView?.scrollToCurrentlyPlayingRow()
   }
 
   @IBAction
   func pressedRepeat(_ sender: Any) {
     playerHandler?.repeatButtonPushed()
-    playerHandler?.refreshRepeatButton(repeatButton: repeatButton)
-    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingButton)
+    playerHandler?.refreshRepeatButton(repeatButton: repeatControl)
+    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingControl)
   }
 
   @objc
   private func pressedKeepPlaying() {
     playerHandler?.keepPlayingButtonPushed()
-    playerHandler?.refreshRepeatButton(repeatButton: repeatButton)
-    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingButton)
+    playerHandler?.refreshRepeatButton(repeatButton: repeatControl)
+    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingControl)
   }
 }
 
@@ -236,12 +282,12 @@ extension ContextQueueNextSectionHeader: MusicPlayable {
   func didArtworkChange() {}
 
   func didShuffleChange() {
-    playerHandler?.refreshShuffleButton(shuffleButton: shuffleButton)
+    playerHandler?.refreshShuffleButton(shuffleButton: shuffleControl)
   }
 
   func didRepeatChange() {
-    playerHandler?.refreshRepeatButton(repeatButton: repeatButton)
-    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingButton)
+    playerHandler?.refreshRepeatButton(repeatButton: repeatControl)
+    playerHandler?.refreshKeepPlayingButton(keepPlayingButton: keepPlayingControl)
   }
 
   func didPlaybackRateChange() {}

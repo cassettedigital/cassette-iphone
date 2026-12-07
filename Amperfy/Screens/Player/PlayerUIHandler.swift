@@ -37,7 +37,8 @@ enum PlayerUIStyle {
 class PlayerUIHandler: NSObject {
   public static let playButtonImagePointSize: CGFloat = 25
   public static let bigButtonImagePointSize: CGFloat = 17
-  public static let playAndNextiOSButtonImagePointSize: CGFloat = 15
+  /// The phone's mini player keys: the kit's row icon (`IconSize.row`).
+  public static let playAndNextiOSButtonImagePointSize: CGFloat = CassetteKitTokens.IconSize.row
 
   private var player: PlayerFacade
   private var style: PlayerUIStyle
@@ -115,6 +116,18 @@ class PlayerUIHandler: NSObject {
     button.configuration?.image = buttonImg
     // cassette (I-M2): VoiceOver says what the key does now.
     button.accessibilityLabel = player.isPlaying ? (player.isStopInsteadOfPause ? "Stop" : "Pause") : "Play"
+  }
+
+  /// Now Playing's PlayKey: play, pause while playing, stop on a live station; its words say what
+  /// a press does now.
+  func refreshPlayKey(_ key: CassettePlayKey) {
+    if player.isPlaying {
+      key.glyph = player.isStopInsteadOfPause ? .stop : .pause
+    } else {
+      key.glyph = .play
+    }
+    // cassette (I-M2): VoiceOver says what the key does now.
+    key.accessibilityLabel = player.isPlaying ? (player.isStopInsteadOfPause ? "Stop" : "Pause") : "Play"
   }
 
   func refreshSkipButtons(skipBackwardButton: UIButton, skipForwardButton: UIButton) {
@@ -232,6 +245,15 @@ class PlayerUIHandler: NSObject {
   /// own grey square behind the glyph (the "brutal" box on the founder's phone), so the
   /// state is told to VoiceOver as a trait instead.
   static func applyQueueToggle(_ button: UIButton, image: CassetteIcon, state: QueueToggleState) {
+    // round 7b: the sheet's mode keys are the kit's, which draw and word their own state
+    if let key = button as? CassetteModeKey {
+      switch state {
+      case .off: key.show(.off)
+      case .on: key.show(image == .repeatOne ? .repeatOne : .on)
+      case .waiting: key.show(.waiting)
+      }
+      return
+    }
     var config = UIButton.Configuration.playerQuietToggle(
       isOn: state == .on,
       onColor: UIColor.cassette(.accentProgress)
@@ -480,6 +502,28 @@ class PlayerUIHandler: NSObject {
     return nil
   }
 
+  /// A station's word where the times stand (the kit's `.scrubLive`): an 8 dot, 6 of air, then LIVE in
+  /// the metadata role's capitals, tracked as the meta role is, all in the live orange.
+  static var liveWords: NSAttributedString {
+    let accent = UIColor.cassette(.accentProgress)
+    let font = UIFont.cassette(.metadata)
+    let side: CGFloat = 8
+    let dot = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+      accent.setFill()
+      UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).fill()
+    }
+    let attachment = NSTextAttachment(image: dot)
+    attachment.bounds = CGRect(x: 0, y: (font.capHeight - side) / 2, width: side, height: side)
+    let words = NSMutableAttributedString(attachment: attachment)
+    words.addAttribute(.kern, value: 6, range: NSRange(location: 0, length: words.length))
+    words.append(NSAttributedString(string: "LIVE", attributes: [
+      .font: font,
+      .foregroundColor: accent,
+      .kern: CassetteTextStyle.meta.kern,
+    ]))
+    return words
+  }
+
   /// The song's length in whole seconds, when there is a song with a known length.
   private var songLength: Int? {
     let duration = player.duration
@@ -489,13 +533,17 @@ class PlayerUIHandler: NSObject {
     return nil
   }
 
-  /// The right-hand time. phone-taste (time-right-length): the player sheet shows the
-  /// song's length ("3:34"), as the mock does; the mini players keep the countdown.
+  /// The right-hand time. Round 7b: the player sheet shows the time left ("-1:23"), as the kit's
+  /// Scrubber draws it, and the kit's `–:––` while the length is unknown; the mini players keep
+  /// their countdown.
   private var rightTimeText: String {
+    rightTimeText(at: player.elapsedTime)
+  }
+
+  private func rightTimeText(at elapsed: Double) -> String {
     switch style {
     case .popupPlayer:
-      guard let songLength else { return "--:--" }
-      return ClockTime(timeInSeconds: songLength).asShortString()
+      return CassetteScrubber.left(at: elapsed, of: songLength.map(Double.init))
     case .miniPlayeriOS, .miniPlayerMac:
       guard let remainingTime else { return "--:--" }
       return ClockTime(timeInSeconds: remainingTime).asShortString()
@@ -515,8 +563,9 @@ class PlayerUIHandler: NSObject {
     elapsedTimeLabel.text = elapsedClockTime.asShortString()
     switch style {
     case .popupPlayer:
-      // phone-taste: the length does not change while scrubbing.
-      remainingTimeLabel.text = rightTimeText
+      // the kit's Scrubber: both times follow the finger
+      elapsedTimeLabel.text = CassetteScrubber.clock(Double(timeSlider.value))
+      remainingTimeLabel.text = rightTimeText(at: Double(timeSlider.value))
     case .miniPlayeriOS, .miniPlayerMac:
       let remainingTime =
         ClockTime(timeInSeconds: Int(Double(timeSlider.value) - ceil(player.duration)))
@@ -545,7 +594,9 @@ class PlayerUIHandler: NSObject {
       timeSlider.maximumValue = Float(player.duration)
       if !timeSlider.isTracking, supportTimeInteraction {
         let elapsedClockTime = ClockTime(timeInSeconds: Int(player.elapsedTime))
-        elapsedTimeLabel.text = elapsedClockTime.asShortString()
+        elapsedTimeLabel.text = style == .popupPlayer
+          ? CassetteScrubber.clock(player.elapsedTime)
+          : elapsedClockTime.asShortString()
         remainingTimeLabel.text = rightTimeText
         timeSlider.value = Float(player.elapsedTime)
       }
@@ -555,19 +606,11 @@ class PlayerUIHandler: NSObject {
         playTypeIcon?.isHidden = true
         liveLabel.isHidden = false
         // a station: no empty track, the word LIVE after a dot in the live orange (the founder,
-        // 2026-10-31: the radio sheet read as an empty album player)
+        // 2026-10-31: the radio sheet read as an empty album player), as the kit's Scrubber draws it
         // set once: a label's new text asks for layout, and this runs on every refresh
-        if style == .popupPlayer, liveLabel.attributedText?.string != "● LIVE" {
+        if style == .popupPlayer, liveLabel.attributedText?.string != Self.liveWords.string {
           timeSlider.alpha = 0
-          let live = NSMutableAttributedString(
-            string: "● ",
-            attributes: [.foregroundColor: UIColor.cassette(.accentProgress), .font: liveLabel.font as Any]
-          )
-          live.append(NSAttributedString(
-            string: "LIVE",
-            attributes: [.foregroundColor: UIColor.cassette(.textSecondary), .font: liveLabel.font as Any, .kern: 1.2]
-          ))
-          liveLabel.attributedText = live
+          liveLabel.attributedText = Self.liveWords
         }
         timeSlider.minimumValue = 0.0
         timeSlider.maximumValue = 1.0
@@ -609,8 +652,9 @@ class PlayerUIHandler: NSObject {
       playTypeIcon?.isHidden = true
       liveLabel.isHidden = true
       timeSlider.layer.mask = nil
-      elapsedTimeLabel.text = "--:--"
-      remainingTimeLabel.text = "--:--"
+      let unknown = style == .popupPlayer ? CassetteScrubber.unknown : "--:--"
+      elapsedTimeLabel.text = unknown
+      remainingTimeLabel.text = unknown
       timeSlider.isEnabled = false
       timeSlider.minimumValue = 0.0
       timeSlider.maximumValue = 1.0

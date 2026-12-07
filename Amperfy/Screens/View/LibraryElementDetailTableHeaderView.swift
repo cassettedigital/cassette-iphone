@@ -63,8 +63,6 @@ class LibraryElementDetailTableHeaderView: UIView {
   weak var infoLabel: UILabel!
 
   static let frameHeight: CGFloat = 40.0 + margin.top + margin.bottom
-  /// The disc size `makeDetailPlayCTA` was built around (the Resume card still uses it).
-  static let prominentPlayDiameter: CGFloat = 56.0
   /// A record head's keys: the kit's head step (48, the website's head row; C-play-sizes).
   static let pillHeight: CGFloat = CassetteKitTokens.Control.head
   /// The compact action bar's height: one row of pills.
@@ -433,45 +431,6 @@ class LibraryElementDetailTableHeaderView: UIView {
   /// The SHUFFLE key: the outlined key at the record head's height.
   static func makeShufflePill() -> CassetteKeyButton {
     CassetteKey.make(.line, words: "Shuffle", icon: .shuffle, height: pillHeight)
-  }
-
-  /// cassette redesign (Surface 1): visual style of the prominent detail
-  /// play CTA. `.creamFill` is the approved default (brand ink disc);
-  /// `.prominentGlass` is the Liquid Glass comparison variant — flip the
-  /// static below to compare the two on-device.
-  enum DetailPlayCTAStyle {
-    case creamFill
-    case prominentGlass
-  }
-
-  /// One-line switch for the cream-vs-glass play button comparison.
-  static var detailPlayCTAStyle: DetailPlayCTAStyle = .creamFill
-
-  /// Native circular play CTA. Replaces the skeuomorphic CassettePlayButton
-  /// (hand-drawn CAShapeLayer rim/inner-shadow disc) with a stock
-  /// UIButton.Configuration so pressed states, pointer effects, and — in the
-  /// glass variant — Liquid Glass all come from the system.
-  static func makeDetailPlayCTA(diameter: CGFloat, glyphScale: CGFloat = 0.35) -> UIButton {
-    var config: UIButton.Configuration
-    switch detailPlayCTAStyle {
-    case .creamFill:
-      config = .filled()
-      config.baseBackgroundColor = UIColor.cassette(.fillSelected)
-      config.baseForegroundColor = UIColor.cassette(.textOnFill)
-    case .prominentGlass:
-      config = .prominentGlass()
-      config.baseForegroundColor = UIColor.cassette(.textPrimary)
-    }
-    config.cornerStyle = .capsule
-    config.image = CassetteIcon.play.symbolImage
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-      pointSize: (diameter * glyphScale).rounded(),
-      weight: .medium
-    )
-    let button = UIButton(configuration: config)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.accessibilityLabel = "Play"
-    return button
   }
 
   @objc

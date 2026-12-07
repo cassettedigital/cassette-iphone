@@ -33,8 +33,6 @@ import UIKit
 /// its artist and the play disc (the sketch's 358pt cover on a 390pt phone). The cover opens
 /// the record; the disc plays it from the top.
 final class DeepDiveCardCell: BasicCollectionCell {
-  /// The play disc ending a wide card: the kit's card step (C-play-sizes, design wave 6).
-  private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
   private static let padding: CGFloat = 14
 
   var onPlayTapped: (() -> ())?
@@ -71,13 +69,10 @@ final class DeepDiveCardCell: BasicCollectionCell {
     return label
   }()
 
-  private lazy var playButton: UIButton = {
-    let button = LibraryElementDetailTableHeaderView.makeDetailPlayCTA(
-      diameter: Self.playDiameter,
-      glyphScale: 0.43
-    )
+  /// The deep dive's play key (the kit's PlayKey, card job).
+  private lazy var playButton: CassettePlayKey = {
+    let button = CassettePlayKey(job: .card)
     button.translatesAutoresizingMaskIntoConstraints = false
-    button.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 3, bottom: 0, trailing: 0)
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)
     return button
   }()
@@ -133,8 +128,6 @@ final class DeepDiveCardCell: BasicCollectionCell {
 
       playButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -pad),
       playButton.centerYAnchor.constraint(equalTo: text.centerYAnchor),
-      playButton.widthAnchor.constraint(equalToConstant: Self.playDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: Self.playDiameter),
       playButton.bottomAnchor.constraint(lessThanOrEqualTo: cardView.bottomAnchor, constant: -pad),
     ])
   }

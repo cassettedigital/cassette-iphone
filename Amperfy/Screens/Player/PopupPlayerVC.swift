@@ -188,9 +188,11 @@ class PopupPlayerVC: UIViewController, UIScrollViewDelegate {
       x: 0,
       y: 0,
       width: view.bounds.size.width,
-      height: UserQueueSectionHeader.frameHeight
+      height: UserQueueSectionHeader.sheetFrameHeight
     )) {
       userQueueSectionHeader = sectionView
+      // round 7b: the sheet's heads are the kit's (the Mac's queue keeps the nib's)
+      userQueueSectionHeader?.useSheetHead()
       userQueueSectionHeader?.display(name: "Next from Queue", buttonPressAction: clearUserQueue)
     }
     if let sectionView = ViewCreator<ContextQueueNextSectionHeader>
@@ -201,6 +203,7 @@ class PopupPlayerVC: UIViewController, UIScrollViewDelegate {
         height: ContextQueueNextSectionHeader.frameHeight
       )) {
       contextNextQueueSectionHeader = sectionView
+      contextNextQueueSectionHeader?.useSheetHead()
       contextNextQueueSectionHeader?.prepare(toWorkOnRootView: self)
     }
 

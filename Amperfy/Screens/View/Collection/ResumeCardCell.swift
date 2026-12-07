@@ -29,8 +29,6 @@ final class ResumeCardCell: BasicCollectionCell {
   private static let padding: CGFloat = 12
   private static let gap: CGFloat = 16
   private static let cover: CGFloat = cardHeight - 2 * padding
-  /// The play disc ending a wide card: the kit's card step (C-play-sizes).
-  private static let playDiameter: CGFloat = CassetteKitTokens.Control.card
   /// The empty room between the name's line top and its capitals: the words' block is centred on
   /// what shows (the capitals down to the progress line), not on the air above the first line.
   private static let nameCapInset: CGFloat = {
@@ -38,8 +36,6 @@ final class ResumeCardCell: BasicCollectionCell {
     return max(font.ascender - font.capHeight, 0)
   }()
 
-  /// The play glyph sits this far right of centre, so the triangle looks centred (today's card).
-  private static let playGlyphNudge: CGFloat = 3
   private static let progressHeight: CGFloat = 3
   /// The progress line's track: the paper's ink at this strength (the kit's track).
   private static let progressTrack: CGFloat = 0.14
@@ -120,12 +116,10 @@ final class ResumeCardCell: BasicCollectionCell {
     return stack
   }()
 
-  private lazy var playButton: UIButton = {
-    let button = LibraryElementDetailTableHeaderView.makeDetailPlayCTA(
-      diameter: Self.playDiameter,
-      glyphScale: 0.43
-    )
-    button.configuration?.contentInsets = Self.discInsets(playing: false)
+  /// The card's play key (the kit's PlayKey, card job): play, pause while the record plays.
+  private lazy var playButton: CassettePlayKey = {
+    let button = CassettePlayKey(job: .card)
+    button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.discTapped() }, for: .touchUpInside)
     return button
   }()
@@ -328,8 +322,6 @@ final class ResumeCardCell: BasicCollectionCell {
 
       progressTrack.heightAnchor.constraint(equalToConstant: Self.progressHeight),
 
-      playButton.widthAnchor.constraint(equalToConstant: Self.playDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: Self.playDiameter),
       // the disc on the card's right side, centred: nothing sits on the cover
       playButton.trailingAnchor.constraint(
         equalTo: cardView.trailingAnchor,
@@ -478,18 +470,10 @@ final class ResumeCardCell: BasicCollectionCell {
     setPlayback(playing: player.isPlaying, progress: known)
   }
 
-  /// The play glyph nudged right of centre; the pause glyph centred.
-  private static func discInsets(playing: Bool) -> NSDirectionalEdgeInsets {
-    NSDirectionalEdgeInsets(top: 0, leading: playing ? 0 : playGlyphNudge, bottom: 0, trailing: 0)
-  }
-
   private func setPlayback(playing: Bool, progress: Double?) {
     if playing != isPlaying {
       isPlaying = playing
-      var config = playButton.configuration
-      config?.image = playing ? CassetteIcon.pause.symbolImage : CassetteIcon.play.symbolImage
-      config?.contentInsets = Self.discInsets(playing: playing)
-      playButton.configuration = config
+      playButton.glyph = playing ? .pause : .play
       playButton.accessibilityLabel = playing ? "Pause" : "Play"
     }
     washView.isPlaying = playing

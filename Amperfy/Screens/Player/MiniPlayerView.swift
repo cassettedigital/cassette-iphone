@@ -101,10 +101,9 @@ class MiniPlayerView: UIView {
     label.textAlignment = .center
     label.backgroundColor = .clear
     label.numberOfLines = 1
-    // cassette: mini-player (liquid glass) typography, sized explicitly rather
-    // than via the shared roles so the glass pill reads larger without lifting
-    // those roles app-wide. Title 18pt Barlow; artist mono (see refreshForTraitChange).
-    label.font = UIFont.cassetteDisplay(size: 18, weight: .semibold)
+    // Round 7b: the phone's pill reads the kit's roles (title `miniTitle`, artist `metadata`); the
+    // Mac's mini player keeps its own sizes (see refreshForTraitChange).
+    label.font = MiniPlayerView.titleFont
     label.textColor = UIColor.cassette(.textPrimary)
     return label
   }()
@@ -116,7 +115,7 @@ class MiniPlayerView: UIView {
     label.textAlignment = .center
     label.numberOfLines = 1
     // Quiet artist line - mono (matches album-card subtext).
-    label.font = UIFont.cassetteMono(size: 14, weight: .regular)
+    label.font = MiniPlayerView.artistFont
     label.textColor = UIColor.cassette(.textSecondary)
     return label
   }()
@@ -715,10 +714,12 @@ class MiniPlayerView: UIView {
     addSubview(liveLabel)
     addSubview(playButton)
     addSubview(nextButton)
-    // cassette (BUG-420): the pill's scrubber is a 3pt track; a thumb at 0:00
+    // cassette (BUG-420): the pill's scrubber is a thin track; a thumb at 0:00
     // hung off the capsule's bottom-left corner. No thumb on the phone pill
-    // (the Mac mini player keeps its own layout).
+    // (the Mac mini player keeps its own layout). Round 7b: the kit's mini line
+    // (`MiniScrubber.track`), drawn by the slider itself.
     timeSlider.setThumbImage(UIImage(), for: .normal)
+    timeSlider.kitTrack = CassetteScrubber.miniTrack
 
     NSLayoutConstraint.activate([
       miniPlayerGotTouchedView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 0),
@@ -730,11 +731,11 @@ class MiniPlayerView: UIView {
       ),
 
       // cassette (BUG-420): inset by the capsule radius so the track runs
-      // along the pill's straight edge instead of under its curve.
-      timeSlider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
-      timeSlider.heightAnchor.constraint(equalToConstant: 3),
+      // along the pill's straight edge instead of under its curve (`MiniScrubber.inset`).
+      timeSlider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CassetteScrubber.miniInset),
+      timeSlider.heightAnchor.constraint(equalToConstant: CassetteScrubber.miniTrack),
       timeSlider.bottomAnchor.constraint(equalTo: bottomAnchor),
-      timeSlider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
+      timeSlider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CassetteScrubber.miniInset),
 
       liveLabel.centerXAnchor.constraint(equalTo: timeSlider.centerXAnchor, constant: 0),
       liveLabel.centerYAnchor.constraint(equalTo: timeSlider.centerYAnchor, constant: 0),
@@ -803,8 +804,26 @@ class MiniPlayerView: UIView {
   public func refreshForTraitChange(horizontalSizeClass: UIUserInterfaceSizeClass) {
     // Barlow title + mono artist. Re-stamp on trait change so IB/size-class
     // shifts can't leave a mixed face on the pill.
-    titleLabel.font = UIFont.cassetteDisplay(size: 18, weight: .semibold)
-    subtitleLabel.font = UIFont.cassetteMono(size: 14, weight: .regular)
+    titleLabel.font = Self.titleFont
+    subtitleLabel.font = Self.artistFont
+  }
+
+  /// The title's face: the kit's `miniTitle` on the phone; the Mac's mini player keeps its 18.
+  static var titleFont: UIFont {
+    #if targetEnvironment(macCatalyst) // ok
+      UIFont.cassetteDisplay(size: 18, weight: .semibold)
+    #else
+      UIFont.cassette(.miniTitle)
+    #endif
+  }
+
+  /// The artist's face: the kit's `metadata` on the phone; the Mac's mini player keeps its 14.
+  static var artistFont: UIFont {
+    #if targetEnvironment(macCatalyst) // ok
+      UIFont.cassetteMono(size: 14, weight: .regular)
+    #else
+      UIFont.cassette(.metadata)
+    #endif
   }
 
   @objc

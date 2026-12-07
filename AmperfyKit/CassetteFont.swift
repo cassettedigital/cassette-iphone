@@ -605,44 +605,4 @@ public struct CassetteHeadingText: View {
   }
 }
 
-// MARK: - CassettePlayDisc
-
-/// The one-tap play disc on a cover, in SwiftUI (the twin of
-/// `AlbumCollectionCell.makePlayOverlayButton()`): a 34pt cream disc with a filled play
-/// glyph, nudged 1pt right for optical centring, a soft drop shadow, and a 44pt circular
-/// hit area.
-///
-/// Hosts layer it with `.overlay(alignment: .bottomTrailing) { CassettePlayDisc { ... }
-/// .padding(8) }` or as a ZStack sibling with an 8pt inset, NEVER inside another Button:
-/// in SwiftUI the outer button's tap wins.
-public struct CassettePlayDisc: View {
-  private let diameter: CGFloat
-  private let glyphSize: CGFloat
-  private let action: () -> ()
-
-  public init(diameter: CGFloat = 34, glyphSize: CGFloat = 15, action: @escaping () -> ()) {
-    self.diameter = diameter
-    self.glyphSize = glyphSize
-    self.action = action
-  }
-
-  public var body: some View {
-    Button(action: action) {
-      ZStack {
-        Circle()
-          .fill(Color.cassette(.fillSelected))
-        CassetteIcon.play.image
-          .font(.system(size: glyphSize, weight: .bold))
-          .symbolVariant(.fill)
-          .foregroundStyle(Color.cassette(.textOnFill))
-          .offset(x: 1)
-      }
-      .frame(width: diameter, height: diameter)
-      .shadow(color: Color.black.opacity(0.45), radius: 6, x: 0, y: 4)
-      // The disc draws at `diameter`; the touch target is a 44pt circle around it.
-      .contentShape(Circle().inset(by: min(0, (diameter - 44) / 2)))
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Play")
-  }
-}
+// CassettePlayDisc, the play key in SwiftUI, is CassettePlayKey's wrapper (Cassette/CassettePlayer.swift).

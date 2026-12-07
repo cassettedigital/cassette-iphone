@@ -156,9 +156,8 @@ class AlbumCollectionCell: BasicCollectionCell {
   // body still navigates (handled by the collection view's
   // didSelectItemAt); tap on the play disc fires the closure so the host
   // can start playback for the container.
-  /// phone-taste: the mock's `.tilePlay`, a 34pt cream disc (was a 40pt glass button).
-  static let playOverlayDiameter: CGFloat = CassetteKitTokens.Control.row
-  private var playOverlay: UIButton?
+  /// The tile's play key (the kit's PlayKey, row job), in the cover's corner.
+  private var playOverlay: CassettePlayKey?
 
   /// cassette Patch 043: HomeVC sets this in its cellProvider so
   /// tapping the overlay starts playback for the cell's container.
@@ -276,48 +275,22 @@ class AlbumCollectionCell: BasicCollectionCell {
     super.layoutSubviews()
   }
 
-  /// Lazily install the play disc 8pt inside the artwork's bottom-right corner (the
-  /// mock's `.tilePlay`: right 8, bottom 8). Idempotent.
+  /// Lazily install the play key `PlayDisc.inset` inside the artwork's bottom-right corner (the
+  /// website's tile: right 8, bottom 8). A UIButton cancels on pan, so scrolling a shelf never plays.
+  /// Idempotent.
   private func setupPlayOverlayIfNeeded() {
     guard playOverlay == nil else { return }
-    let button = Self.makePlayOverlayButton()
+    let button = CassettePlayKey(job: .row)
+    button.translatesAutoresizingMaskIntoConstraints = false
     button.isHidden = !showsPlayOverlay
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)
     contentView.addSubview(button)
+    let inset = CassetteKitTokens.Component.PlayDisc.inset
     NSLayoutConstraint.activate([
-      button.widthAnchor.constraint(equalToConstant: Self.playOverlayDiameter),
-      button.heightAnchor.constraint(equalToConstant: Self.playOverlayDiameter),
-      button.trailingAnchor.constraint(equalTo: entityImage.trailingAnchor, constant: -8),
-      button.bottomAnchor.constraint(equalTo: entityImage.bottomAnchor, constant: -8),
+      button.trailingAnchor.constraint(equalTo: entityImage.trailingAnchor, constant: -inset),
+      button.bottomAnchor.constraint(equalTo: entityImage.bottomAnchor, constant: -inset),
     ])
     playOverlay = button
-  }
-
-  /// The one-tap play disc for covers (album tiles, artist circles; the mock's
-  /// `.tilePlay`): a cream disc with a bold filled play glyph nudged 2pt for optical
-  /// centring and a soft shadow. Draws at `playOverlayDiameter`; touches land on a 44pt
-  /// circle around it. A UIButton cancels on pan, so scrolling a shelf never plays.
-  /// The SwiftUI twin is `CassettePlayDisc`.
-  static func makePlayOverlayButton() -> UIButton {
-    var config = UIButton.Configuration.filled()
-    config.baseBackgroundColor = UIColor.cassette(.fillSelected)
-    config.baseForegroundColor = UIColor.cassette(.textOnFill)
-    config.cornerStyle = .capsule
-    config.image = CassetteIcon.play.symbolImage
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-      pointSize: 15,
-      weight: .bold
-    )
-    config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 2, bottom: 0, trailing: 0)
-    let button = CassettePlayOverlayButton(configuration: config)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.accessibilityLabel = "Play"
-    button.clipsToBounds = false
-    button.layer.shadowColor = UIColor.black.cgColor
-    button.layer.shadowOpacity = 0.45
-    button.layer.shadowRadius = 6
-    button.layer.shadowOffset = CGSize(width: 0, height: 4)
-    return button
   }
 
   func updateArtworkImageConstraint(indexPath: IndexPath) {
@@ -332,24 +305,5 @@ class AlbumCollectionCell: BasicCollectionCell {
     } else if let itemWidth {
       artworkImageWidthConstraint.constant = itemWidth
     }
-  }
-}
-
-// MARK: - CassettePlayOverlayButton
-
-/// The play disc's hit area grows to 44pt around its smaller drawn circle.
-private final class CassettePlayOverlayButton: UIButton {
-  private static let minimumHitSide: CGFloat = 44
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    // A shadow path keeps the soft shadow cheap in a scrolling shelf.
-    layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
-  }
-
-  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-    let dx = min(0, (bounds.width - Self.minimumHitSide) / 2)
-    let dy = min(0, (bounds.height - Self.minimumHitSide) / 2)
-    return bounds.insetBy(dx: dx, dy: dy).contains(point)
   }
 }

@@ -25,20 +25,20 @@ import UIKit
 
 final class KeepPlayingAlbumCell: UITableViewCell {
   static let reuseIdentifier = "KeepPlayingAlbumCell"
-  static let artworkSide: CGFloat = 56
-  /// The card (56 + 10 above and below) and 4 of air either side of it.
-  static let rowHeight: CGFloat = artworkSide + 2 * 10 + 2 * 4
+  /// Round 7b: the card holds one of the kit's song rows (`CassetteThenCard`).
+  static let rowHeight: CGFloat = CassetteThenCard.rowHeight
 
   var onSwap: (() -> ())?
   var onPlay: (() -> ())?
 
   private let cardView = UIView()
   private let artworkView = EntityImageView(
-    frame: CGRect(x: 0, y: 0, width: artworkSide, height: artworkSide)
+    frame: CGRect(x: 0, y: 0, width: CassetteRows.art, height: CassetteRows.art)
   )
   private let titleLabel = UILabel()
   private let artistLabel = UILabel()
-  private let swapButton = UIButton(type: .system)
+  /// Swap: the kit's Chip.
+  private let swapChip = CassetteChip(words: "Swap")
   private var displayedAlbumID: String?
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -47,62 +47,49 @@ final class KeepPlayingAlbumCell: UITableViewCell {
     contentView.backgroundColor = .clear
     selectionStyle = .none
 
-    cardView.translatesAutoresizingMaskIntoConstraints = false
-    cardView.layer.cornerRadius = 12
+    cardView.layer.cornerRadius = CassetteThenCard.corner
     cardView.layer.cornerCurve = .continuous
     contentView.addSubview(cardView)
-
-    artworkView.translatesAutoresizingMaskIntoConstraints = false
-    cardView.addSubview(artworkView)
-
+    contentView.addSubview(artworkView)
     for label in [titleLabel, artistLabel] {
-      label.translatesAutoresizingMaskIntoConstraints = false
       label.numberOfLines = 1
       label.lineBreakMode = .byTruncatingTail
       label.adjustsFontForContentSizeCategory = false
+      label.isUserInteractionEnabled = false
+      contentView.addSubview(label)
     }
-    let textStack = UIStackView(arrangedSubviews: [titleLabel, artistLabel])
-    textStack.translatesAutoresizingMaskIntoConstraints = false
-    textStack.axis = .vertical
-    textStack.spacing = 2
-    cardView.addSubview(textStack)
-
-    var swap = UIButton.Configuration.playerQuietToggle(
-      isOn: false,
-      onColor: UIColor.cassette(.textPrimary)
-    )
-    swap.image = CassetteIcon.refresh.symbolImage
-    swapButton.configuration = swap
-    swapButton.translatesAutoresizingMaskIntoConstraints = false
-    swapButton.accessibilityLabel = "Swap for another record"
-    swapButton.addTarget(self, action: #selector(swapPressed), for: .touchUpInside)
-    cardView.addSubview(swapButton)
-
-    let margin = UIView.defaultMarginX
-    NSLayoutConstraint.activate([
-      cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: margin - 10),
-      cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -(margin - 10)),
-      cardView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
-      cardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
-
-      artworkView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 10),
-      artworkView.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-      artworkView.widthAnchor.constraint(equalToConstant: Self.artworkSide),
-      artworkView.heightAnchor.constraint(equalToConstant: Self.artworkSide),
-
-      textStack.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: 12),
-      textStack.trailingAnchor.constraint(lessThanOrEqualTo: swapButton.leadingAnchor, constant: -8),
-      textStack.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-
-      swapButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -6),
-      swapButton.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
-      swapButton.widthAnchor.constraint(equalToConstant: 44),
-      swapButton.heightAnchor.constraint(equalToConstant: 44),
-    ])
-    cardView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(cardTapped)))
+    swapChip.accessibilityLabel = "Swap for another record"
+    swapChip.addTarget(self, action: #selector(swapPressed), for: .touchUpInside)
+    contentView.addSubview(swapChip)
+    contentView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(cardTapped)))
     cardView.cassetteOnAppearanceChange {
       $0.backgroundColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.06)
     }
+  }
+
+  /// The card, and inside it the kit's song row as every list draws one (`CassetteThenCard`, read
+  /// from `CassetteRows`): the 48 picture at the gutter, the name and its line after it, Swap where
+  /// the row's figure ends.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let width = contentView.bounds.width
+    cardView.frame = CassetteThenCard.card(width: width)
+    let chip = swapChip.intrinsicContentSize
+    let frames = CassetteThenCard.frames(width: width, swapWidth: chip.width)
+    artworkView.frame = frames.art
+    let words = CassetteRows.words(
+      in: frames.words,
+      titleLineHeight: UIFont.cassette(.rowTitle).lineHeight,
+      lineHeight: artistLabel.isHidden ? nil : UIFont.cassette(.answerCompact).lineHeight
+    )
+    titleLabel.frame = words.title
+    artistLabel.frame = words.line
+    swapChip.frame = CGRect(
+      x: frames.trailing.minX,
+      y: frames.trailing.midY - chip.height / 2,
+      width: chip.width,
+      height: chip.height
+    )
   }
 
   @available(*, unavailable)

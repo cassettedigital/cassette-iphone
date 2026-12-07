@@ -31,9 +31,7 @@ class PlayerControlView: UIView {
   // transport row and the airplay/queue row isn't squeezed out.
   // phone-taste (play-disc): +8pt (slider-to-transport gap 22 -> 30 in the XIB) so the
   // 78pt disc, which overhangs the 50pt transport row, clears the time labels.
-  static let frameHeight: CGFloat = 195
-  /// phone-taste: the cream play disc (the mock's .npPlay).
-  static private let playDiscDiameter: CGFloat = CassetteKitTokens.Control.player
+  static let frameHeight: CGFloat = CassetteKitTokens.Component.PlayerDisc.height
   /// phone-taste: the AirPlay and queue glyphs sit this far in from each edge (the mock's
   /// 26pt sheet padding plus the foot row's own 6pt).
   static private let footRowInset: CGFloat = 32
@@ -88,20 +86,27 @@ class PlayerControlView: UIView {
   @IBOutlet
   weak var optionsButton: UIButton!
 
-  /// cassette transport polish: the previous/play/next buttons are re-pinned to
-  /// the SAME equidistant quarter-point distribution the album action row uses
-  /// (LibraryElementDetailTableHeaderView.setupProminentLayoutIfNeeded):
-  /// centerX multipliers 0.5 / 1.0 / 1.5 against the full view width, so
-  /// back/play/forward sit centered between the play disc and each screen edge
-  /// — instead of the old fixed-width `fillEqually` cluster. Skip buttons (off
-  /// by default in Cassette) flank at the eighth points (0.25 / 1.75). Set once.
+  /// The transport (round 7b): the kit's PlayerTransport through the key row's transport form. Its
+  /// keys sit in fixed slots spread evenly across the scrubber's width, Play always in the middle; a
+  /// key hidden for a moment (Previous and Next on a station) leaves its slot empty, and the 10-second
+  /// keys' slots come and go only with their setting. The nib's own keys leave the view; its
+  /// transport stack stays as the row's vertical anchor. Set once.
   private var didSetupCassetteTransportLayout = false
+  private let transportRow = CassetteKeyRow(form: .transport)
+  /// Play, Pause or Stop: the kit's PlayKey at the player's job.
+  private let playKey = CassettePlayKey(job: .player)
+  private let previousKey = CassetteTransportKey()
+  private let nextKey = CassetteTransportKey()
+  private let skipBackwardKey = CassetteTransportKey()
+  private let skipForwardKey = CassetteTransportKey()
+  /// The 10-second keys' setting the slots were laid out for.
+  private var transportHasSkipSlots: Bool?
 
-  /// A station's key right of Stop, where Next sits for a record: the record the song on air
-  /// matched, greyed when it matched none. Round Save (2026-12-05): the station's own Save left
-  /// this row for its page and its long-press; the title row's bookmark saves the song on air, so
-  /// Stop stands alone at the centre.
-  private let stationAlbumButton = UIButton(type: .system)
+  /// A station's key right of Stop, in Next's slot: the record the song on air matched, dimmed
+  /// when it matched none. Round Save (2026-12-05): the station's own Save left this row for its
+  /// page and its long-press; the title row's bookmark saves the song on air, so Stop stands alone
+  /// at the centre.
+  private let stationAlbumKey = CassetteTransportKey()
 
   /// The scrubber's played part and thumb in the playing record's colour (founder,
   /// 2026-10-21), the colour of its artist name above, instead of brand orange.
@@ -137,10 +142,10 @@ class PlayerControlView: UIView {
   func prepare(toWorkOnRootView: PopupPlayerVC?) {
     rootView = toWorkOnRootView
     // cassette (I-M2): every key on the sheet says what it does (none did).
-    previousButton.accessibilityLabel = "Previous"
-    nextButton.accessibilityLabel = "Next"
-    skipBackwardButton.accessibilityLabel = "Back 10 seconds"
-    skipForwardButton.accessibilityLabel = "Forward 10 seconds"
+    previousKey.accessibilityLabel = "Previous"
+    nextKey.accessibilityLabel = "Next"
+    skipBackwardKey.accessibilityLabel = "Back 10 seconds"
+    skipForwardKey.accessibilityLabel = "Forward 10 seconds"
     airplayButton.accessibilityLabel = "AirPlay"
     displayPlaylistButton.accessibilityLabel = "Up Next"
     playerModeButton.accessibilityLabel = "Music or podcasts"
@@ -149,36 +154,8 @@ class PlayerControlView: UIView {
 
     playerHandler = PlayerUIHandler(player: player, style: .popupPlayer)
 
-    // phone-taste (play-disc): play/pause sits on the mock's cream disc again, a 78pt
-    // ink circle (sized in setupCassetteTransportLayout) with a dark 30pt glyph, the
-    // biggest target on the sheet. A filled configuration, not the iOS 26 system glass.
-    // refreshPlayButton only swaps the image, so this configuration survives.
-    var playConfig = UIButton.Configuration.filled()
-    playConfig.baseBackgroundColor = UIColor.cassette(.fillSelected)
-    playConfig.baseForegroundColor = UIColor.cassette(.surfaceSunken)
-    playConfig.cornerStyle = .capsule
-    let playSymbol = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
-    playConfig.preferredSymbolConfigurationForImage = playSymbol
-    playButton.configuration = playConfig
-    // The nib's state image carries its own 32pt symbol size; match it, whichever wins.
-    playButton.setPreferredSymbolConfiguration(playSymbol, forImageIn: .normal)
-    playButton.tintColor = UIColor.cassette(.textPrimary)
-    // Prev and next take 28pt glyphs (the mock's 30px skip arrows) through their own
-    // configuration; refreshPrevNextButtons swaps only their image.
-    let skipSymbol = UIImage.SymbolConfiguration(pointSize: 28)
-    for button in [previousButton, nextButton] {
-      guard let button else { continue }
-      var config = UIButton.Configuration.cassetteBare()
-      config.baseForegroundColor = UIColor.cassette(.textPrimary)
-      config.preferredSymbolConfigurationForImage = skipSymbol
-      config.image = button.image(for: .normal)
-      button.configuration = config
-      button.setPreferredSymbolConfiguration(skipSymbol, forImageIn: .normal)
-    }
-    previousButton.tintColor = UIColor.cassette(.textPrimary)
-    nextButton.tintColor = UIColor.cassette(.textPrimary)
-    skipBackwardButton.tintColor = UIColor.cassette(.textPrimary)
-    skipForwardButton.tintColor = UIColor.cassette(.textPrimary)
+    // round 7b: the transport's keys are the kit's parts (the 78 PlayKey, the side keys), built in
+    // setupCassetteTransportLayout; refreshPrevNextButtons swaps only the side keys' images.
     // phone-taste (foot-row): the foot row goes quiet in ink2 (the mock's .npFoot), which
     // reverses Polish 2's uniform ink so the transport and the title lead. The queue
     // toggle's unselected glyph follows in refreshDisplayPlaylistButton; selected, it
@@ -190,10 +167,17 @@ class PlayerControlView: UIView {
     elapsedTimeLabel.textColor = UIColor.cassette(.textSecondary)
     remainingTimeLabel.font = UIFont.cassette(.metadata)
     remainingTimeLabel.textColor = UIColor.cassette(.textSecondary)
+    // round 7b: the line is the kit's Scrubber, the times `Space.sm` under it
+    (timeSlider as? SeekableTimeSlider)?.kitTrack = CassetteScrubber.track
+    placeTimesUnderTheLine()
     applyNowPlayingTint()
     timeSlider.maximumTrackTintColor = UIColor.cassette(.hairline)
-    // Wave 4: the radio LIVE marker took boldSystem 14 from the XIB.
-    CassetteIBStyle.label(liveLabel, .sectionLabel, .textSecondary)
+    // Wave 4: the radio LIVE marker took boldSystem 14 from the XIB; round 7b: the metadata role.
+    CassetteIBStyle.label(liveLabel, .metadata, .accentProgress)
+    // the nib held LIVE to a typed 40: the kit's words take the room they need
+    for constraint in liveLabel.constraints where constraint.firstAttribute == .width && constraint.secondItem == nil {
+      constraint.isActive = false
+    }
     // cassette polish Part 1: drop the "MP3 2658 kbps" bitrate strip beneath the
     // scrubber. Removed from the hierarchy so the time row reads clean; the
     // refresh path keeps these as optionals and no longer un-hides them.
@@ -232,7 +216,7 @@ class PlayerControlView: UIView {
   @IBAction
   func playButtonPushed(_ sender: Any) {
     playerHandler?.playButtonPushed()
-    playerHandler?.refreshPlayButton(playButton)
+    playerHandler?.refreshPlayKey(playKey)
   }
 
   @IBAction
@@ -295,70 +279,73 @@ class PlayerControlView: UIView {
   @IBAction
   func volumeButtonPressed(_ sender: Any) {}
 
-  /// cassette transport polish: re-pin back/play/forward to the album action
-  /// row's equidistant distribution (centerX multipliers 0.5 / 1.0 / 1.5 of the
-  /// full view width). The transport buttons ship inside a fixed-width
-  /// `fillEqually` stack (`SoI-ny-Hw0`); that clusters them more tightly than
-  /// the album row's play/shuffle and isn't a true equidistant-around-
-  /// center layout once the skip buttons toggle. We lift the 5 buttons out of
-  /// that stack into `self` and pin each by centerX multiplier, keeping the now-
-  /// empty stack as the (unchanged) vertical anchor so the time row above and
-  /// the AirPlay/queue row below keep their existing spacing.
+  /// Round 7b: the nib's five keys leave the view for the kit's parts in the key row's transport
+  /// form, as wide as the scrubber above it (the view's margins). The nib's now-empty transport
+  /// stack stays in the hierarchy as the row's vertical anchor, so the time row above and the
+  /// AirPlay and queue row below keep their spacing.
   private func setupCassetteTransportLayout() {
     guard !didSetupCassetteTransportLayout else { return }
     guard let transportStack = playButton.superview else { return }
     didSetupCassetteTransportLayout = true
 
-    // The stack stays in the hierarchy (its top/centerX/width/height constraints
-    // anchor the row vertically) but no longer lays out the buttons.
-    let rowCenterY = transportStack.centerYAnchor
-
-    func pin(_ button: UIButton?, centerXMultiplier: CGFloat) {
-      guard let button else { return }
-      button.removeFromSuperview()
-      button.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(button)
-      NSLayoutConstraint.activate([
-        NSLayoutConstraint(
-          item: button,
-          attribute: .centerX,
-          relatedBy: .equal,
-          toItem: self,
-          attribute: .centerX,
-          multiplier: centerXMultiplier,
-          constant: 0
-        ),
-        button.centerYAnchor.constraint(equalTo: rowCenterY),
-      ])
+    for button in [skipBackwardButton, previousButton, playButton, nextButton, skipForwardButton] {
+      button?.isHidden = true
+      button?.removeFromSuperview()
     }
 
-    // Primary three — identical multipliers to the album action row.
-    pin(previousButton, centerXMultiplier: 0.5)
-    pin(playButton, centerXMultiplier: 1.0)
-    pin(nextButton, centerXMultiplier: 1.5)
-    // Skip buttons (default-hidden in Cassette) flank symmetrically further out.
-    pin(skipBackwardButton, centerXMultiplier: 0.25)
-    pin(skipForwardButton, centerXMultiplier: 1.75)
-
-    // A station's album key takes Next's place (refreshStationKeys shows it).
-    stationAlbumButton.addAction(UIAction { [weak self] _ in
+    skipBackwardKey.configuration?.image = UIImage(systemName: "10.arrow.trianglehead.counterclockwise")
+    skipForwardKey.configuration?.image = UIImage(systemName: "10.arrow.trianglehead.clockwise")
+    playKey.addAction(UIAction { [weak self] _ in self?.playButtonPushed(self as Any) }, for: .touchUpInside)
+    previousKey.addAction(UIAction { [weak self] _ in self?.previousButtonPushed(self as Any) }, for: .touchUpInside)
+    nextKey.addAction(UIAction { [weak self] _ in self?.nextButtonPushed(self as Any) }, for: .touchUpInside)
+    skipBackwardKey.addAction(
+      UIAction { [weak self] _ in self?.skipBackwardButtonPushed(self as Any) },
+      for: .touchUpInside
+    )
+    skipForwardKey.addAction(
+      UIAction { [weak self] _ in self?.skipForwardButtonPushed(self as Any) },
+      for: .touchUpInside
+    )
+    // A station's album key takes Next's slot (refreshStationKeys shows it).
+    stationAlbumKey.addAction(UIAction { [weak self] _ in
       self?.rootView?.openRadioAlbum()
     }, for: .primaryActionTriggered)
-    stationAlbumButton.setImage(CassetteIcon.album.uiImage(size: .prominent), for: .normal)
-    stationAlbumButton.accessibilityLabel = "Go to Album"
-    stationAlbumButton.tintColor = UIColor.cassette(.textPrimary)
-    stationAlbumButton.isHidden = true
-    NSLayoutConstraint.activate([
-      stationAlbumButton.widthAnchor.constraint(equalToConstant: 56),
-      stationAlbumButton.heightAnchor.constraint(equalToConstant: 56),
-    ])
-    pin(stationAlbumButton, centerXMultiplier: 1.5)
+    stationAlbumKey.setGlyph(.album)
+    stationAlbumKey.accessibilityLabel = "Go to Album"
+    stationAlbumKey.isHidden = true
 
-    // phone-taste (play-disc): the disc is a fixed 78pt circle, centred on the row.
+    addSubview(transportRow)
     NSLayoutConstraint.activate([
-      playButton.widthAnchor.constraint(equalToConstant: Self.playDiscDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: Self.playDiscDiameter),
+      transportRow.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+      transportRow.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+      transportRow.centerYAnchor.constraint(equalTo: transportStack.centerYAnchor),
+      transportRow.heightAnchor.constraint(equalToConstant: CassettePlayKey.Job.player.face),
     ])
+    refreshTransportSlots()
+  }
+
+  /// The transport's slots: Previous, Play and Next (Next's slot shared with a station's album key),
+  /// and the 10-second keys outside them while their setting is on.
+  private func refreshTransportSlots() {
+    let hasSkipSlots = appDelegate.storage.settings.user.isShowMusicPlayerSkipButtons
+    guard hasSkipSlots != transportHasSkipSlots else { return }
+    transportHasSkipSlots = hasSkipSlots
+    let middle: [[UIView]] = [[previousKey], [playKey], [nextKey, stationAlbumKey]]
+    transportRow.setSlots(hasSkipSlots ? [[skipBackwardKey]] + middle + [[skipForwardKey]] : middle)
+  }
+
+  /// The times `Space.sm` under the line (the kit's `.scrubTimes`), wherever the slider's own box
+  /// ends: the nib pinned them to the box's bottom.
+  private func placeTimesUnderTheLine() {
+    for constraint in constraints
+      where constraint.firstItem === remainingTimeLabel && constraint.firstAttribute == .top
+      && constraint.secondItem === timeSlider {
+      constraint.isActive = false
+    }
+    remainingTimeLabel.topAnchor.constraint(
+      equalTo: timeSlider.centerYAnchor,
+      constant: CassetteScrubber.track / 2 + CassetteScrubber.timesGap
+    ).isActive = true
   }
 
   /// phone-taste (foot-row): AirPlay and the queue toggle move out toward the edges (the
@@ -401,11 +388,12 @@ class PlayerControlView: UIView {
   }
 
   func refreshPlayer() {
+    refreshTransportSlots()
     playerHandler?.refreshSkipButtons(
-      skipBackwardButton: skipBackwardButton,
-      skipForwardButton: skipForwardButton
+      skipBackwardButton: skipBackwardKey,
+      skipForwardButton: skipForwardKey
     )
-    playerHandler?.refreshPlayButton(playButton)
+    playerHandler?.refreshPlayKey(playKey)
     playerHandler?.refreshTimeInfo(
       timeSlider: timeSlider,
       elapsedTimeLabel: elapsedTimeLabel,
@@ -414,18 +402,18 @@ class PlayerControlView: UIView {
       playTypeIcon: playTypeIcon,
       liveLabel: liveLabel
     )
-    playerHandler?.refreshPrevNextButtons(previousButton: previousButton, nextButton: nextButton)
+    playerHandler?.refreshPrevNextButtons(previousButton: previousKey, nextButton: nextKey)
     playerHandler?.refreshDisplayPlaylistButton(displayPlaylistButton: displayPlaylistButton)
     // A station: no Previous or Next (they flipped to the next station, easy to hit by
     // accident and hard to read) and no Up Next, since nothing ahead is known (the founder,
     // 2026-10-31). Stop sits alone.
     let isStation = player.currentlyPlaying?.isRadio == true
-    previousButton.isHidden = isStation
-    nextButton.isHidden = isStation
+    previousKey.isHidden = isStation
+    nextKey.isHidden = isStation
     displayPlaylistButton.isHidden = isStation
     if isStation {
-      skipBackwardButton.isHidden = true
-      skipForwardButton.isHidden = true
+      skipBackwardKey.isHidden = true
+      skipForwardKey.isHidden = true
     }
     refreshStationKeys()
     refreshPlayerModeChangeButton()
@@ -433,12 +421,9 @@ class PlayerControlView: UIView {
 
   private func refreshStationKeys() {
     let isStation = player.currentlyPlaying?.isRadio == true
-    stationAlbumButton.isHidden = !isStation
-    let hasAlbum = rootView?.radioAlbumSlug != nil
-    if stationAlbumButton.isEnabled != hasAlbum {
-      stationAlbumButton.isEnabled = hasAlbum
-      stationAlbumButton.alpha = hasAlbum ? 1 : 0.3
-    }
+    stationAlbumKey.isHidden = !isStation
+    // no matched record: the key dims (`Opacity.disabled`, the transport key's own)
+    stationAlbumKey.isEnabled = rootView?.radioAlbumSlug != nil
   }
 
   func refreshPlayerModeChangeButton() {
@@ -470,8 +455,8 @@ extension PlayerControlView: MusicPlayable {
   func didStopPlaying() {
     refreshPlayer()
     playerHandler?.refreshSkipButtons(
-      skipBackwardButton: skipBackwardButton,
-      skipForwardButton: skipForwardButton
+      skipBackwardButton: skipBackwardKey,
+      skipForwardButton: skipForwardKey
     )
   }
 

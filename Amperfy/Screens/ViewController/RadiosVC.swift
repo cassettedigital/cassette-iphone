@@ -699,7 +699,7 @@ final class RadioStationCell: UITableViewCell {
   private let playingMark = UIImageView()
   /// cassette 2026-10-21: the row opens the station's page; this disc tunes in at once
   /// (the same one-tap play disc the record tiles wear).
-  private let playButton = AlbumCollectionCell.makePlayOverlayButton()
+  private let playButton = CassettePlayKey(job: .row)
   var onPlayTapped: (() -> ())?
   private var representedImage: String?
   private var loadTask: Task<(), Never>?
@@ -760,8 +760,6 @@ final class RadioStationCell: UITableViewCell {
 
       playButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -m),
       playButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-      playButton.widthAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
       playingMark.centerXAnchor.constraint(equalTo: playButton.centerXAnchor),
       playingMark.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
       playingMark.widthAnchor.constraint(equalToConstant: 18),
@@ -1105,7 +1103,6 @@ final class RadioOnAirCard: UIControl {
   static let side: CGFloat = 112
   private static let badge: CGFloat = 36
   private static let ringWidth: CGFloat = 2
-  private static let disc: CGFloat = CassetteKitTokens.Control.card
 
   let station: RadioCatalogStation
   var onOpen: (() -> ())?
@@ -1119,7 +1116,7 @@ final class RadioOnAirCard: UIControl {
   private let nameLabel = UILabel()
   private let nowLabel = UILabel()
   private let metaLabel = UILabel()
-  private let discButton = AlbumCollectionCell.makePlayOverlayButton()
+  private let discButton = CassettePlayKey(job: .card)
   private var markTask: Task<(), Never>?
   private var shownNow = ""
   private(set) var isWorn = false
@@ -1173,10 +1170,6 @@ final class RadioOnAirCard: UIControl {
     words.alignment = .fill
     words.isUserInteractionEnabled = false
 
-    if var c = discButton.configuration {
-      c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)
-      discButton.configuration = c
-    }
     discButton.addAction(UIAction { [weak self] _ in self?.onDisc?() }, for: .touchUpInside)
 
     for v in [art, words, discButton] {
@@ -1191,8 +1184,6 @@ final class RadioOnAirCard: UIControl {
       art.heightAnchor.constraint(equalToConstant: Self.side),
       discButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
       discButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-      discButton.widthAnchor.constraint(equalToConstant: Self.disc),
-      discButton.heightAnchor.constraint(equalToConstant: Self.disc),
       words.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 16),
       words.trailingAnchor.constraint(equalTo: discButton.leadingAnchor, constant: -16),
       words.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -1257,12 +1248,7 @@ final class RadioOnAirCard: UIControl {
   func setOn(_ on: Bool) {
     isOn = on
     layer.borderWidth = on ? 1.5 : 0
-    if var c = discButton.configuration {
-      c.image = (on ? CassetteIcon.stop : CassetteIcon.play).symbolImage
-      // the play glyph sits 2pt right of centre to look centred; the square stop doesn't
-      c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: on ? 0 : 2, bottom: 0, trailing: 0)
-      discButton.configuration = c
-    }
+    discButton.glyph = on ? .stop : .play
     discButton.accessibilityLabel = on ? "Stop \(station.name)" : "Tune in to \(station.name)"
     accessibilityCustomActions = [
       UIAccessibilityCustomAction(name: on ? "Stop" : "Tune in") { [weak self] _ in
@@ -2348,7 +2334,7 @@ final class RadioShelfCell: UICollectionViewCell {
   private let kickerLabel = UILabel()
   /// cassette 2026-10-21: the tile opens the station's page; the disc tunes in, as on the
   /// record tiles beside it.
-  private let playButton = AlbumCollectionCell.makePlayOverlayButton()
+  private let playButton = CassettePlayKey(job: .row)
   var onPlayTapped: (() -> ())?
   private var representedImage: String?
   private var loadTask: Task<(), Never>?
@@ -2382,10 +2368,14 @@ final class RadioShelfCell: UICollectionViewCell {
       contentView.addSubview(v)
     }
     NSLayoutConstraint.activate([
-      playButton.widthAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
-      playButton.heightAnchor.constraint(equalToConstant: AlbumCollectionCell.playOverlayDiameter),
-      playButton.trailingAnchor.constraint(equalTo: art.trailingAnchor, constant: -8),
-      playButton.bottomAnchor.constraint(equalTo: art.bottomAnchor, constant: -8),
+      playButton.trailingAnchor.constraint(
+        equalTo: art.trailingAnchor,
+        constant: -CassetteKitTokens.Component.PlayDisc.inset
+      ),
+      playButton.bottomAnchor.constraint(
+        equalTo: art.bottomAnchor,
+        constant: -CassetteKitTokens.Component.PlayDisc.inset
+      ),
       art.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       art.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
       art.topAnchor.constraint(equalTo: contentView.topAnchor),
@@ -2447,7 +2437,7 @@ final class RadioShelfCell: UICollectionViewCell {
       side: side,
       scale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3,
       // the word stays clear of the play disc in the corner (I-V13)
-      trailingReserve: showsPlayButton ? AlbumCollectionCell.playOverlayDiameter + 12 : 0
+      trailingReserve: showsPlayButton ? CassettePlayKey.Job.row.face + 12 : 0
     )
     if let image = info?.image, !image.isEmpty {
       representedImage = image

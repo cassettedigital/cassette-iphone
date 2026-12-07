@@ -124,7 +124,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
         shout: "Then",
         answer: pick.answer,
         answerColor: coverTint.text,
-        sideInset: UIView.defaultMarginX
+        sideInset: CassetteHeading.sideInset
       )
     }
     let sectionCategors = PlayerSectionCategory(rawValue: section)
@@ -156,7 +156,7 @@ extension PopupPlayerVC: UITableViewDataSource, UITableViewDelegate {
       if player.userQueueCount == 0 {
         return CGFloat.leastNormalMagnitude
       } else {
-        return UserQueueSectionHeader.frameHeight
+        return UserQueueSectionHeader.sheetFrameHeight
       }
     case .contextNext:
       return ContextQueueNextSectionHeader.frameHeight

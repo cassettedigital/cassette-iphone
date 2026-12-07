@@ -55,6 +55,14 @@ class CurrentlyPlayingTableCell: BasicTableCell {
     }
     titleLabel.applyAmperfyStyle()
     artistLabel.applyAmperfyStyle()
+    // round 7b: the picture starts at the rows' gutter (`TrackRow.gutter`), over the rows below it
+    contentView.preservesSuperviewLayoutMargins = false
+    contentView.directionalLayoutMargins = NSDirectionalEdgeInsets(
+      top: BasicTableCell.margin.top,
+      leading: CassetteKitTokens.Component.TrackRow.gutter,
+      bottom: BasicTableCell.margin.bottom,
+      trailing: BasicTableCell.margin.right
+    )
     applyCassetteType()
     refresh()
   }
