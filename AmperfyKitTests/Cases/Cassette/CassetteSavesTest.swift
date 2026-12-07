@@ -324,6 +324,16 @@ final class CassetteSavesTest: XCTestCase {
     XCTAssertTrue(CassetteSavedRead.showsSavedSongsPlaylist(holding: 40))
   }
 
+  func testASavesPictureAsksTheRungItsCoverNeeds() {
+    // the read's imageRef is a ladder template, as every route sends it
+    let ref = CassetteImageRef(src: "https://media.cassette.digital/i/{rung}/m/covers/x.jpg?v=1", kind: "cover")
+    XCTAssertEqual(ref.url(side: 46, scale: 2), "https://media.cassette.digital/i/120/m/covers/x.jpg?v=1")
+    XCTAssertEqual(ref.url(side: 46, scale: 3), "https://media.cassette.digital/i/240/m/covers/x.jpg?v=1")
+    let small = CassetteImageRef(src: ref.src, w: 100, h: 100, kind: "cover")
+    XCTAssertEqual(small.url(side: 46, scale: 3), "https://media.cassette.digital/i/120/m/covers/x.jpg?v=1", "never above its own size")
+    XCTAssertNil(CassetteImageRef(src: "https://example.com/x.jpg", kind: "cover").url(side: 46, scale: 3), "a plain address is loaded as it is")
+  }
+
   func testAnOlderReadWithPilesIsTheSameOneList() throws {
     let json = """
     {"version":2,"total":2,"piles":[

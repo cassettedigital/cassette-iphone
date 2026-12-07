@@ -426,6 +426,18 @@ public struct CassetteImageRef: Sendable, Codable, Equatable {
     guard src.contains("{rung}") else { return nil }
     return src.replacingOccurrences(of: "{rung}", with: String(rung))
   }
+
+  /// The address of the rung a square frame of `side` points needs at `scale` (the kit's one pick
+  /// rule, never above the picture's own size), or nil when `src` is not a ladder template.
+  public func url(side: Double, scale: Double) -> String? {
+    let images = CassetteKitTokens.Images.self
+    let rung = images.pickRung(
+      w: side, h: side, scale: scale,
+      aspect: kind == "photo" ? images.assumedPhotoAspect : images.assumedCoverAspect,
+      natural: [w, h].compactMap { $0 }.max()
+    )
+    return url(rung: rung)
+  }
 }
 
 // MARK: - CassetteDeviceArtworkAlbum
