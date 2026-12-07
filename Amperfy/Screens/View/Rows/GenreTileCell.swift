@@ -5,9 +5,10 @@
 //  Cassette fork, design wave 7 (round 7a, the rows): one genre tile for Library > Genres and Search's start
 //  page (no kit part yet; new). Started from the tile that already looked like Cassette, Search's start
 //  tile (phone-taste `.genreTile`, soft tiles 2026-11-02): in the record's hue at the one shared soft
-//  tone, the record tipped into the top-right corner, the name and the album count at the foot. Now on
-//  the kit: the kit's genre tile corner and the kit Tile's ring, the name in the tileLabel role, the
-//  count in the caption role, the kit's step inside and between the tiles (`CassetteRows.genreTile*`).
+//  tone, the record tipped into the top-right corner, the name alone at the foot, stopping short of the
+//  record. On the kit: its genre tile's height and record (`Component.GenreTile`), the genre tile corner
+//  and the kit Tile's ring, the name in the tileLabel role, the kit's step inside and between the tiles
+//  (`CassetteRows.genreTile*`).
 //  The drawing is `GenreTileCell.Tile`, so Search's start page stacks the same tile the Library grid's
 //  cells hold.
 //
@@ -33,14 +34,13 @@ import UIKit
 @MainActor
 final class GenreTileCell: UICollectionViewCell {
   static let reuseIdentifier = "GenreTileCell"
-  /// The tile's height. The kit has no tile height for a genre yet; this is the start page's tile.
-  static let height: CGFloat = 104
+  /// The tile's height: the kit's genre tile.
+  static let height: CGFloat = CassetteRows.genreTileHeight
 
-  /// What one tile shows: the genre's name, how many of its albums there are, and one of its records
-  /// (the cover image and its path, which keys the tile's colour).
+  /// What one tile shows: the genre's name and one of its records (the cover image and its path, which
+  /// keys the tile's colour).
   struct Genre {
     let name: String
-    let albumCount: Int
     let cover: UIImage?
     let coverPath: String?
   }
@@ -70,8 +70,9 @@ final class GenreTileCell: UICollectionViewCell {
 
   @MainActor
   final class Tile: UIControl {
-    /// The tipped record: its side and how far it overhangs the tile's edge and stands from its top.
-    private static let coverSide: CGFloat = 64
+    /// The tipped record: its side (the kit's) and how far it overhangs the tile's edge and stands from
+    /// its top.
+    private static let coverSide: CGFloat = CassetteRows.genreTileRecord
     private static let coverOverhang: CGFloat = 8
     private static let coverTop: CGFloat = 10
     private static let coverTurn: CGFloat = 14 * .pi / 180
@@ -79,7 +80,6 @@ final class GenreTileCell: UICollectionViewCell {
     private let coverHost = UIView()
     private let coverView = UIImageView()
     private let nameLabel = UILabel()
-    private let countLabel = UILabel()
     private var tint: CoverTint = .neutral
     private var genre: Genre?
     private var action: (() -> ())?
@@ -109,10 +109,6 @@ final class GenreTileCell: UICollectionViewCell {
       nameLabel.adjustsFontForContentSizeCategory = false
       addSubview(nameLabel)
 
-      countLabel.translatesAutoresizingMaskIntoConstraints = false
-      countLabel.font = UIFont.cassette(.caption)
-      addSubview(countLabel)
-
       let padding = CassetteRows.genreTilePadding
       NSLayoutConstraint.activate([
         coverHost.widthAnchor.constraint(equalToConstant: Self.coverSide),
@@ -124,15 +120,10 @@ final class GenreTileCell: UICollectionViewCell {
         coverView.leadingAnchor.constraint(equalTo: coverHost.leadingAnchor),
         coverView.trailingAnchor.constraint(equalTo: coverHost.trailingAnchor),
 
-        countLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-        countLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
         nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-        // The name takes at most 70% of the tile, as the start tile's did.
+        // The name takes at most 70% of the tile, as the start tile's did, so it stops short of the record.
         nameLabel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.7),
-        nameLabel.bottomAnchor.constraint(
-          equalTo: countLabel.topAnchor,
-          constant: -CassetteKitTokens.Space.xs
-        ),
+        nameLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
         nameLabel.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: padding),
       ])
 
@@ -156,9 +147,7 @@ final class GenreTileCell: UICollectionViewCell {
       self.action = action
       coverView.image = genre.cover
       coverHost.isHidden = (genre.cover == nil)
-      countLabel.text = "\(genre.albumCount)"
-      accessibilityLabel =
-        "\(genre.name), \(genre.albumCount) album\(genre.albumCount == 1 ? "" : "s")"
+      accessibilityLabel = genre.name
       tint = .neutral
       // The colour: from the cache when the cover has been read before (so the grid does not flash
       // neutral), else neutral until the read lands.
@@ -198,7 +187,6 @@ final class GenreTileCell: UICollectionViewCell {
           color: tint.tileInk
         )
       }
-      countLabel.textColor = tint.tileCount
       CoverShadow.apply(
         to: coverHost.layer,
         bounds: CGRect(x: 0, y: 0, width: Self.coverSide, height: Self.coverSide),

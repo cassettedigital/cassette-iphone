@@ -8,7 +8,8 @@
 //
 //  The song row's sizes (`CassetteRows`, the kit's TrackRow): 76 tall, a 48 face in a circle with the
 //  kit's ring (an artist is always a circle, D46), or a record's cover at the row corner, the name in
-//  the rowTitle role and one line in the metadata role. A row that is not on the phone dims. The row's
+//  the rowTitle role and one line in the metadata role (an artist's is how many albums: "1 album",
+//  "N albums"). A row that is not on the phone dims. The row's
 //  menu is the list's long-press, its swipe actions the list's.
 //
 //  This program is free software: you can redistribute it and/or modify
@@ -59,7 +60,7 @@ final class ArtistRowCell: BasicTableCell {
   }
 
   override var layoutMargins: UIEdgeInsets {
-    get { UIEdgeInsets(top: 0, left: CassetteRows.side, bottom: 0, right: CassetteRows.side) }
+    get { UIEdgeInsets(top: 0, left: CassetteRows.gutter, bottom: 0, right: CassetteRows.gutter) }
     set {}
   }
 
@@ -90,7 +91,7 @@ final class ArtistRowCell: BasicTableCell {
       size: contentView.bounds.size,
       lead: entityImage.isHidden ? .none : .art,
       trailingWidth: 0,
-      trailingInset: accessoryView == nil ? CassetteRows.side : CassetteRows.artGap
+      trailingInset: accessoryView == nil ? CassetteRows.gutter : CassetteRows.artGap
     )
     if !entityImage.isHidden { entityImage.frame = frames.art }
     let words = CassetteRows.words(
@@ -120,13 +121,21 @@ final class ArtistRowCell: BasicTableCell {
       container: container
     )
     titleLabel.text = container.name
-    let info = container.info(
-      for: container.account?.apiType.asServerApiType,
-      details: DetailInfoType(type: .short, settings: appDelegate.storage.settings)
-    )
-    let line = [container.subtitle ?? "", info]
-      .filter { !$0.isEmpty }
-      .joined(separator: " \(CommonString.oneMiddleDot) ")
+    let line: String
+    if let artist = container as? Artist {
+      // An artist's line is how many albums they have, as the Android row says it: the server's
+      // count when it gave one, else the albums here.
+      let count = artist.remoteAlbumCount > 0 ? artist.remoteAlbumCount : artist.albumCount
+      line = CassetteRows.albumCount(count) ?? ""
+    } else {
+      let info = container.info(
+        for: container.account?.apiType.asServerApiType,
+        details: DetailInfoType(type: .short, settings: appDelegate.storage.settings)
+      )
+      line = [container.subtitle ?? "", info]
+        .filter { !$0.isEmpty }
+        .joined(separator: " \(CommonString.oneMiddleDot) ")
+    }
     subtitleLabel.text = line
     subtitleLabel.isHidden = line.isEmpty
 

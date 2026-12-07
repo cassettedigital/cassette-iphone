@@ -73,8 +73,8 @@ class AlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<SongMO> {
   /// moods (founder, 2026-10-21: "why not show Albums like Father of the Bride?"). Empty
   /// until the mood index is ready; it never builds on the main thread here.
   private var moreLikeAlbumsCache: [Album] = []
-  /// The tracklist's rows: the kit's song row, the track number in the picture's place.
-  private static let rowHeight: CGFloat = TrackRowCell.rowHeight
+  /// The tracklist's rows: the kit's short song row (52), the track number in the picture's place.
+  private static let rowHeight: CGFloat = TrackRowCell.tracklistRowHeight
   // Cassette fork — Layer 3 Phase 3.2 (library filtering). Owned track ids used
   // to dim non-owned rows in Server Mode. On the phone the list itself holds only
   // songs that are on it (AlbumSongsFetchedResultsController, UX review 2026-10-20).

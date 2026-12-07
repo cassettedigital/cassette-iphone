@@ -50,7 +50,7 @@ final class PlaylistRowCell: BasicTableCell {
   }
 
   override var layoutMargins: UIEdgeInsets {
-    get { UIEdgeInsets(top: 0, left: CassetteRows.side, bottom: 0, right: CassetteRows.side) }
+    get { UIEdgeInsets(top: 0, left: CassetteRows.gutter, bottom: 0, right: CassetteRows.gutter) }
     set {}
   }
 
@@ -66,7 +66,7 @@ final class PlaylistRowCell: BasicTableCell {
   override func layoutSubviews() {
     super.layoutSubviews()
     row.trailingInset = accessoryView == nil && accessoryType == .none ? CassetteRows
-      .side : CassetteRows.artGap
+      .gutter : CassetteRows.artGap
     row.frame = contentView.bounds
   }
 
@@ -116,8 +116,8 @@ final class PlaylistRowCell: BasicTableCell {
     private let tile = UIView()
     private let glyph = UIImageView(image: CassetteIcon.bookmarkFilled.uiImage(size: .prominent))
     private var customPicture: UIView?
-    /// The room after the words: the side margin, or less when the platform's tick stands there.
-    var trailingInset: CGFloat = CassetteRows.side {
+    /// The room after the words: the row gutter, or less when the platform's tick stands there.
+    var trailingInset: CGFloat = CassetteRows.gutter {
       didSet { if trailingInset != oldValue { setNeedsLayout() } }
     }
 

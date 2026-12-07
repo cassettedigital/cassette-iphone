@@ -170,13 +170,21 @@ public enum CassetteKitTokens {
       public static let titleGap: CGFloat = 8
       public static let ring: CGFloat = 0.08
     }
-    public enum TrackRow { // PlayableTableCell
+    public enum TrackRow { // TrackRowCell
       public static let height: CGFloat = 76
+      public static let short: CGFloat = 52
+      public static let shortArt: CGFloat = 40
       public static let art: CGFloat = 48
       public static let lead: CGFloat = 10
       public static let artGap: CGFloat = 8
       public static let side: CGFloat = 16
       public static let number: CGFloat = 18
+      public static let gutter: CGFloat = 20
+      public static let scrimAlpha: CGFloat = 0.55
+    }
+    public enum GenreTile { // GenreTileCell
+      public static let height: CGFloat = 104
+      public static let record: CGFloat = 64
     }
     public enum Scrubber { // PlayerControlView SeekableTimeSlider
       public static let track: CGFloat = 4

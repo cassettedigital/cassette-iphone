@@ -43,11 +43,10 @@ final class SearchStartView: UIView {
     let action: () -> ()
   }
 
-  /// One genre tile: the genre's name, how many of its albums are on the phone, and one of
-  /// its records (cover image plus the cover's path, which keys the tile's colour).
+  /// One genre tile: the genre's name and one of its records (cover image plus the cover's path,
+  /// which keys the tile's colour).
   struct GenreTile {
     let name: String
-    let albumCount: Int
     let cover: UIImage?
     let coverPath: String?
     let action: () -> ()
@@ -194,7 +193,6 @@ final class SearchStartView: UIView {
     tile.show(
       GenreTileCell.Genre(
         name: genre.name,
-        albumCount: genre.albumCount,
         cover: genre.cover,
         coverPath: genre.coverPath
       ),

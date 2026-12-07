@@ -71,7 +71,7 @@ import SwiftUI
         }
       }
       .padding(.leading, CassetteRows.leadX)
-      .padding(.trailing, CassetteRows.side)
+      .padding(.trailing, CassetteRows.gutter)
       .frame(height: CassetteRows.height)
       .background(Color.cassette(.surfaceBase))
       .accessibilityElement(children: .combine)

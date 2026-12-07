@@ -79,8 +79,8 @@ class PlaylistAddAlbumDetailVC: SingleSnapshotFetchedResultsTableViewController<
       scopeButtonTitles: ["All", "Cached"]
     )
     tableView.register(cellClass: TrackRowCell.self)
-    tableView.rowHeight = TrackRowCell.rowHeight
-    tableView.estimatedRowHeight = TrackRowCell.rowHeight
+    tableView.rowHeight = TrackRowCell.tracklistRowHeight
+    tableView.estimatedRowHeight = TrackRowCell.tracklistRowHeight
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     tableView.sectionFooterHeight = 0.0

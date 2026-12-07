@@ -1393,7 +1393,6 @@ class SearchVC: BasicTableViewController {
       signature.append("\(genreSummary.name)|\(genreSummary.albumCount)|\(coverPath ?? "")")
       tiles.append(SearchStartView.GenreTile(
         name: genreSummary.name,
-        albumCount: genreSummary.albumCount,
         cover: cover,
         coverPath: coverPath
       ) { [weak self] in

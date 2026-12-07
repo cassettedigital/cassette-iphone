@@ -197,7 +197,6 @@ class GenresVC: BasicCollectionViewController, @preconcurrency NSFetchedResultsC
     }
     let tile = GenreTileCell.Genre(
       name: genre.name,
-      albumCount: max(genre.albumCount, albums.count),
       cover: cover,
       coverPath: coverPath
     )

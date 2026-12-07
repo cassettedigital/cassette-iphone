@@ -8,11 +8,13 @@
 //  Add songs. It replaces Amperfy's PlayableTableCell and its xib.
 //
 //  Built in code on the kit's sizes (`CassetteRows`, read from `CassetteKitTokens.Component.TrackRow`):
-//  76 tall, the 48 picture (or, on a record's own tracklist, the track number in its place), the title
-//  in the rowTitle role (one line, then an ellipsis), one line in the metadata role, and the length at the
-//  end in the same mono figures. The playing song shows the kit's waveform where the website's TrackRow
-//  draws it: in the number's place on a record's own tracklist (and on MOST PLAYED's rank), else centred
-//  over the picture on a scrim; the length stays. A song that is not on the phone dims. The row's menu is the platform's long-press (D20: no ...
+//  76 tall (a record's own tracklist, with the track number in the picture's place, the kit's short 52),
+//  the 48 picture from the row gutter, the title in the rowTitle role (one line, then an ellipsis), one
+//  line in the metadata role, and the length at the end in the same mono figures (the playlist editor
+//  leaves it out). The playing song shows the kit's waveform where the website's TrackRow draws it: in the
+//  number's place on a record's own tracklist (and on MOST PLAYED's rank), else centred over the picture on
+//  a scrim; the length stays, and its title takes the playing record's colour, as the waveform does. A
+//  song that is not on the phone dims. The row's menu is the platform's long-press (D20: no ...
 //  on a row at phone width), and every behaviour of the old row stays: the tap that plays, the swipe
 //  actions its list offers, reordering and picking in the editor and the pickers, the queue's grip and
 //  the download marks.
@@ -74,6 +76,8 @@ struct TrackRowOptions: Equatable {
 final class TrackRowCell: BasicTableCell {
   /// Every song row's height: the kit's TrackRow (76).
   static let rowHeight: CGFloat = CassetteRows.height
+  /// A record's own tracklist (the number form): the kit's short row (52).
+  static let tracklistRowHeight: CGFloat = CassetteRows.height(for: .number)
   private static let touchAnimation = 0.4
 
   let titleLabel = UILabel()
@@ -91,12 +95,14 @@ final class TrackRowCell: BasicTableCell {
   /// or over the picture (`CassetteRows.waveform`).
   private let playingSymbolView = WaveformAnimatedView(frame: .zero)
 
-  /// Over the playing song's picture, under its waveform: the kit's sunken paper at 55% over a light
-  /// blur, as the website's `.rowArtScrim` (55% and a 3px blur; the phone's lightest blur is the system's
-  /// ultra-thin material). It sits inside the picture, so it takes the picture's corners.
+  /// Over the playing song's picture, under its waveform: the kit's sunken paper at the kit's scrim
+  /// alpha (`TrackRow.scrimAlpha`) over a light blur, as the website's `.rowArtScrim` (a 3px blur; the
+  /// phone's lightest blur is the system's ultra-thin material). It sits inside the picture, so it takes
+  /// the picture's corners.
   private lazy var playingArtworkScrim: UIVisualEffectView = {
     let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    view.contentView.backgroundColor = UIColor.cassette(.surfaceSunken).withAlphaComponent(0.55)
+    view.contentView.backgroundColor = UIColor.cassette(.surfaceSunken)
+      .withAlphaComponent(CassetteRows.scrimAlpha)
     view.isUserInteractionEnabled = false
     view.isHidden = true
     return view
@@ -153,9 +159,9 @@ final class TrackRowCell: BasicTableCell {
     build()
   }
 
-  /// The platform's accessory (a tick, a grip, a download mark) stands at the row's side margin.
+  /// The platform's accessory (a tick, a grip, a download mark) ends at the row gutter.
   override var layoutMargins: UIEdgeInsets {
-    get { UIEdgeInsets(top: 0, left: CassetteRows.side, bottom: 0, right: CassetteRows.side) }
+    get { UIEdgeInsets(top: 0, left: CassetteRows.gutter, bottom: 0, right: CassetteRows.gutter) }
     set {}
   }
 
@@ -226,6 +232,12 @@ final class TrackRowCell: BasicTableCell {
     // The row's menu is the platform's long-press.
     addInteraction(UIContextMenuInteraction(delegate: self))
     registerPlayingSymbolNotificationsIfNeeded()
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(nowPlayingTintChanged),
+      name: .cassetteNowPlayingTintChanged,
+      object: nil
+    )
     applyBackground()
   }
 
@@ -239,7 +251,7 @@ final class TrackRowCell: BasicTableCell {
       size: size,
       lead: style,
       trailingWidth: trailing,
-      trailingInset: accessoryView == nil ? CassetteRows.side : CassetteRows.artGap
+      trailingInset: accessoryView == nil ? CassetteRows.gutter : CassetteRows.artGap
     )
     entityImage.frame = frames.art
     entityImage.isHidden = frames.art == .zero
@@ -463,10 +475,12 @@ final class TrackRowCell: BasicTableCell {
     }
   }
 
-  /// The length always stands at the end (unless the surface leaves it out or the row is a station).
+  /// The length stands at the end, unless the surface leaves it out, the row is a station, or the row
+  /// is the playlist editor's (reordering or picking songs to remove), where it says nothing.
   func refreshCacheAndDuration() {
     guard let playable = playable else { return }
-    let isDurationVisible = !playable.isRadio && !options.hidesDuration
+    let isEditing = displayMode == .reorder || displayMode == .selection
+    let isDurationVisible = !playable.isRadio && !options.hidesDuration && !isEditing
     durationLabel.isHidden = !isDurationVisible
     durationLabel.text = isDurationVisible ? playable.duration.asColonDurationString : nil
     setNeedsLayout()
@@ -501,10 +515,12 @@ final class TrackRowCell: BasicTableCell {
 
   /// As the website's TrackRow: on a counted row (a tracklist, a rank) the waveform takes the number's
   /// place and the number hides; on every other row it stands over the picture on the scrim. The length
-  /// stays where it is.
+  /// stays where it is. The title takes the playing record's colour, the waveform's (the website's
+  /// `.row[data-on] .rowTitle`, `--pk-tint-text`).
   private func showPlayingSymbol() {
     isPlayingRow = true
     playingSymbolView.isHidden = false
+    titleLabel.textColor = CoverTint.nowPlaying.text
     switch style {
     case .number, .rank:
       trackNumberLabel.isHidden = true
@@ -524,6 +540,7 @@ final class TrackRowCell: BasicTableCell {
     isPlayingRow = false
     playingSymbolView.stopAnimating()
     playingSymbolView.isHidden = true
+    titleLabel.textColor = UIColor.cassette(.textPrimary)
     trackNumberLabel.isHidden = (style == .art)
     hideArtworkScrim()
     setNeedsLayout()
@@ -562,6 +579,14 @@ final class TrackRowCell: BasicTableCell {
   @objc
   private func playingSymbolPlayerStateChanged(notification: Notification) {
     configurePlayIndicator(playable: playable)
+  }
+
+  /// The playing record's colour arrives after its cover is read, or moves to the next record: the
+  /// playing title follows it, as the waveform's bars do.
+  @objc
+  private func nowPlayingTintChanged() {
+    guard isPlayingRow else { return }
+    titleLabel.textColor = CoverTint.nowPlaying.text
   }
 
   private func updatePlayingSymbolAnimation() {

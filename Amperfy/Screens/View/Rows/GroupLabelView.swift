@@ -37,7 +37,8 @@ final class GroupLabelView: UIView {
 
   private let label = UILabel()
 
-  /// Where the line starts: the rows' side margin, or a grid's own gutter so it stands over the tiles.
+  /// Where the line starts: the heading's side (where the rows' pictures start too), or a grid's own
+  /// gutter so it stands over the tiles.
   var leadingInset: CGFloat = CassetteRows.groupLabelInset {
     didSet { if leadingInset != oldValue { setNeedsLayout() } }
   }
