@@ -387,9 +387,9 @@ public final class CassetteModeKey: UIButton {
   public static let side: CGFloat = CassetteKitTokens.Control.touch
   /// Its glyph (`IconSize.row`, the kit's QueueModes glyph).
   public static let glyphSize: CGFloat = CassetteKitTokens.IconSize.row
-  /// Keep playing while it waits on repeat. Typed once, here, as the kit types it
-  /// (kit.module.css `.modeKey[data-waiting]`).
-  public static let waitingAlpha: CGFloat = 0.45
+  /// Keep playing while it waits on repeat: the kit's `Opacity.disabled`, as Android reads it (the
+  /// kit's CSS types 0.45 there, a board card of its own).
+  public static let waitingAlpha: CGFloat = CassetteKitTokens.Opacity.disabled
 
   /// The kit's words for a mode in a state (QueueModes' titles): the name and what it is now.
   public static func words(_ mode: Mode, _ state: ModeState) -> (label: String, value: String) {

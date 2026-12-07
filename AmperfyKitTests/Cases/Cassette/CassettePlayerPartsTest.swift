@@ -147,6 +147,9 @@ final class CassettePlayerPartsTest: XCTestCase {
     XCTAssertEqual(CassetteModeKey.side, K.Control.touch)
     XCTAssertEqual(CassetteModeKey.glyphSize, K.IconSize.row)
     XCTAssertEqual(CassetteKeyRow.toolbarGap, K.Space.xs)
+    // waiting fades on the kit's token, as on Android
+    XCTAssertEqual(CassetteModeKey.waitingAlpha, K.Opacity.disabled)
+    XCTAssertEqual(CassetteModeKey.waitingAlpha, 0.4, accuracy: 0.001)
     let key = CassetteModeKey(.keepPlaying)
     key.show(.waiting)
     XCTAssertEqual(key.alpha, CassetteModeKey.waitingAlpha, accuracy: 0.001)
