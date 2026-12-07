@@ -254,27 +254,47 @@ private struct PlayKeyRepresentable: UIViewRepresentable {
 
 // MARK: - CassetteTransportKey
 
-/// PlayerTransport's side key: a bare glyph (`PlayerDisc.side`) in the ink, in a round box
-/// (`PlayerDisc.sideKey`), squeezing to 0.92 while pressed and dimming to `Opacity.disabled` when it
-/// can't act. Previous, Next, the 10-second keys and a station's album key are all this key.
+/// PlayerTransport's side key: a bare glyph in the ink, in a round box (`PlayerDisc.sideKey`),
+/// squeezing to 0.92 while pressed and dimming to `Opacity.disabled` when it can't act. Previous,
+/// Next, the 10-second keys and a station's album key are all this key; its job picks the glyph:
+/// the transport's own (`PlayerDisc.side`), or the 10-second keys' smaller one (`IconSize.control`),
+/// so five keys keep their air on the narrowest phone.
 @MainActor
 public final class CassetteTransportKey: UIButton {
   typealias Player = CassetteKitTokens.Component.PlayerDisc
 
   /// The key's box, the website's `.side`.
   public static let box: CGFloat = Player.sideKey
-  /// Its glyph.
-  public static let glyphSize: CGFloat = Player.side
   /// The pressed squeeze (the website's `.side:active`).
   static let pressedScale: CGFloat = 0.92
 
-  public init() {
+  /// What the key is for, which picks its glyph.
+  public enum Job: Sendable {
+    /// Previous, Next and a station's album key: the transport's glyph (`PlayerDisc.side`).
+    case side
+    /// The 10-second keys: a control's glyph (`IconSize.control`).
+    case skip
+
+    public var glyphSize: CGFloat {
+      switch self {
+      case .side: Player.side
+      case .skip: CassetteKitTokens.IconSize.control
+      }
+    }
+  }
+
+  public let job: Job
+  /// Its glyph.
+  public var glyphSize: CGFloat { job.glyphSize }
+
+  public init(job: Job = .side) {
+    self.job = job
     super.init(frame: CGRect(x: 0, y: 0, width: Self.box, height: Self.box))
     var config = UIButton.Configuration.plain()
     config.contentInsets = .zero
     config.background = .clear()
     config.preferredSymbolConfigurationForImage = UIImage
-      .SymbolConfiguration(pointSize: Self.glyphSize)
+      .SymbolConfiguration(pointSize: job.glyphSize)
     configuration = config
     tintColor = UIColor.cassette(.textPrimary)
     configurationUpdateHandler = { button in
@@ -296,7 +316,7 @@ public final class CassetteTransportKey: UIButton {
   /// A glyph the kit draws (a record): drawn into the key's glyph box. A system symbol goes through
   /// `setImage` or the configuration's image, sized by the key.
   public func setGlyph(_ icon: CassetteIcon) {
-    configuration?.image = CassetteKey.glyph(icon, box: Self.glyphSize)
+    configuration?.image = CassetteKey.glyph(icon, box: glyphSize)
   }
 
   override public var isHighlighted: Bool {

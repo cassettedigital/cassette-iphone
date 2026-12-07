@@ -82,7 +82,12 @@ final class CassettePlayerPartsTest: XCTestCase {
     let side = CassetteTransportKey.box
     let play = CassettePlayKey.Job.player.face
     XCTAssertEqual(side, K.Component.PlayerDisc.sideKey)
-    XCTAssertEqual(CassetteTransportKey.glyphSize, K.Component.PlayerDisc.side)
+    XCTAssertEqual(CassetteTransportKey.Job.side.glyphSize, K.Component.PlayerDisc.side)
+    // the 10-second keys: the same box, a control's glyph
+    XCTAssertEqual(CassetteTransportKey.Job.skip.glyphSize, K.IconSize.control)
+    let skip = CassetteTransportKey(job: .skip)
+    XCTAssertEqual(skip.intrinsicContentSize, CGSize(width: side, height: side))
+    XCTAssertEqual(skip.glyphSize, K.IconSize.control)
     // the scrubber's width on each phone (the margins either side)
     for width in widths.map({ $0 - 2 * 25 }) {
       for slots in [[side, play, side], [side, side, play, side, side]] {

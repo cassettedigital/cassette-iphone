@@ -97,8 +97,8 @@ class PlayerControlView: UIView {
   private let playKey = CassettePlayKey(job: .player)
   private let previousKey = CassetteTransportKey()
   private let nextKey = CassetteTransportKey()
-  private let skipBackwardKey = CassetteTransportKey()
-  private let skipForwardKey = CassetteTransportKey()
+  private let skipBackwardKey = CassetteTransportKey(job: .skip)
+  private let skipForwardKey = CassetteTransportKey(job: .skip)
   /// The 10-second keys' setting the slots were laid out for.
   private var transportHasSkipSlots: Bool?
 
