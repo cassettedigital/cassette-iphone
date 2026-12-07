@@ -68,7 +68,7 @@ public enum CassetteRows {
     public var art: CGRect
     /// The title and its one line, centred together on the row's middle.
     public var words: CGRect
-    /// The length, the playing waveform, a figure (a record's size on the phone) or a tick.
+    /// The length, a figure (a record's size on the phone) or a tick. It stays while a song plays.
     public var trailing: CGRect
 
     public init(
@@ -128,6 +128,52 @@ public enum CassetteRows {
     }
     frames.words = CGRect(x: wordsX, y: 0, width: max(0, wordsEnd - wordsX), height: size.height)
     return frames
+  }
+
+  // MARK: The words and the playing song
+
+  /// The title and its line in `words`: one line each (the website's `.rowTitle` and `.rowLine` never
+  /// wrap; a long one ends in an ellipsis), centred together on the row's middle. `lineHeight` nil is a
+  /// row with no line under its title.
+  public static func words(
+    in words: CGRect,
+    titleLineHeight: CGFloat,
+    lineHeight: CGFloat?
+  )
+    -> (title: CGRect, line: CGRect) {
+    let title = titleLineHeight.rounded(.up)
+    let line = lineHeight.map { $0.rounded(.up) } ?? 0
+    let top = (words.minY + (words.height - title - line) / 2).rounded()
+    return (
+      CGRect(x: words.minX, y: top, width: words.width, height: title),
+      line > 0 ? CGRect(x: words.minX, y: top + title, width: words.width, height: line) : .zero
+    )
+  }
+
+  /// The playing song's waveform, the kit's Waveform box, as the website's TrackRow draws it: on a
+  /// counted row (a record's own tracklist, MOST PLAYED's rank) it takes the number's place, its end at
+  /// the number's end; on every other row it stands centred over the picture (on its scrim). The length
+  /// never moves for it.
+  public static func waveform(in frames: Frames, lead: Lead) -> CGRect {
+    let box = CassetteKitTokens.Component.Waveform.box
+    switch lead {
+    case .number, .rank:
+      return CGRect(
+        x: frames.number.maxX - box,
+        y: frames.number.midY - box / 2,
+        width: box,
+        height: box
+      )
+    case .art:
+      return CGRect(
+        x: frames.art.midX - box / 2,
+        y: frames.art.midY - box / 2,
+        width: box,
+        height: box
+      )
+    case .none:
+      return CGRect(x: side, y: frames.words.midY - box / 2, width: box, height: box)
+    }
   }
 
   // MARK: The group label (a Library list's letter, an album's DISC 2)

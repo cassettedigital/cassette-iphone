@@ -26,6 +26,7 @@
 import UIKit
 import XCTest
 
+@MainActor
 final class CassetteRowsTest: XCTestCase {
   typealias K = CassetteKitTokens
   typealias Row = K.Component.TrackRow
@@ -73,14 +74,47 @@ final class CassetteRowsTest: XCTestCase {
       XCTAssertEqual(ranked.words.minX, ranked.art.maxX + Row.artGap)
       XCTAssertEqual(ranked.words.maxX, width - Row.side)
 
-      // The playing waveform takes the length's place: the kit's waveform box at the row's end.
-      let playing = CassetteRows.frames(
-        size: size,
-        lead: .art,
-        trailingWidth: K.Component.Waveform.box
+      // The playing song, as the website's TrackRow draws it: the kit's waveform box centred over the
+      // picture on an art row, and in the number's place (its end at the number's end) on a counted row,
+      // for a tracklist and for MOST PLAYED's rank. The length never moves for it.
+      let box = K.Component.Waveform.box
+      let overArt = CassetteRows.waveform(in: row, lead: .art)
+      XCTAssertEqual(overArt.size, CGSize(width: box, height: box))
+      XCTAssertEqual(overArt.midX, row.art.midX)
+      XCTAssertEqual(overArt.midY, row.art.midY)
+      for (counted, lead) in [(track, CassetteRows.Lead.number), (ranked, .rank)] {
+        let inNumber = CassetteRows.waveform(in: counted, lead: lead)
+        XCTAssertEqual(inNumber.size, CGSize(width: box, height: box))
+        XCTAssertEqual(inNumber.maxX, counted.number.maxX)
+        XCTAssertEqual(inNumber.midY, counted.number.midY)
+        XCTAssertLessThan(inNumber.maxX, counted.words.minX)
+      }
+      XCTAssertEqual(row.trailing.width, length)
+      XCTAssertEqual(row.trailing.maxX, width - Row.side)
+      XCTAssertFalse(overArt.intersects(row.trailing))
+
+      // The title takes one line and its line one more, centred together on the row's middle (the
+      // website's .rowTitle and .rowLine never wrap; a long one ends in an ellipsis).
+      let titleFont = UIFont.cassette(.rowTitle)
+      let lineFont = UIFont.cassette(.metadata)
+      let words = CassetteRows.words(
+        in: row.words,
+        titleLineHeight: titleFont.lineHeight,
+        lineHeight: lineFont.lineHeight
       )
-      XCTAssertEqual(playing.trailing.maxX, width - Row.side)
-      XCTAssertEqual(playing.trailing.width, K.Component.Waveform.box)
+      XCTAssertEqual(words.title.height, titleFont.lineHeight.rounded(.up))
+      XCTAssertEqual(words.line.height, lineFont.lineHeight.rounded(.up))
+      XCTAssertEqual(words.line.minY, words.title.maxY)
+      XCTAssertEqual(words.title.minX, row.words.minX)
+      XCTAssertEqual(words.title.width, row.words.width)
+      XCTAssertEqual((words.title.minY + words.line.maxY) / 2, Row.height / 2, accuracy: 0.5)
+      let alone = CassetteRows.words(
+        in: row.words,
+        titleLineHeight: titleFont.lineHeight,
+        lineHeight: nil
+      )
+      XCTAssertEqual(alone.title.midY, Row.height / 2, accuracy: 0.5)
+      XCTAssertEqual(alone.line, .zero)
 
       // Nothing cut at the SE beyond the ellipsis: the words keep most of the row.
       XCTAssertGreaterThan(row.words.width, width / 2)
@@ -138,7 +172,6 @@ final class CassetteRowsTest: XCTestCase {
 
   // MARK: LetterHeadView and GroupLabelView
 
-  @MainActor
   func testLetterHeadAndGroupLabelReadTheKit() {
     let lineHeight = UIFont.cassette(.sectionLabel).lineHeight
     XCTAssertEqual(

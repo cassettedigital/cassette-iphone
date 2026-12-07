@@ -51,7 +51,7 @@ import SwiftUI
           Text(name)
             .font(.cassette(.rowTitle))
             .foregroundStyle(Color.cassette(.textPrimary))
-            .lineLimit(2)
+            .lineLimit(1)
             .truncationMode(.tail)
           if let line, !line.isEmpty {
             Text(line)

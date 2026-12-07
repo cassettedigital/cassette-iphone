@@ -9,9 +9,10 @@
 //
 //  Built in code on the kit's sizes (`CassetteRows`, read from `CassetteKitTokens.Component.TrackRow`):
 //  76 tall, the 48 picture (or, on a record's own tracklist, the track number in its place), the title
-//  in the rowTitle role (two lines at most, then an ellipsis), one line in the metadata role, and the
-//  length at the end in the same mono figures. The playing song shows the kit's waveform in the length's
-//  place. A song that is not on the phone dims. The row's menu is the platform's long-press (D20: no ...
+//  in the rowTitle role (one line, then an ellipsis), one line in the metadata role, and the length at the
+//  end in the same mono figures. The playing song shows the kit's waveform where the website's TrackRow
+//  draws it: in the number's place on a record's own tracklist (and on MOST PLAYED's rank), else centred
+//  over the picture on a scrim; the length stays. A song that is not on the phone dims. The row's menu is the platform's long-press (D20: no ...
 //  on a row at phone width), and every behaviour of the old row stays: the tap that plays, the swipe
 //  actions its list offers, reordering and picking in the editor and the pickers, the queue's grip and
 //  the download marks.
@@ -86,8 +87,22 @@ final class TrackRowCell: BasicTableCell {
     height: CassetteRows.art
   ))
 
-  /// The playing song's mark, in the length's place: the kit's waveform, in the playing record's colour.
+  /// The playing song's mark: the kit's waveform, in the playing record's colour, in the number's place
+  /// or over the picture (`CassetteRows.waveform`).
   private let playingSymbolView = WaveformAnimatedView(frame: .zero)
+
+  /// Over the playing song's picture, under its waveform: the kit's sunken paper at 55% over a light
+  /// blur, as the website's `.rowArtScrim` (55% and a 3px blur; the phone's lightest blur is the system's
+  /// ultra-thin material). It sits inside the picture, so it takes the picture's corners.
+  private lazy var playingArtworkScrim: UIVisualEffectView = {
+    let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    view.contentView.backgroundColor = UIColor.cassette(.surfaceSunken).withAlphaComponent(0.55)
+    view.isUserInteractionEnabled = false
+    view.isHidden = true
+    return view
+  }()
+
+  private var didInstallArtworkScrim = false
 
   private var style = CassetteRows.Lead.art
   private var options = TrackRowOptions.standard
@@ -148,7 +163,7 @@ final class TrackRowCell: BasicTableCell {
     selectionStyle = .none
     titleLabel.font = UIFont.cassette(.rowTitle)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
-    titleLabel.numberOfLines = 2
+    titleLabel.numberOfLines = 1
     titleLabel.lineBreakMode = .byTruncatingTail
     artistLabel.font = UIFont.cassette(.metadata)
     artistLabel.textColor = UIColor.cassette(.textSecondary)
@@ -230,14 +245,17 @@ final class TrackRowCell: BasicTableCell {
     entityImage.isHidden = frames.art == .zero
     trackNumberLabel.frame = frames.number
     durationLabel.frame = frames.trailing
-    let box = CassetteKitTokens.Component.Waveform.box
-    playingSymbolView.frame = CGRect(
-      x: frames.trailing.maxX - box,
-      y: (size.height - box) / 2,
-      width: box,
-      height: box
+    playingSymbolView.frame = CassetteRows.waveform(in: frames, lead: style)
+    if didInstallArtworkScrim {
+      playingArtworkScrim.frame = entityImage.bounds
+    }
+    let words = CassetteRows.words(
+      in: frames.words,
+      titleLineHeight: titleLabel.font.lineHeight,
+      lineHeight: artistLabel.isHidden ? nil : artistLabel.font.lineHeight
     )
-    layOutWords(in: frames.words)
+    titleLabel.frame = words.title
+    artistLabel.frame = words.line
     #if targetEnvironment(macCatalyst) // ok
       playOverArtworkButton.frame = frames.art
       playOverNumberButton.frame = frames.number
@@ -251,29 +269,9 @@ final class TrackRowCell: BasicTableCell {
     #endif
   }
 
-  /// The title (two lines at most) and its line, centred together on the row's middle.
-  private func layOutWords(in words: CGRect) {
-    let titleHeight = min(
-      titleLabel.sizeThatFits(CGSize(width: words.width, height: .greatestFiniteMagnitude)).height,
-      (titleLabel.font.lineHeight * 2).rounded(.up)
-    )
-    let lineHeight = artistLabel.isHidden ? 0 : artistLabel.font.lineHeight.rounded(.up)
-    let total = titleHeight + lineHeight
-    let top = ((words.height - total) / 2).rounded()
-    titleLabel.frame = CGRect(x: words.minX, y: top, width: words.width, height: titleHeight)
-    artistLabel.frame = CGRect(
-      x: words.minX,
-      y: top + titleHeight,
-      width: words.width,
-      height: lineHeight
-    )
-  }
-
-  /// The trailing slot: the length, or the waveform in its place; nothing when neither shows.
+  /// The trailing slot: the length; nothing when it does not show. The waveform never takes it.
   private func trailingWidth() -> CGFloat {
-    let length = durationLabel.isHidden ? 0 : durationLabel.intrinsicContentSize.width.rounded(.up)
-    let wave = isPlayingRow ? CassetteKitTokens.Component.Waveform.box : 0
-    return max(length, wave)
+    durationLabel.isHidden ? 0 : durationLabel.intrinsicContentSize.width.rounded(.up)
   }
 
   // MARK: Reuse
@@ -469,7 +467,7 @@ final class TrackRowCell: BasicTableCell {
   func refreshCacheAndDuration() {
     guard let playable = playable else { return }
     let isDurationVisible = !playable.isRadio && !options.hidesDuration
-    durationLabel.isHidden = !isDurationVisible || isPlayingRow
+    durationLabel.isHidden = !isDurationVisible
     durationLabel.text = isDurationVisible ? playable.duration.asColonDurationString : nil
     setNeedsLayout()
   }
@@ -501,10 +499,21 @@ final class TrackRowCell: BasicTableCell {
     showPlayingSymbol()
   }
 
+  /// As the website's TrackRow: on a counted row (a tracklist, a rank) the waveform takes the number's
+  /// place and the number hides; on every other row it stands over the picture on the scrim. The length
+  /// stays where it is.
   private func showPlayingSymbol() {
     isPlayingRow = true
     playingSymbolView.isHidden = false
-    durationLabel.isHidden = true
+    switch style {
+    case .number, .rank:
+      trackNumberLabel.isHidden = true
+      hideArtworkScrim()
+    case .art:
+      showArtworkScrim()
+    case .none:
+      hideArtworkScrim()
+    }
     contentView.bringSubviewToFront(playingSymbolView)
     updatePlayingSymbolAnimation()
     setNeedsLayout()
@@ -515,10 +524,24 @@ final class TrackRowCell: BasicTableCell {
     isPlayingRow = false
     playingSymbolView.stopAnimating()
     playingSymbolView.isHidden = true
-    if let playable {
-      durationLabel.isHidden = playable.isRadio || options.hidesDuration
-    }
+    trackNumberLabel.isHidden = (style == .art)
+    hideArtworkScrim()
     setNeedsLayout()
+  }
+
+  private func showArtworkScrim() {
+    if !didInstallArtworkScrim {
+      didInstallArtworkScrim = true
+      entityImage.addSubview(playingArtworkScrim)
+    }
+    playingArtworkScrim.frame = entityImage.bounds
+    entityImage.bringSubviewToFront(playingArtworkScrim)
+    playingArtworkScrim.isHidden = false
+  }
+
+  private func hideArtworkScrim() {
+    guard didInstallArtworkScrim else { return }
+    playingArtworkScrim.isHidden = true
   }
 
   private func registerPlayingSymbolNotificationsIfNeeded() {

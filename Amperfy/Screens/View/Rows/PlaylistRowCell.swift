@@ -125,7 +125,7 @@ final class PlaylistRowCell: BasicTableCell {
       super.init(frame: frame)
       nameLabel.font = UIFont.cassette(.rowTitle)
       nameLabel.textColor = UIColor.cassette(.textPrimary)
-      nameLabel.numberOfLines = 2
+      nameLabel.numberOfLines = 1
       nameLabel.lineBreakMode = .byTruncatingTail
       infoLabel.font = UIFont.cassette(.metadata)
       infoLabel.textColor = UIColor.cassette(.textSecondary)
@@ -208,20 +208,13 @@ final class PlaylistRowCell: BasicTableCell {
       tile.frame = frames.art
       glyph.frame = tile.bounds
       customPicture?.frame = frames.art
-      let words = frames.words
-      let nameHeight = min(
-        nameLabel.sizeThatFits(CGSize(width: words.width, height: .greatestFiniteMagnitude)).height,
-        (nameLabel.font.lineHeight * 2).rounded(.up)
+      let words = CassetteRows.words(
+        in: frames.words,
+        titleLineHeight: nameLabel.font.lineHeight,
+        lineHeight: infoLabel.isHidden ? nil : infoLabel.font.lineHeight
       )
-      let lineHeight = infoLabel.isHidden ? 0 : infoLabel.font.lineHeight.rounded(.up)
-      let top = ((words.height - nameHeight - lineHeight) / 2).rounded()
-      nameLabel.frame = CGRect(x: words.minX, y: top, width: words.width, height: nameHeight)
-      infoLabel.frame = CGRect(
-        x: words.minX,
-        y: top + nameHeight,
-        width: words.width,
-        height: lineHeight
-      )
+      nameLabel.frame = words.title
+      infoLabel.frame = words.line
     }
 
     override var isHighlighted: Bool {

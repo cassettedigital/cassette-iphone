@@ -67,7 +67,7 @@ final class ArtistRowCell: BasicTableCell {
     selectionStyle = .none
     titleLabel.font = UIFont.cassette(.rowTitle)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
-    titleLabel.numberOfLines = 2
+    titleLabel.numberOfLines = 1
     titleLabel.lineBreakMode = .byTruncatingTail
     subtitleLabel.font = UIFont.cassette(.metadata)
     subtitleLabel.textColor = UIColor.cassette(.textSecondary)
@@ -93,20 +93,13 @@ final class ArtistRowCell: BasicTableCell {
       trailingInset: accessoryView == nil ? CassetteRows.side : CassetteRows.artGap
     )
     if !entityImage.isHidden { entityImage.frame = frames.art }
-    let words = frames.words
-    let titleHeight = min(
-      titleLabel.sizeThatFits(CGSize(width: words.width, height: .greatestFiniteMagnitude)).height,
-      (titleLabel.font.lineHeight * 2).rounded(.up)
+    let words = CassetteRows.words(
+      in: frames.words,
+      titleLineHeight: titleLabel.font.lineHeight,
+      lineHeight: subtitleLabel.isHidden ? nil : subtitleLabel.font.lineHeight
     )
-    let lineHeight = subtitleLabel.isHidden ? 0 : subtitleLabel.font.lineHeight.rounded(.up)
-    let top = ((words.height - titleHeight - lineHeight) / 2).rounded()
-    titleLabel.frame = CGRect(x: words.minX, y: top, width: words.width, height: titleHeight)
-    subtitleLabel.frame = CGRect(
-      x: words.minX,
-      y: top + titleHeight,
-      width: words.width,
-      height: lineHeight
-    )
+    titleLabel.frame = words.title
+    subtitleLabel.frame = words.line
   }
 
   /// One row: `container` is an artist (a face in a circle) or a record (its cover), or, in Search's
