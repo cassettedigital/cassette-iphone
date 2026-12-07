@@ -90,9 +90,10 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
   // phone's music is in. Header-only, phone Home only: never in the cloud's rows, the stand-in
   // line-up, the Home editor or CarPlay. Ordinal 24.
   case computer
-  // cassette round Save (2026-12-05): Home's Saved shelf, first whenever something is saved.
-  // Header-only like the computer card (a save from the catalog isn't a library entity), phone
-  // Home only. Ordinal 25.
+  // cassette round Save (2026-12-05): Home's Saved shelf. Taken off Home 2026-12-07 (the founder:
+  // Saved is a place in Library, not a shelf on Home), so Home never appends it; the case stays, unused,
+  // because HomeSection is stored by ordinal (`accountSettings.homeSections`) and only ever grows.
+  // Ordinal 25.
   case saved
 
   // cassette redesign (Surface 4): Resume leads the Home IA again - a

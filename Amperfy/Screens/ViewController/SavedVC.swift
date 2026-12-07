@@ -5,8 +5,9 @@
 //  Round Save (the founder, 2026-12-05, later): one place to come back to what you saved, one
 //  list, newest first, seen through two switches, Yours | Not yours and Songs | Records (Artists
 //  under Not yours), never blended. Each row carries the keys its facts allow; nothing settles by
-//  itself, only Remove takes a save out (round-save/api-contract.md). Home's Saved shelf and this
-//  page draw a save with the same part (SavedItemView): a row here, a tile on the shelf.
+//  itself, only Remove takes a save out (round-save/api-contract.md). Saved is one of Library's
+//  places (2026-12-07, the founder: not a shelf on Home), and the player's bookmark, long-pressed,
+//  opens it there.
 //
 
 import AmperfyKit
@@ -41,24 +42,18 @@ enum SavedWords {
 
 // MARK: - SavedItemView
 
-/// One save, drawn the same way wherever it shows: a row on the Saved page (cover, title, its
-/// line, where it came from, and the keys its facts allow), or a tile on Home's shelf (cover with
-/// the station's mark, title, artist). Never a second, local row.
+/// One save, as a row on the Saved page: cover, title, its line, where it came from, and the keys
+/// its facts allow. Never a second, local row.
 @MainActor
 final class SavedItemView: UIView {
-  enum Form { case row, tile }
-
   static let rowCover: CGFloat = 46
-  static let tileCover: CGFloat = 150
 
-  let form: Form
   private(set) var item: CassetteSavedItem?
   /// One of the row's keys was pressed.
   var onKey: ((CassetteSavedItem, CassetteSavedKey) -> ())?
 
   private let cover = LibraryEntityImage(frame: .zero)
   private let placeholderGlyph = UIImageView()
-  private let mark = UIImageView()
   private let titleLabel = UILabel()
   private let artistLabel = UILabel()
   private let newBadge = UILabel()
@@ -68,8 +63,7 @@ final class SavedItemView: UIView {
   private var shownKeys: [CassetteSavedKey]?
   private var loading: String?
 
-  init(form: Form) {
-    self.form = form
+  init() {
     super.init(frame: .zero)
     build()
   }
@@ -78,11 +72,11 @@ final class SavedItemView: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   private func build() {
-    let side = form == .row ? Self.rowCover : Self.tileCover
+    let side = Self.rowCover
     cover.translatesAutoresizingMaskIntoConstraints = false
     cover.contentMode = .scaleAspectFill
     cover.clipsToBounds = true
-    cover.layer.cornerRadius = form == .row ? 6 : 10
+    cover.layer.cornerRadius = 6
     cover.layer.cornerCurve = .continuous
     cover.backgroundColor = UIColor.cassette(.surfaceSunken)
     placeholderGlyph.translatesAutoresizingMaskIntoConstraints = false
@@ -96,10 +90,10 @@ final class SavedItemView: UIView {
       placeholderGlyph.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
     ])
 
-    titleLabel.font = UIFont.cassette(form == .row ? .rowTitle : .miniTitle)
+    titleLabel.font = UIFont.cassette(.rowTitle)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
     titleLabel.lineBreakMode = .byTruncatingTail
-    artistLabel.font = UIFont(descriptor: UIFont.cassette(.answerCompact).fontDescriptor, size: form == .row ? 15 : 14)
+    artistLabel.font = UIFont(descriptor: UIFont.cassette(.answerCompact).fontDescriptor, size: 15)
     artistLabel.textColor = UIColor.cassette(.textSecondary)
     artistLabel.lineBreakMode = .byTruncatingTail
     newBadge.text = "  NEW  "
@@ -112,17 +106,11 @@ final class SavedItemView: UIView {
     sourceLabel.font = UIFont.cassette(.caption).withSize(11)
     sourceLabel.textColor = UIColor.cassette(.textSecondary)
     sourceLabel.lineBreakMode = .byWordWrapping
-    for image in [mark, sourceMark] {
-      image.contentMode = .scaleAspectFill
-      image.clipsToBounds = true
-      image.layer.cornerRadius = 2
-      image.translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    switch form {
-    case .row: buildRow()
-    case .tile: buildTile()
-    }
+    sourceMark.contentMode = .scaleAspectFill
+    sourceMark.clipsToBounds = true
+    sourceMark.layer.cornerRadius = 2
+    sourceMark.translatesAutoresizingMaskIntoConstraints = false
+    buildRow()
   }
 
   private func buildRow() {
@@ -159,68 +147,38 @@ final class SavedItemView: UIView {
     ])
   }
 
-  private func buildTile() {
-    cover.addSubview(mark)
-    NSLayoutConstraint.activate([
-      mark.widthAnchor.constraint(equalToConstant: 24),
-      mark.heightAnchor.constraint(equalToConstant: 24),
-      mark.leadingAnchor.constraint(equalTo: cover.leadingAnchor, constant: 8),
-      mark.bottomAnchor.constraint(equalTo: cover.bottomAnchor, constant: -8),
-    ])
-    mark.layer.cornerRadius = 5
-    mark.layer.borderWidth = 1.5
-    mark.layer.borderColor = UIColor.white.cgColor
-    let words = UIStackView(arrangedSubviews: [titleLabel, artistLabel])
-    words.axis = .vertical
-    words.spacing = 1
-    let column = UIStackView(arrangedSubviews: [cover, words])
-    column.axis = .vertical
-    column.spacing = 8
-    column.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(column)
-    NSLayoutConstraint.activate([
-      column.leadingAnchor.constraint(equalTo: leadingAnchor),
-      column.trailingAnchor.constraint(equalTo: trailingAnchor),
-      column.topAnchor.constraint(equalTo: topAnchor),
-      column.bottomAnchor.constraint(equalTo: bottomAnchor),
-      widthAnchor.constraint(equalToConstant: Self.tileCover),
-    ])
-  }
-
   func configure(_ item: CassetteSavedItem) {
     self.item = item
     titleLabel.text = item.title
     let isArtist = item.kind == "artist"
-    cover.layer.cornerRadius = isArtist ? (form == .row ? Self.rowCover : Self.tileCover) / 2 : (form == .row ? 6 : 10)
+    cover.layer.cornerRadius = isArtist ? Self.rowCover / 2 : 6
     if isArtist, let fresh = item.fresh?.title {
-      newBadge.isHidden = form == .tile
+      newBadge.isHidden = false
       artistLabel.text = fresh
     } else {
       newBadge.isHidden = true
-      artistLabel.text = form == .tile ? item.artist ?? "" : SavedWords.artistLine(item)
+      artistLabel.text = SavedWords.artistLine(item)
     }
     artistLabel.isHidden = (artistLabel.text ?? "").isEmpty
     // every name whole beside the row's keys (nothing cut at 375): a long one takes a second line
-    titleLabel.numberOfLines = form == .row ? 2 : 1
-    artistLabel.numberOfLines = form == .row ? 2 : 1
-    sourceLabel.numberOfLines = form == .row ? 2 : 1
-    // where it came from (the row's third line; the tile's mark on the cover)
+    titleLabel.numberOfLines = 2
+    artistLabel.numberOfLines = 2
+    sourceLabel.numberOfLines = 2
+    // where it came from: the row's third line, with the station's mark
     let line = SavedWords.sourceLine(item)
     sourceLabel.text = line
     sourceLabel.superview?.isHidden = line == nil
     let station = SavedWords.station(item)
     sourceMark.isHidden = station == nil
-    mark.isHidden = station == nil
     if let art = SavedWords.address(station?.image) {
       Task { @MainActor in
         let image = await CassetteImageLoader.shared.image(for: art, side: 24)
         guard self.item?.id == item.id else { return }
         self.sourceMark.image = image
-        self.mark.image = image
       }
     }
     paintCover(item)
-    if form == .row { paintKeys(item.keys) }
+    paintKeys(item.keys)
     isAccessibilityElement = true
     accessibilityLabel = [item.title, artistLabel.text, line].compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = .button
@@ -231,7 +189,7 @@ final class SavedItemView: UIView {
     placeholderGlyph.image = nil
     // a reused row starts from the empty cover, never the last one's colour
     cover.backgroundColor = UIColor.cassette(.surfaceSunken)
-    let side = form == .row ? Self.rowCover : Self.tileCover
+    let side = Self.rowCover
     if let src = item.imageRef?.src {
       cover.image = nil
       Task { @MainActor in
@@ -246,7 +204,7 @@ final class SavedItemView: UIView {
       return
     }
     cover.image = nil
-    placeholderGlyph.image = (item.isAirSong ? CassetteIcon.radio : CassetteIcon.song).uiImage(size: form == .row ? .row : .prominent)
+    placeholderGlyph.image = (item.isAirSong ? CassetteIcon.radio : CassetteIcon.song).uiImage(size: .row)
   }
 
   /// The keys its facts allow, as drawn: Add to playlist; Preview and Buy; Look for it; the chevron.
@@ -302,8 +260,8 @@ final class SavedItemView: UIView {
 
 // MARK: - SavedActions
 
-/// What a save does when it's tapped, when its key is pressed, and its long-press menu: the same
-/// on Home's shelf and on the Saved page.
+/// What a save does when it's tapped, when its key is pressed, and its long-press menu, on the
+/// Saved page.
 @MainActor
 final class SavedActions {
   /// The website, where Buy hands off and a page opens (the in-app page's own base).
@@ -853,11 +811,11 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
 
 // MARK: - SavedItemCell
 
-/// A Saved page row: the part, in its row form, and nothing else.
+/// A Saved page row: the part, and nothing else.
 @MainActor
 final class SavedItemCell: UITableViewCell {
   static let reuseID = "SavedItemCell"
-  let part = SavedItemView(form: .row)
+  let part = SavedItemView()
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -874,96 +832,6 @@ final class SavedItemCell: UITableViewCell {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-// MARK: - SavedShelfView
-
-/// Home's Saved shelf, first on Home whenever something is saved: the newest few as tiles (the
-/// same part as the page's rows). Its heading opens Saved.
-@MainActor
-final class SavedShelfView: UICollectionReusableView {
-  static let reuseID = "SavedShelfView"
-  static let shown = 8
-  static let height: CGFloat = 270
-
-  private let heading = SectionHeaderView(frame: .zero)
-  private let scroller = UIScrollView()
-  private let row = UIStackView()
-  private var actions: SavedActions?
-  private var onOpen: (() -> ())?
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    heading.translatesAutoresizingMaskIntoConstraints = false
-    scroller.translatesAutoresizingMaskIntoConstraints = false
-    scroller.showsHorizontalScrollIndicator = false
-    scroller.clipsToBounds = false
-    row.axis = .horizontal
-    row.spacing = 12
-    row.alignment = .top
-    row.translatesAutoresizingMaskIntoConstraints = false
-    scroller.addSubview(row)
-    addSubview(heading)
-    addSubview(scroller)
-    NSLayoutConstraint.activate([
-      heading.leadingAnchor.constraint(equalTo: leadingAnchor),
-      heading.trailingAnchor.constraint(equalTo: trailingAnchor),
-      heading.topAnchor.constraint(equalTo: topAnchor),
-      scroller.leadingAnchor.constraint(equalTo: leadingAnchor),
-      scroller.trailingAnchor.constraint(equalTo: trailingAnchor),
-      scroller.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 4),
-      scroller.bottomAnchor.constraint(equalTo: bottomAnchor),
-      // the shelf's own gutter, as Home's other shelves (AlbumCarousel.mockGutter)
-      row.leadingAnchor.constraint(equalTo: scroller.contentLayoutGuide.leadingAnchor, constant: AlbumCarousel.mockGutter),
-      row.trailingAnchor.constraint(equalTo: scroller.contentLayoutGuide.trailingAnchor, constant: -AlbumCarousel.mockGutter),
-      row.topAnchor.constraint(equalTo: scroller.contentLayoutGuide.topAnchor),
-      row.bottomAnchor.constraint(equalTo: scroller.contentLayoutGuide.bottomAnchor),
-      row.heightAnchor.constraint(equalTo: scroller.frameLayoutGuide.heightAnchor),
-      scroller.heightAnchor.constraint(equalToConstant: SavedItemView.tileCover + 56),
-    ])
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  /// The newest saves.
-  static func newest(_ read: CassetteSavedRead) -> [CassetteSavedItem] {
-    Array(read.saves.sorted { $0.savedAt > $1.savedAt }.prefix(shown))
-  }
-
-  func configure(host: UIViewController, account: Account, open: @escaping () -> ()) {
-    actions = SavedActions(host: host, account: account)
-    onOpen = open
-    heading.configure(shout: "Saved", answer: nil)
-    heading.showsRefreshButton = false
-    heading.setRefreshHandler(nil)
-    heading.tapHandler = { [weak self] in self?.onOpen?() }
-    row.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    for item in Self.newest(CassetteSaves.shared.read) {
-      let tile = SavedItemView(form: .tile)
-      tile.configure(item)
-      tile.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
-      tile.addInteraction(UIContextMenuInteraction(delegate: self))
-      row.addArrangedSubview(tile)
-    }
-  }
-
-  @objc
-  private func tapped(_ gesture: UITapGestureRecognizer) {
-    guard let item = (gesture.view as? SavedItemView)?.item else { return }
-    actions?.tap(item)
-  }
-}
-
-extension SavedShelfView: UIContextMenuInteractionDelegate {
-  func contextMenuInteraction(
-    _ interaction: UIContextMenuInteraction,
-    configurationForMenuAtLocation location: CGPoint
-  )
-    -> UIContextMenuConfiguration? {
-    guard let item = (interaction.view as? SavedItemView)?.item, let actions else { return nil }
-    return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in actions.menu(item) }
-  }
 }
 
 // MARK: - The player's way in
