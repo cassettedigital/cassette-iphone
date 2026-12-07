@@ -76,6 +76,12 @@ public enum CassetteKitTokens {
     public static let scrim: CGFloat = 0.5
     public static let disabled: CGFloat = 0.4
   }
+  public enum IconSize {
+    public static let small: CGFloat = 13
+    public static let row: CGFloat = 15
+    public static let control: CGFloat = 17
+    public static let prominent: CGFloat = 25
+  }
   /// One wash behind a record: the room (the record's colour at one strength), the light (the cover, blurred and
   /// scaled past the host) and the glass (the sunken paper, thinnest by the cover). nowplaying/spec.md.
   public enum Wash {
@@ -143,16 +149,16 @@ public enum CassetteKitTokens {
       public static let side: CGFloat = 20
       public static let chevron: CGFloat = 13
     }
-    public enum PlayDisc { // CassettePlayDisc
+    public enum PlayDisc { // CassettePlayKey
       public static let size: CGFloat = 34
-      public static let glyph: CGFloat = 15
+      public static let glyphRatio: CGFloat = 0.44
       public static let inset: CGFloat = 8
       public static let hit: CGFloat = 44
     }
     public enum PlayerDisc { // PlayerControlView
       public static let size: CGFloat = 78
-      public static let glyph: CGFloat = 30
       public static let side: CGFloat = 28
+      public static let sideKey: CGFloat = 56
       public static let height: CGFloat = 195
     }
     public enum Pill { // LibraryElementDetailTableHeaderView makePlayPill/makeShufflePill

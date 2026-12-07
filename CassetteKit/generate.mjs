@@ -528,6 +528,9 @@ sw.push("  }", "  /// A corner as a share of the side: multiply by the part's wi
 for (const [k, v] of Object.entries(t.shape)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
 sw.push("  }", "  public enum Opacity {");
 for (const [k, v] of Object.entries(t.opacity)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
+// the glyph sizes by where a glyph sits (tokens.json icon.size), for the phones' own parts (round 7b)
+sw.push("  }", "  public enum IconSize {");
+for (const [k, v] of Object.entries(t.icon.size)) sw.push(`    public static let ${k}: CGFloat = ${v}`);
 sw.push("  }");
 // the wash behind a record (tokens.json wash): the numbers AmbientCoverBackdrop and CoverTintMath.room hold by hand today
 sw.push(
@@ -715,6 +718,8 @@ kt.push(
 );
 kt.push("    object Opacity {");
 for (const [k, v] of Object.entries(t.opacity)) kt.push(`        const val ${k}: Float = ${v}f`);
+kt.push("    }", "    object IconSize {");
+for (const [k, v] of Object.entries(t.icon.size)) kt.push(`        const val ${k}: Float = ${v}f`);
 kt.push("    }", "    object Component {");
 for (const [comp, spec] of Object.entries(t.component)) {
   const nums = Object.entries(spec).filter(([, v]) => typeof v === "number");
@@ -893,12 +898,13 @@ put(`${FORK}/CassetteKitTokens.swift`, sw.join("\n"));
   }
   for (const [k, v] of Object.entries(M.durations)) light.push(`    <integer name="kit_motion_${snake(k)}">${v}</integer>`);
   for (const [k, v] of Object.entries(t.opacity)) light.push(`    <item name="kit_opacity_${snake(k)}" format="float" type="dimen">${num(v)}</item>`);
+  for (const [k, v] of Object.entries(t.icon.size)) light.push(`    <dimen name="kit_icon_size_${snake(k)}">${num(v)}dp</dimen>`);
   for (const [comp, spec] of Object.entries(t.component)) {
     for (const [k, v] of Object.entries(spec)) {
       if (typeof v !== "number") continue;
       // alphas and fractions are plain numbers; everything else is a length. The cover glow's
       // numbers (ambient) are all ratios of the cover, never lengths (AND-25, design wave 6).
-      const plain = comp === "ambient" || (v > 0 && v < 1 && /alpha|ring|fade|from/i.test(k));
+      const plain = comp === "ambient" || (v > 0 && v < 1 && /alpha|ring|fade|from|ratio/i.test(k));
       light.push(plain
         ? `    <item name="kit_${snake(comp)}_${snake(k)}" format="float" type="dimen">${num(v)}</item>`
         : `    <dimen name="kit_${snake(comp)}_${snake(k)}">${num(v)}dp</dimen>`);
