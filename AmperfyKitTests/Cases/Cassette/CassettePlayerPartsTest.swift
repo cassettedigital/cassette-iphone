@@ -236,6 +236,10 @@ final class CassettePlayerPartsTest: XCTestCase {
   }
 
   func testUpNextHeadsAndThenCard() {
+    // the playing row's song: a card's title, the kit's cardTitle role (22), never a typed size
+    XCTAssertEqual(CassetteNowRow.titleRole, .cardTitle)
+    XCTAssertEqual(CassetteNowRow.titleRole.kitRole.size, 22)
+    XCTAssertEqual(UIFont.cassette(CassetteNowRow.titleRole).pointSize, 22)
     // the heads sit at the heading's side, over the rows' pictures
     XCTAssertEqual(CassetteHeading.sideInset, K.Component.Heading.side)
     XCTAssertEqual(CassetteHeading.sideInset, CassetteRows.gutter)

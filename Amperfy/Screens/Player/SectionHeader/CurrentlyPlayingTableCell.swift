@@ -69,11 +69,11 @@ class CurrentlyPlayingTableCell: BasicTableCell {
 
   /// cassette (BUG-418): the compact now-playing header at the top of the queue
   /// rendered in the XIB's bold-system 17/19 and system 16/17. Re-stamped on trait change.
-  /// phone-taste (queue-now-row): the same voice as Now Playing, a step smaller: the song in
-  /// Barlow ExtraBold 24 capitals (refresh() sets the capitals), the artist in the answer
-  /// voice (New York italic 20) in the record's colour.
+  /// phone-taste (queue-now-row): the same voice as Now Playing, a step smaller: the song on the
+  /// kit's `cardTitle` role (round 7b, `CassetteNowRow.titleRole`; refresh() sets the capitals),
+  /// the artist in the answer voice (New York italic 20) in the record's colour.
   private func applyCassetteType() {
-    titleLabel.font = UIFont.cassetteDisplay(size: 24, weight: .extraBold)
+    titleLabel.font = UIFont.cassette(CassetteNowRow.titleRole)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
     artistLabel.font = UIFont.cassette(.answerCompact)
     applyCoverTint(rootView?.coverTint ?? .neutral)

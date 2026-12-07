@@ -554,6 +554,14 @@ public final class CassetteChip: UIButton {
   }
 }
 
+// MARK: - CassetteNowRow
+
+/// Up Next's playing row: a card's title beside its picture, so its song takes the kit's `cardTitle`
+/// role (22, the Resume card's), not a typed size; `shout` is the heading's and would compete with UP NEXT.
+public enum CassetteNowRow {
+  public static let titleRole: CassetteTextStyle = .cardTitle
+}
+
 // MARK: - CassetteThenCard
 
 /// Up Next's THEN card (phone only: the desk draws Then as a head and rows): one of the kit's song rows
