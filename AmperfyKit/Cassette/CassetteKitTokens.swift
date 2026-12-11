@@ -387,6 +387,49 @@ public enum CassetteKitTokens {
       public static let darkAlpha: CGFloat = 0.72
     }
   }
+  /// The one play key (tokens.json `play`, round play; the founder, 2026-12-09, their pick B, paper glass): one triangle
+  /// `aspect` wide for every 1 tall, its corners arcs of `round` of its height, `share` of its key's room tall (`line` of a
+  /// glyph's box among words), placed so the room's centre sits `anchor` of the way from its centre of mass to its box's
+  /// centre; `opticalX` is where that centre sits across the triangle's own box. `roomPath` is it in a room of 24 (SVG
+  /// path data), placed. A picture under the key takes `Glass`; calm ground takes nothing, a wash of the ink at `hover`.
+  public enum Play {
+    public static let aspect: CGFloat = 0.875
+    public static let round: CGFloat = 0.09
+    public static let share: CGFloat = 0.4
+    public static let line: CGFloat = 0.68
+    public static let anchor: CGFloat = 0.3333
+    public static let opticalX: CGFloat = 0.411
+    public static let pauseHeight: CGFloat = 0.9
+    public static let pauseBar: CGFloat = 0.3
+    public static let pauseGap: CGFloat = 0.24
+    public static let stopSide: CGFloat = 0.78
+    public static let stopRound: CGFloat = 0.11
+    public static let hover: CGFloat = 0.09
+    public static let loadingStroke: CGFloat = 1.5
+    public static let loadingTurn: Double = 1.2
+    public static let roomPath = "M9.848 7.32L16.52 11.256A0.864 0.864 0 0 1 16.52 12.744L16.52 12.744L9.848 16.68A0.864 0.864 0 0 1 8.545 15.936L8.545 15.936L8.545 8.064A0.864 0.864 0 0 1 9.848 7.32Z"
+    public static let roomPausePath = "M8.832 7.68H9.984A0.864 0.864 0 0 1 10.848 8.544V15.456A0.864 0.864 0 0 1 9.984 16.32H8.832A0.864 0.864 0 0 1 7.968 15.456V8.544A0.864 0.864 0 0 1 8.832 7.68ZM14.016 7.68H15.168A0.864 0.864 0 0 1 16.032 8.544V15.456A0.864 0.864 0 0 1 15.168 16.32H14.016A0.864 0.864 0 0 1 13.152 15.456V8.544A0.864 0.864 0 0 1 14.016 7.68Z"
+    public static let roomStopPath = "M9.312 8.256H14.688A1.056 1.056 0 0 1 15.744 9.312V14.688A1.056 1.056 0 0 1 14.688 15.744H9.312A1.056 1.056 0 0 1 8.256 14.688V9.312A1.056 1.056 0 0 1 9.312 8.256Z"
+    public enum Glass {
+      public static let blur: CGFloat = 18
+      public static let saturate: CGFloat = 1.8
+      public static let sheenStop: CGFloat = 0.52
+      public static let shadowY: CGFloat = 3
+      public static let shadowBlur: CGFloat = 12
+      public static let lightWash: UInt32 = 0xFAF5EC
+      public static let lightWashAlpha: CGFloat = 0.56
+      public static let lightSheen: CGFloat = 0.5
+      public static let lightRim: CGFloat = 0.6
+      public static let lightShadow: UInt32 = 0x28190A
+      public static let lightShadowAlpha: CGFloat = 0.22
+      public static let darkWash: UInt32 = 0x1C1914
+      public static let darkWashAlpha: CGFloat = 0.64
+      public static let darkSheen: CGFloat = 0.2
+      public static let darkRim: CGFloat = 0.2
+      public static let darkShadow: UInt32 = 0x000000
+      public static let darkShadowAlpha: CGFloat = 0.35
+    }
+  }
   /// How things move (tokens.json `motion`): a curve's four numbers, and durations in seconds.
   public struct Curve: Sendable { public let x1: Double; public let y1: Double; public let x2: Double; public let y2: Double }
   public enum Motion {
