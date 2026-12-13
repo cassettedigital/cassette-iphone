@@ -1023,16 +1023,14 @@ class MiniPlayerView: UIView {
     fatalError("init(coder:) has not been implemented")
   }
 
-  private lazy var miniPlayerGlassEffect: UIGlassEffect = {
-    let glassEffect = UIGlassEffect(style: .regular)
-    glassEffect.isInteractive = false
-    return glassEffect
-  }()
-
-  public lazy var glassContainer: UIVisualEffectView = {
-    let container = UIVisualEffectView()
-    container.effect = miniPlayerGlassEffect
+  /// The pill: Apple's glass held to the paper (round play, the founder's B, 2026-12-13). Left to itself the bar's glass
+  /// went dark over a dark cover scrolled under it on the light paper, and the Play, the song and the artist went cream
+  /// with it; held, it is light glass and the dark ink on the light paper and dark glass and the cream ink on the dark,
+  /// whatever is under it, the same as a picture key's glass (`CassettePaperGlass`).
+  public lazy var glassContainer: CassettePaperGlass = {
+    let container = CassettePaperGlass()
     container.contentView.addSubview(self)
+    container.held = [self]
 
     container.translatesAutoresizingMaskIntoConstraints = false
     self.translatesAutoresizingMaskIntoConstraints = false

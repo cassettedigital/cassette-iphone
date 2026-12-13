@@ -10,7 +10,7 @@
 //                          a card's 40, a row's 34, a cover's middle 64), on Apple's glass over a picture and
 //                          alone in the ink on calm ground, at least `PlayDisc.hit` to touch
 //    CassettePaperGlass    Apple's glass held to the paper: its look and what sits on it change with light and
-//                          dark and never with the picture under it (a picture key's glass)
+//                          dark and never with the picture under it (a picture key's glass, the mini player's)
 //    CassetteTransportKey  PlayerTransport's side key: Previous, Next, the 10-second keys, a station's album
 //    CassetteModeKey       QueueModes' key: Shuffle, Repeat and Keep playing, lit in the accent when on
 //    CassetteChip          the kit's Chip: a small outlined capsule in the label type (Swap)
@@ -427,7 +427,7 @@ public final class CassettePaperGlass: UIVisualEffectView {
     return effect
   }
 
-  /// The views sitting on the glass that take its paper too (a key's triangle).
+  /// The views sitting on the glass that take its paper too (a key's triangle, the mini player's own view).
   public var held: [UIView] = [] {
     didSet { hold(force: true) }
   }
@@ -446,6 +446,20 @@ public final class CassettePaperGlass: UIVisualEffectView {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Whoever sets the glass, it keeps the paper's wash: a tab bar's accessory (the mini player's pill) is given Apple's
+  /// glass again by UIKit, bare, so a glass set here is tinted for the paper before it is used.
+  override public var effect: UIVisualEffect? {
+    get { super.effect }
+    set {
+      guard let glass = newValue?.copy() as? UIGlassEffect else {
+        super.effect = newValue
+        return
+      }
+      glass.tintColor = Self.wash(for: paper)
+      super.effect = glass
+    }
+  }
 
   /// The page's paper: its window's style (the dark paper only when it is dark), or before the glass is on a page,
   /// its superview's. Never the glass's own, which it holds itself.

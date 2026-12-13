@@ -414,6 +414,77 @@ final class CassettePlayerPartsTest: XCTestCase {
     XCTAssertEqual(found, expected)
   }
 
+  /// The founder's B (2026-12-13): every play key that sits on Apple's glass holds to the paper, read from the files that
+  /// place keys. A key is on glass when it is a picture key (its glass is the key's own `CassettePaperGlass`), when the
+  /// file that places it makes glass (which must be `CassettePaperGlass`, never Apple's glass made bare, which follows
+  /// the picture under it), or when it is a bar's item (Apple's bar glass, which holds because the page paints the bar
+  /// the paper before its Play shows). Each such file is named here with how it holds, so a new key on glass fails until
+  /// it is named and held.
+  func testEveryKeyOnGlassHoldsToThePaper() throws {
+    let named: [String: String] = [
+      // picture keys: the key's own glass
+      "Amperfy/Screens/View/Collection/AlbumCollectionCell.swift": "key's glass",
+      "Amperfy/Screens/View/Collection/ArtistCircleCollectionCell.swift": "key's glass",
+      "Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift": "key's glass",
+      "Amperfy/SwiftUI/Settings/MacDeviceView.swift": "key's glass",
+      "Amperfy/Screens/ViewController/RadiosVC.swift": "key's glass",
+      // the mini player: its pill is glass it makes, around a calm key
+      "Amperfy/Screens/Player/MiniPlayerView.swift": "paper glass",
+      // a record's and an artist's bar Play, beside the ⋯
+      "Amperfy/Screens/ViewController/TableViewHelper/DetailScreenChrome.swift": "bar over paper",
+      "Amperfy/Screens/ViewController/ArtistDetailVC.swift": "bar over paper",
+    ]
+    let placesKey = #"CassettePlayKey\(|CassettePlayKeyView\(|CassetteKey\.glyph\(\s*\.play\b|CassetteIcon\.play\b"#
+    let bareGlass = #"UIGlassEffect\(|UIVisualEffectView\(|\.glassEffect\(|Configuration\.(?:prominentGlass|glass)\(|\.buttonStyle\(\.glass"#
+    let pictureKey = #"CassettePlayKey\(\s*job:\s*\.\w+,\s*on:\s*\.picture\s*\)|CassettePlayKeyView\([^)]*on:\s*\.picture"#
+    let barKey = #"UIBarButtonItem\(\s*image:\s*CassetteKey\.glyph\(\s*\.play\b"#
+    let root = repoRoot.resolvingSymlinksInPath().path
+    var found = [String: String]()
+    for folder in ["Amperfy", "AmperfyKit"] {
+      let base = repoRoot.appendingPathComponent(folder)
+      let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
+        .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+      for file in files where !file.path.hasSuffix("Cassette/CassettePlayer.swift") {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        guard try !caught("(\(placesKey))", in: text).isEmpty else { continue }
+        let path = String(file.resolvingSymlinksInPath().path.dropFirst(root.count + 1))
+        let bare = try !caught("(\(bareGlass))", in: text).isEmpty
+        if text.contains("CassettePaperGlass(") || bare {
+          found[path] = "paper glass"
+          XCTAssertFalse(bare, "\(file.lastPathComponent) puts a key on Apple's glass made bare, not held to the paper")
+        } else if try !caught("(\(pictureKey))", in: text).isEmpty {
+          found[path] = "key's glass"
+        } else if try !caught("(\(barKey))", in: text).isEmpty {
+          found[path] = "bar over paper"
+        }
+      }
+    }
+    XCTAssertEqual(found, named)
+    // the key's own glass: a picture key's is the one held glass, and Apple's glass is made bare nowhere else
+    let player = try String(
+      contentsOf: repoRoot.appendingPathComponent("AmperfyKit/Cassette/CassettePlayer.swift"),
+      encoding: .utf8
+    )
+    XCTAssertEqual(try caught(#"(case \.picture:\s+let glass = CassettePaperGlass\(\))"#, in: player).count, 1)
+    XCTAssertEqual(try caught(#"(UIGlassEffect\(|UIVisualEffectView\()"#, in: player).count, 1)
+    XCTAssertEqual(try caught(#"(effect\.tintColor = wash\(for: paper\))"#, in: player).count, 1)
+    // a glass set on it from outside (UIKit gives a tab bar's accessory Apple's glass again, bare) keeps the wash
+    let held = CassettePaperGlass()
+    held.effect = UIGlassEffect(style: .regular)
+    let tint = try XCTUnwrap((held.effect as? UIGlassEffect)?.tintColor)
+    XCTAssertEqual(components(tint), components(CassettePaperGlass.wash(for: held.paper)))
+    // the bar over paper: the page paints its bar the paper, and the bar's Play shows only once half the hero has gone
+    // under it, when the bar is the paper whole (the page's big title has gone under it first)
+    let bar = try String(
+      contentsOf: repoRoot.appendingPathComponent(
+        "Amperfy/Screens/ViewController/TableViewHelper/DetailStickyHeaderSupport.swift"
+      ),
+      encoding: .utf8
+    )
+    XCTAssertTrue(bar.contains("barAppearance.backgroundColor = UIColor.cassette(.surfaceBase)"))
+    XCTAssertTrue(bar.contains("collapsedPlayItem?.isHidden = heroProgress < 0.5"))
+  }
+
   // MARK: The transport
 
   func testTransportKeepsPlayInTheMiddle() {
