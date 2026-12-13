@@ -121,7 +121,7 @@ struct MadeForYouTile: View {
         .accessibilityLabel(mix.title)
         .accessibilityHint("Opens the playlist")
 
-        CassettePlayDisc(action: play)
+        CassettePlayKeyView(on: .picture, action: play)
           .padding(8)
       }
       .frame(width: Self.side, height: Self.side)

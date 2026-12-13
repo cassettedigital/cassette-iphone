@@ -5,8 +5,10 @@
 //  Cassette fork, design wave 7 (round 7b, Now Playing): the player's own parts, each the phone twin of
 //  one kit part and every size read from the shared kit (`CassetteKitTokens`), never typed here.
 //
-//    CassettePlayKey       the kit's PlayKey: one disc for every job (the player's 78, a card's 40, a row's
-//                          34), its glyph the face times `PlayDisc.glyphRatio`, at least `PlayDisc.hit` to touch
+//    CassettePlayDrawing   the kit's one triangle, pause and stop (`Play.roomPath`), scaled to whatever holds them
+//    CassettePlayKey       the kit's PlayKey (round play): the triangle 0.40 of its job's room (the player's 78,
+//                          a card's 40, a row's 34, a cover's middle 64), on Apple's glass over a picture and
+//                          alone in the ink on calm ground, at least `PlayDisc.hit` to touch
 //    CassetteTransportKey  PlayerTransport's side key: Previous, Next, the 10-second keys, a station's album
 //    CassetteModeKey       QueueModes' key: Shuffle, Repeat and Keep playing, lit in the accent when on
 //    CassetteChip          the kit's Chip: a small outlined capsule in the label type (Swap)
@@ -31,70 +33,222 @@
 import SwiftUI
 import UIKit
 
+// MARK: - CassettePlayDrawing
+
+/// The kit's one triangle, and its pause and stop (`CassetteKitTokens.Play`, round play; the founder's B, paper
+/// glass, 2026-12-09): SVG path data in a room of 24, the triangle `Play.share` of the room tall and already placed
+/// where Apple centres its own, so whatever draws it only scales it to its own box and adds no nudge. A key draws it
+/// at its room's share; a key with words draws the line form, `Play.line` of the glyph's box, which is the same
+/// drawing grown about the box's centre.
+public enum CassettePlayDrawing {
+  /// The room the kit's paths are written in.
+  public static let room: CGFloat = 24
+
+  /// The kit's path data for a glyph, as generated (`Play.roomPath`, `roomPausePath`, `roomStopPath`).
+  public static func source(_ glyph: CassettePlayKey.Glyph) -> String {
+    switch glyph {
+    case .play: CassetteKitTokens.Play.roomPath
+    case .pause: CassetteKitTokens.Play.roomPausePath
+    case .stop: CassetteKitTokens.Play.roomStopPath
+    }
+  }
+
+  /// The kit's drawing for a transport icon (play, pause, stop), or nil for any other icon.
+  public static func glyph(for icon: CassetteIcon) -> CassettePlayKey.Glyph? {
+    switch icon {
+    case .play: .play
+    case .pause: .pause
+    case .stop: .stop
+    default: nil
+    }
+  }
+
+  /// The glyph in a square box `side` wide, the triangle `share` of the box tall, grown about the box's centre.
+  public static func path(
+    _ glyph: CassettePlayKey.Glyph,
+    side: CGFloat,
+    share: CGFloat = CassetteKitTokens.Play.share
+  )
+    -> CGPath {
+    let scale = side / room * share / CassetteKitTokens.Play.share
+    var transform = CGAffineTransform(translationX: side / 2, y: side / 2)
+      .scaledBy(x: scale, y: scale)
+      .translatedBy(x: -room / 2, y: -room / 2)
+    return parse(source(glyph)).copy(using: &transform) ?? CGMutablePath()
+  }
+
+  /// A template image of the glyph in a square box `box` wide: the line form (`Play.line`) for a key with words.
+  public static func image(
+    _ glyph: CassettePlayKey.Glyph,
+    box: CGFloat,
+    share: CGFloat = CassetteKitTokens.Play.line
+  )
+    -> UIImage {
+    let drawing = path(glyph, side: box, share: share)
+    return UIGraphicsImageRenderer(size: CGSize(width: box, height: box)).image { context in
+      context.cgContext.addPath(drawing)
+      context.cgContext.setFillColor(UIColor.black.cgColor)
+      context.cgContext.fillPath()
+    }.withRenderingMode(.alwaysTemplate)
+  }
+
+  /// Reads the path data the kit's generator writes: absolute M, L, H, V, A (its arcs are circles, rx = ry, never
+  /// turned) and Z.
+  public static func parse(_ data: String) -> CGPath {
+    var spaced = ""
+    for character in data {
+      if character.isLetter {
+        spaced += " \(character) "
+      } else if character == "," {
+        spaced += " "
+      } else if character == "-", let last = spaced.last, last.isNumber || last == "." {
+        spaced += " -"
+      } else {
+        spaced.append(character)
+      }
+    }
+    let tokens = spaced.split(separator: " ")
+    let path = CGMutablePath()
+    var index = 0
+    var command: Character = "M"
+    var current = CGPoint.zero
+    var start = CGPoint.zero
+    func number() -> CGFloat {
+      defer { index += 1 }
+      return index < tokens.count ? CGFloat(Double(tokens[index]) ?? 0) : 0
+    }
+    while index < tokens.count {
+      if let first = tokens[index].first, first.isLetter {
+        command = first
+        index += 1
+        if command == "Z" {
+          path.closeSubpath()
+          current = start
+          continue
+        }
+      }
+      switch command {
+      case "M":
+        current = CGPoint(x: number(), y: number())
+        start = current
+        path.move(to: current)
+        command = "L"
+      case "L":
+        current = CGPoint(x: number(), y: number())
+        path.addLine(to: current)
+      case "H":
+        current.x = number()
+        path.addLine(to: current)
+      case "V":
+        current.y = number()
+        path.addLine(to: current)
+      case "A":
+        let radius = number()
+        _ = number() // ry: the kit's corners are circles
+        _ = number() // the turn: always 0
+        let large = number() != 0
+        let sweep = number() != 0
+        let end = CGPoint(x: number(), y: number())
+        addArc(to: path, from: current, to: end, radius: radius, large: large, sweep: sweep)
+        current = end
+      default:
+        assertionFailure("the kit's play paths use M, L, H, V, A and Z only")
+        return path
+      }
+    }
+    return path
+  }
+
+  /// An SVG arc of a circle from `p1` to `p2`, by its centre (the SVG spec's endpoint to centre conversion).
+  private static func addArc(
+    to path: CGMutablePath,
+    from p1: CGPoint,
+    to p2: CGPoint,
+    radius: CGFloat,
+    large: Bool,
+    sweep: Bool
+  ) {
+    let hx = (p1.x - p2.x) / 2
+    let hy = (p1.y - p2.y) / 2
+    let half = hx * hx + hy * hy
+    guard half > 0, radius > 0 else {
+      path.addLine(to: p2)
+      return
+    }
+    let r = max(radius, half.squareRoot())
+    let k = ((r * r - half) / half).squareRoot() * (large == sweep ? -1 : 1)
+    let centre = CGPoint(x: k * hy + (p1.x + p2.x) / 2, y: -k * hx + (p1.y + p2.y) / 2)
+    let from = atan2(p1.y - centre.y, p1.x - centre.x)
+    var delta = atan2(p2.y - centre.y, p2.x - centre.x) - from
+    if sweep, delta < 0 { delta += 2 * .pi }
+    if !sweep, delta > 0 { delta -= 2 * .pi }
+    path.addRelativeArc(center: centre, radius: r, startAngle: from, delta: delta)
+  }
+}
+
 // MARK: - CassettePlayKey
 
-/// The one play key (the kit's PlayKey): a cream disc with play, pause or stop, at the size its job
-/// picks. Its frame is its face; a touch lands anywhere within `PlayDisc.hit` of its centre, so a
-/// row's 34 is as easy to hit as the 40 and the 78. The disc carries the website's shadow and squeezes
-/// to 0.94 while pressed. The words stay the caller's ("Play", "Pause", "Stop", "Tune in to X").
+/// The one play key (the kit's PlayKey, round play): the kit's one triangle at the room its job picks, `Play.share`
+/// of it tall, never a symbol and never nudged (the drawing is already placed). The part that places the key says what
+/// lies under it: a picture takes Apple's own glass, a circle the room's size; calm ground (a card, a row, a page, the
+/// player) takes nothing, the triangle alone in the paper's ink. A touch lands anywhere within `PlayDisc.hit` of its
+/// centre, so a row's 34 is as easy to hit as the 40 and the 78. It squeezes to 0.94 while pressed and its triangle
+/// fades to `Opacity.disabled` when it can't act. The words stay the caller's ("Play", "Pause", "Stop", "Tune in to X").
 @MainActor
 public final class CassettePlayKey: UIButton {
   typealias Disc = CassetteKitTokens.Component.PlayDisc
 
-  /// What the key is for, which picks its size (the kit's jobs).
-  public enum Job: Sendable {
-    /// Now Playing's big disc (`Control.player`, 78).
+  /// What the key is for, which picks its room (the kit's jobs).
+  public enum Job: Sendable, CaseIterable {
+    /// Now Playing's key (`Control.player`, 78).
     case player
-    /// The disc ending a wide card: Resume, the deep dive, the sure result, On now (`Control.card`, 40).
+    /// The key ending a wide card: Resume, the deep dive, the sure result, On now, the mini player (`Control.card`, 40).
     case card
-    /// The disc on a cover or at a row's end (`Control.row`, 34).
+    /// The key in a cover's corner or at a row's end (`Control.row`, 34).
     case row
+    /// The key in a picture's middle: three quarters of the picture, at most `Control.overCoverMax` (64).
+    case cover
 
-    public var face: CGFloat {
+    /// The key's room: the step its job reads. A picture's glass fills it; on calm ground it is the touch's centre and
+    /// what squeezes.
+    public var room: CGFloat {
       switch self {
       case .player: CassetteKitTokens.Control.player
       case .card: CassetteKitTokens.Control.card
       case .row: CassetteKitTokens.Control.row
+      case .cover: CassetteKitTokens.Control.overCoverMax
       }
     }
   }
 
-  /// What the disc shows: play, pause while playing or loading, stop on a live station.
-  public enum Glyph: Sendable {
+  /// What lies under the key, which only the part placing it knows.
+  public enum Ground: Sendable {
+    /// A cover, a photo, a station's logo, a mix's art: Apple's glass, a circle the room's size.
+    case picture
+    /// Anything else: nothing, the triangle alone in the paper's ink.
+    case calm
+  }
+
+  /// What the key shows: play, pause while playing, stop on a live station.
+  public enum Glyph: Sendable, CaseIterable {
     case play
     case pause
     case stop
-
-    var icon: CassetteIcon {
-      switch self {
-      case .play: .play
-      case .pause: .pause
-      case .stop: .stop
-      }
-    }
   }
 
   /// The smallest square a touch lands in (`PlayDisc.hit`).
   public static let hit: CGFloat = Disc.hit
-  /// The pressed squeeze (the website's `.disc:active .discFace`).
+  /// The pressed squeeze (the website's `.disc:active`).
   static let pressedScale: CGFloat = 0.94
 
-  /// The glyph's size for a job: the face times the kit's `PlayDisc.glyphRatio`, rounded (15 at 34,
-  /// 18 at 40, 34 at 78), the website's own rule (`.discFace svg`).
-  public static func glyphSize(for job: Job) -> CGFloat {
-    (job.face * Disc.glyphRatio).rounded()
-  }
-
-  /// How far right the play triangle sits from the face's centre, so it looks centred: a triangle's
-  /// weight sits left of its box's middle (its centroid is a sixth of its width in), and half of that,
-  /// about 8% of the glyph, reads as centred. Rounded to a half point: 1 at 34, 1.5 at 40, 2.5 at 78.
-  /// Pause and stop are symmetric and stay put.
-  public static func playNudge(for job: Job) -> CGFloat {
-    (glyphSize(for: job) * 0.08 * 2).rounded() / 2
+  /// A cover's middle key: three quarters of the cover, at most 64 (`Control.overCover`, `overCoverMax`).
+  public static func room(overCover side: CGFloat) -> CGFloat {
+    min(side * CassetteKitTokens.Control.overCover, CassetteKitTokens.Control.overCoverMax)
   }
 
   public let job: Job
-  /// What the disc shows now. Pause or stop means the music plays: VoiceOver hears the key as selected.
+  public let ground: Ground
+  /// What the key shows now. Pause or stop means the music plays: VoiceOver hears the key as selected.
   public var glyph: Glyph = .play {
     didSet {
       guard glyph != oldValue else { return }
@@ -102,22 +256,32 @@ public final class CassettePlayKey: UIButton {
     }
   }
 
-  private let face = UIView()
-  private let glyphView = UIImageView()
+  /// The room, which squeezes when pressed: the glass (on a picture) and the triangle.
+  private let roomView = UIView()
+  /// Apple's glass under the triangle, on a picture only.
+  public private(set) var glass: UIVisualEffectView?
+  /// The triangle (or pause, or stop) in the paper's ink.
+  let glyphView = CassettePlayGlyphView()
 
-  public init(job: Job) {
+  public init(job: Job, on ground: Ground) {
     self.job = job
-    super.init(frame: CGRect(x: 0, y: 0, width: job.face, height: job.face))
-    face.isUserInteractionEnabled = false
-    face.backgroundColor = UIColor.cassette(.fillSelected)
-    face.layer.shadowColor = UIColor.black.cgColor
-    face.layer.shadowOpacity = 0.45
-    face.layer.shadowRadius = 6
-    face.layer.shadowOffset = CGSize(width: 0, height: 4)
-    addSubview(face)
-    glyphView.contentMode = .center
-    glyphView.tintColor = UIColor.cassette(.textOnFill)
-    face.addSubview(glyphView)
+    self.ground = ground
+    super.init(frame: CGRect(x: 0, y: 0, width: job.room, height: job.room))
+    roomView.isUserInteractionEnabled = false
+    addSubview(roomView)
+    switch ground {
+    case .picture:
+      let effect = UIGlassEffect(style: .regular)
+      effect.isInteractive = false
+      let glass = UIVisualEffectView(effect: effect)
+      glass.isUserInteractionEnabled = false
+      glass.cornerConfiguration = .capsule()
+      roomView.addSubview(glass)
+      glass.contentView.addSubview(glyphView)
+      self.glass = glass
+    case .calm:
+      roomView.addSubview(glyphView)
+    }
     accessibilityLabel = "Play"
     paintGlyph()
     setContentHuggingPriority(.required, for: .horizontal)
@@ -130,27 +294,17 @@ public final class CassettePlayKey: UIButton {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override public var intrinsicContentSize: CGSize {
-    CGSize(width: job.face, height: job.face)
+    CGSize(width: job.room, height: job.room)
   }
 
-  /// The app sets every view's tint through `UIView.appearance()`, which lands when a view joins a
-  /// window and would paint the glyph in the ink: the glyph takes its own colour back here.
-  override public func didMoveToWindow() {
-    super.didMoveToWindow()
-    glyphView.tintColor = UIColor.cassette(.textOnFill)
-  }
-
-  /// The disc is always its job's face, centred in the key; the key's frame may be bigger (SwiftUI
-  /// gives it the whole hit).
+  /// The room is always its job's, centred in the key; the key's frame may be bigger (SwiftUI gives it the whole hit).
   override public func layoutSubviews() {
     super.layoutSubviews()
-    let side = job.face
-    face.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-    face.center = CGPoint(x: bounds.midX, y: bounds.midY)
-    face.layer.cornerRadius = side / 2
-    face.layer.shadowPath = UIBezierPath(ovalIn: face.bounds).cgPath
-    let nudge = glyph == .play ? Self.playNudge(for: job) : 0
-    glyphView.frame = face.bounds.offsetBy(dx: nudge, dy: 0)
+    let side = job.room
+    roomView.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+    roomView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    glass?.frame = roomView.bounds
+    glyphView.frame = roomView.bounds
   }
 
   override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -173,53 +327,105 @@ public final class CassettePlayKey: UIButton {
         initialSpringVelocity: 0,
         options: [.beginFromCurrentState, .allowUserInteraction]
       ) {
-        self.face.transform = squeeze
+        self.roomView.transform = squeeze
       }
     }
   }
 
+  /// A key that can't act: its triangle at the kit's `Opacity.disabled` (the glass stays, so a picture keeps its key).
+  override public var isEnabled: Bool {
+    didSet { glyphView.alpha = isEnabled ? 1 : CassetteKitTokens.Opacity.disabled }
+  }
+
   private func paintGlyph() {
-    let config = UIImage.SymbolConfiguration(pointSize: Self.glyphSize(for: job), weight: .bold)
-    glyphView.image = glyph.icon.symbolImage.applyingSymbolConfiguration(config)?
-      .withRenderingMode(.alwaysTemplate)
+    glyphView.glyph = glyph
     if glyph == .play {
       accessibilityTraits.remove(.selected)
     } else {
       accessibilityTraits.insert(.selected)
     }
-    setNeedsLayout()
   }
 }
 
-// MARK: - CassettePlayDisc
+// MARK: - CassettePlayGlyphView
 
-/// The play key in SwiftUI: `CassettePlayKey` itself, so a SwiftUI page and a UIKit page draw the one
-/// disc. It takes its face's room in the layout (34 for a row) and still answers a touch across the
-/// whole `PlayDisc.hit`. Hosts layer it with `.overlay(alignment: .bottomTrailing) { CassettePlayDisc
-/// { ... }.padding(8) }`, never inside another Button: in SwiftUI the outer button's tap wins.
-public struct CassettePlayDisc: View {
+/// The kit's drawing as a view: play, pause or stop filling its square at a share (the room's, or the line form's),
+/// in the paper's ink, read again whenever the paper changes.
+@MainActor
+final class CassettePlayGlyphView: UIView {
+  override class var layerClass: AnyClass { CAShapeLayer.self }
+
+  var shape: CAShapeLayer { layer as! CAShapeLayer }
+  var glyph: CassettePlayKey.Glyph = .play {
+    didSet { setNeedsLayout() }
+  }
+
+  /// How much of the square the triangle is tall (`Play.share` in a key's room).
+  var share: CGFloat = CassetteKitTokens.Play.share {
+    didSet { setNeedsLayout() }
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (
+      self: Self,
+      _: UITraitCollection
+    ) in
+      self.paint()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    shape.path = CassettePlayDrawing.path(
+      glyph,
+      side: min(bounds.width, bounds.height),
+      share: share
+    )
+    paint()
+  }
+
+  private func paint() {
+    shape.fillColor = UIColor.cassette(.textPrimary).resolvedColor(with: traitCollection).cgColor
+  }
+}
+
+// MARK: - CassettePlayKeyView
+
+/// The play key in SwiftUI: `CassettePlayKey` itself, so a SwiftUI page and a UIKit page draw the one key. It takes
+/// its room in the layout (34 for a row) and still answers a touch across the whole `PlayDisc.hit`. Hosts layer it with
+/// `.overlay(alignment: .bottomTrailing) { CassettePlayKeyView(on: .picture) { ... }.padding(8) }`, never inside
+/// another Button: in SwiftUI the outer button's tap wins.
+public struct CassettePlayKeyView: View {
   private let job: CassettePlayKey.Job
+  private let ground: CassettePlayKey.Ground
   private let glyph: CassettePlayKey.Glyph
   private let label: String
   private let action: () -> ()
 
   public init(
     job: CassettePlayKey.Job = .row,
+    on ground: CassettePlayKey.Ground,
     glyph: CassettePlayKey.Glyph = .play,
     label: String = "Play",
     action: @escaping () -> ()
   ) {
     self.job = job
+    self.ground = ground
     self.glyph = glyph
     self.label = label
     self.action = action
   }
 
   public var body: some View {
-    let side = max(job.face, CassettePlayKey.hit)
-    PlayKeyRepresentable(job: job, glyph: glyph, label: label, action: action)
+    let side = max(job.room, CassettePlayKey.hit)
+    PlayKeyRepresentable(job: job, ground: ground, glyph: glyph, label: label, action: action)
       .frame(width: side, height: side)
-      .padding(-(side - job.face) / 2)
+      .padding(-(side - job.room) / 2)
   }
 }
 
@@ -227,6 +433,7 @@ public struct CassettePlayDisc: View {
 
 private struct PlayKeyRepresentable: UIViewRepresentable {
   let job: CassettePlayKey.Job
+  let ground: CassettePlayKey.Ground
   let glyph: CassettePlayKey.Glyph
   let label: String
   let action: () -> ()
@@ -239,7 +446,7 @@ private struct PlayKeyRepresentable: UIViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator(action: action) }
 
   func makeUIView(context: Context) -> CassettePlayKey {
-    let key = CassettePlayKey(job: job)
+    let key = CassettePlayKey(job: job, on: ground)
     let coordinator = context.coordinator
     key.addAction(UIAction { _ in coordinator.action() }, for: .touchUpInside)
     return key

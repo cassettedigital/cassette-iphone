@@ -697,9 +697,9 @@ final class RadioStationCell: UITableViewCell {
   private let kickerLabel = UILabel()
   private let descLabel = UILabel()
   private let playingMark = UIImageView()
-  /// cassette 2026-10-21: the row opens the station's page; this disc tunes in at once
-  /// (the same one-tap play disc the record tiles wear).
-  private let playButton = CassettePlayKey(job: .row)
+  /// cassette 2026-10-21: the row opens the station's page; this key tunes in at once (the
+  /// row's play key, the triangle alone on the page).
+  private let playButton = CassettePlayKey(job: .row, on: .calm)
   var onPlayTapped: (() -> ())?
   private var representedImage: String?
   private var loadTask: Task<(), Never>?
@@ -1116,7 +1116,7 @@ final class RadioOnAirCard: UIControl {
   private let nameLabel = UILabel()
   private let nowLabel = UILabel()
   private let metaLabel = UILabel()
-  private let discButton = CassettePlayKey(job: .card)
+  private let discButton = CassettePlayKey(job: .card, on: .calm)
   private var markTask: Task<(), Never>?
   private var shownNow = ""
   private(set) var isWorn = false
@@ -2332,9 +2332,9 @@ final class RadioShelfCell: UICollectionViewCell {
   private let initials = UILabel()
   private let nameLabel = UILabel()
   private let kickerLabel = UILabel()
-  /// cassette 2026-10-21: the tile opens the station's page; the disc tunes in, as on the
-  /// record tiles beside it.
-  private let playButton = CassettePlayKey(job: .row)
+  /// cassette 2026-10-21: the tile opens the station's page; the key tunes in, on the logo's
+  /// glass as on the record tiles beside it.
+  private let playButton = CassettePlayKey(job: .row, on: .picture)
   var onPlayTapped: (() -> ())?
   private var representedImage: String?
   private var loadTask: Task<(), Never>?
@@ -2437,7 +2437,7 @@ final class RadioShelfCell: UICollectionViewCell {
       side: side,
       scale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3,
       // the word stays clear of the play disc in the corner (I-V13)
-      trailingReserve: showsPlayButton ? CassettePlayKey.Job.row.face + 12 : 0
+      trailingReserve: showsPlayButton ? CassettePlayKey.Job.row.room + 12 : 0
     )
     if let image = info?.image, !image.isEmpty {
       representedImage = image

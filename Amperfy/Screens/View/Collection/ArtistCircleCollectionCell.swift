@@ -205,11 +205,11 @@ final class ArtistCircleCollectionCell: BasicCollectionCell {
     setNeedsLayout()
   }
 
-  // phone-taste: the same cream play disc as the album tiles, pinned to the CIRCLE so it
-  // straddles the photo's edge at the 45 degree point rather than the square's corner.
+  // phone-taste: the same play key as the album tiles (on Apple's glass, round play), pinned to
+  // the CIRCLE so it straddles the photo's edge at the 45 degree point rather than the square's corner.
   private func setupPlayOverlayIfNeeded() {
     guard playOverlay == nil else { return }
-    let button = CassettePlayKey(job: .row)
+    let button = CassettePlayKey(job: .row, on: .picture)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.isHidden = !showsPlayOverlay
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)

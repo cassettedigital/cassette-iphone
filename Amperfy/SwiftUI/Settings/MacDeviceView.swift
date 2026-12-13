@@ -286,8 +286,8 @@ import SwiftUI
       .accessibilityLabel(album.artist.isEmpty ? album.name : "\(album.name), \(album.artist)")
       .accessibilityHint("Plays the album")
       .overlay(alignment: .topLeading) {
-        // A sibling of the tile's button, never inside it (CassettePlayDisc).
-        CassettePlayDisc(action: play)
+        // A sibling of the tile's button, never inside it (CassettePlayKeyView), on the cover's glass.
+        CassettePlayKeyView(on: .picture, action: play)
           .padding(8)
           .frame(width: 150, height: 150, alignment: .bottomTrailing)
       }

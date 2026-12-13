@@ -1871,9 +1871,9 @@ final class SearchTopResultCell: UITableViewCell {
   private let kickerLabel = UILabel()
   private let nameLabel = UILabel()
   private let subtitleLabel = UILabel()
-  /// The sure result's play key (the kit's PlayKey, card job).
+  /// The sure result's play key (the kit's PlayKey, card job, alone on the card).
   private lazy var playButton: CassettePlayKey = {
-    let button = CassettePlayKey(job: .card)
+    let button = CassettePlayKey(job: .card, on: .calm)
     button.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
     return button
   }()

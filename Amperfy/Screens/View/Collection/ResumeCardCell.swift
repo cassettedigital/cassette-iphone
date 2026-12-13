@@ -116,9 +116,9 @@ final class ResumeCardCell: BasicCollectionCell {
     return stack
   }()
 
-  /// The card's play key (the kit's PlayKey, card job): play, pause while the record plays.
+  /// The card's play key (the kit's PlayKey, card job, alone on the card's wash): play, pause while the record plays.
   private lazy var playButton: CassettePlayKey = {
-    let button = CassettePlayKey(job: .card)
+    let button = CassettePlayKey(job: .card, on: .calm)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.discTapped() }, for: .touchUpInside)
     return button

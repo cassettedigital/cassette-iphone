@@ -156,7 +156,7 @@ class AlbumCollectionCell: BasicCollectionCell {
   // body still navigates (handled by the collection view's
   // didSelectItemAt); tap on the play disc fires the closure so the host
   // can start playback for the container.
-  /// The tile's play key (the kit's PlayKey, row job), in the cover's corner.
+  /// The tile's play key (the kit's PlayKey, row job), on Apple's glass in the cover's corner.
   private var playOverlay: CassettePlayKey?
 
   /// cassette Patch 043: HomeVC sets this in its cellProvider so
@@ -280,7 +280,7 @@ class AlbumCollectionCell: BasicCollectionCell {
   /// Idempotent.
   private func setupPlayOverlayIfNeeded() {
     guard playOverlay == nil else { return }
-    let button = CassettePlayKey(job: .row)
+    let button = CassettePlayKey(job: .row, on: .picture)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.isHidden = !showsPlayOverlay
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)

@@ -3,7 +3,8 @@
 //  AmperfyKitTests
 //
 //  Cassette fork, design wave 7 (round 7b, Now Playing): the player's parts read the shared kit
-//  (`CassetteKitTokens`). The PlayKey's face, hit and glyph for each job; the transport keeps Play in the
+//  (`CassetteKitTokens`). The PlayKey (round play): the kit's path at each job's room, 0.40 of it, the hit, glass on a
+//  picture and nothing on calm ground, and every caller's ground; the transport keeps Play in the
 //  middle with keys hidden; the mode keys say the kit's words for each state; the scrubber and the mini
 //  line read Scrubber and MiniScrubber and write the kit's times; the heads sit at `Heading.side`; the
 //  THEN card's corner is `Radius.card` and its picture is at the gutter; the Chip reads `Control.chip`.
@@ -33,40 +34,200 @@ final class CassettePlayerPartsTest: XCTestCase {
   /// The SE (the narrowest iPhone) and the iPhone 17.
   private let widths: [CGFloat] = [375, 402]
 
-  // MARK: PlayKey
+  // MARK: PlayKey (round play)
 
-  func testPlayKeyJobsReadTheKit() {
-    let jobs: [(CassettePlayKey.Job, CGFloat, CGFloat)] = [
-      (.player, K.Control.player, 34),
-      (.card, K.Control.card, 18),
-      (.row, K.Control.row, 15),
-    ]
-    for (job, face, glyph) in jobs {
-      XCTAssertEqual(job.face, face)
-      XCTAssertEqual(
-        CassettePlayKey.glyphSize(for: job),
-        (face * K.Component.PlayDisc.glyphRatio).rounded()
-      )
-      XCTAssertEqual(CassettePlayKey.glyphSize(for: job), glyph)
-      let key = CassettePlayKey(job: job)
-      XCTAssertEqual(key.intrinsicContentSize, CGSize(width: face, height: face))
-      // the touch reaches at least the kit's hit, however small the face
-      key.frame = CGRect(x: 0, y: 0, width: face, height: face)
-      let reach = max(face, K.Component.PlayDisc.hit) / 2 - 0.5
-      XCTAssertTrue(key.point(inside: CGPoint(x: face / 2 + reach, y: face / 2), with: nil))
-      XCTAssertTrue(key.point(inside: CGPoint(x: face / 2, y: face / 2 - reach), with: nil))
-      XCTAssertFalse(key.point(inside: CGPoint(x: face / 2 + reach + 2, y: face / 2), with: nil))
-    }
-    XCTAssertEqual(CassettePlayKey.hit, K.Component.PlayDisc.hit)
+  /// The repo's root, from this file's place in it (AmperfyKitTests/Cases/Cassette/).
+  private var repoRoot: URL {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
   }
 
-  func testPlayKeyNudgeAndStates() {
-    // the play triangle sits right of centre by about 8% of its glyph, in half points
-    XCTAssertEqual(CassettePlayKey.playNudge(for: .row), 1)
-    XCTAssertEqual(CassettePlayKey.playNudge(for: .card), 1.5)
-    XCTAssertEqual(CassettePlayKey.playNudge(for: .player), 2.5)
-    // VoiceOver hears it selected only while the music plays (pause, or stop on a station)
-    let key = CassettePlayKey(job: .card)
+  /// A key laid out in a frame `side` square (the room, or SwiftUI's whole hit).
+  private func laidOut(
+    _ job: CassettePlayKey.Job,
+    on ground: CassettePlayKey.Ground,
+    side: CGFloat? = nil
+  )
+    -> CassettePlayKey {
+    let key = CassettePlayKey(job: job, on: ground)
+    let side = side ?? job.room
+    key.frame = CGRect(x: 0, y: 0, width: side, height: side)
+    key.layoutIfNeeded()
+    key.glyphView.layoutIfNeeded()
+    return key
+  }
+
+  /// The drawing a key's triangle is, in the key's own space.
+  private func drawn(_ key: CassettePlayKey) -> CGRect {
+    let bounds = key.glyphView.shape.path?.boundingBoxOfPath ?? .null
+    return key.glyphView.convert(bounds, to: key)
+  }
+
+  /// The strings in a source file that a pattern's first group catches, read past any line the formatter wraps.
+  private func caught(_ pattern: String, in text: String) throws -> [[String]] {
+    let regex = try NSRegularExpression(pattern: pattern)
+    let all = text as NSString
+    return regex.matches(in: text, range: NSRange(location: 0, length: all.length)).map { match in
+      (1 ..< match.numberOfRanges).map { group in
+        match.range(at: group).location == NSNotFound ? "" : all
+          .substring(with: match.range(at: group))
+      }
+    }
+  }
+
+  /// The key draws the kit's paths, byte for byte as the kit's copy in this repo writes them.
+  func testPlayKeyDrawsTheKitsPath() throws {
+    XCTAssertEqual(CassettePlayDrawing.source(.play), K.Play.roomPath)
+    XCTAssertEqual(CassettePlayDrawing.source(.pause), K.Play.roomPausePath)
+    XCTAssertEqual(CassettePlayDrawing.source(.stop), K.Play.roomStopPath)
+    let copy = try String(
+      contentsOf: repoRoot.appendingPathComponent("AmperfyKit/Cassette/CassetteKitTokens.swift"),
+      encoding: .utf8
+    )
+    for (name, glyph) in [
+      ("roomPath", CassettePlayKey.Glyph.play),
+      ("roomPausePath", .pause),
+      ("roomStopPath", .stop),
+    ] {
+      let written = try caught(#"public static let "# + name + #" =\s*"([^"]*)""#, in: copy)
+      XCTAssertEqual(
+        written.map(\.[0]),
+        [CassettePlayDrawing.source(glyph)],
+        "\(name) is the kit copy's, byte for byte"
+      )
+    }
+    // what a key shows is that drawing at its room, in every state
+    for job in CassettePlayKey.Job.allCases {
+      for glyph in CassettePlayKey.Glyph.allCases {
+        let key = laidOut(job, on: .calm)
+        key.glyph = glyph
+        key.glyphView.layoutIfNeeded()
+        XCTAssertEqual(
+          key.glyphView.shape.path,
+          CassettePlayDrawing.path(glyph, side: job.room),
+          "\(job) \(glyph)"
+        )
+      }
+    }
+  }
+
+  /// Measured from the drawing: the triangle is `Play.share` of its room tall and `Play.aspect` as wide, pause and
+  /// stop the kit's shares of the triangle, at a row's 34, a card's 40, the player's 78 and a cover's 64.
+  func testTriangleIsThePlayShareOfItsRoom() {
+    for job in [CassettePlayKey.Job.row, .card, .player, .cover] {
+      for ground in [CassettePlayKey.Ground.calm, .picture] {
+        let key = laidOut(job, on: ground)
+        let box = drawn(key)
+        XCTAssertEqual(box.height, job.room * K.Play.share, accuracy: 0.01, "\(job) triangle")
+        XCTAssertEqual(box.height / job.room, 0.4, accuracy: 0.0005, "\(job) the 0.40")
+        XCTAssertEqual(box.width, box.height * K.Play.aspect, accuracy: 0.01, "\(job) aspect")
+        key.glyph = .pause
+        key.glyphView.layoutIfNeeded()
+        XCTAssertEqual(
+          drawn(key).height,
+          job.room * K.Play.share * K.Play.pauseHeight,
+          accuracy: 0.01
+        )
+        key.glyph = .stop
+        key.glyphView.layoutIfNeeded()
+        XCTAssertEqual(drawn(key).height, job.room * K.Play.share * K.Play.stopSide, accuracy: 0.01)
+      }
+    }
+    // 13.6, 16 and 31.2 as the model says
+    XCTAssertEqual(drawn(laidOut(.row, on: .calm)).height, 13.6, accuracy: 0.01)
+    XCTAssertEqual(drawn(laidOut(.card, on: .calm)).height, 16, accuracy: 0.01)
+    XCTAssertEqual(drawn(laidOut(.player, on: .calm)).height, 31.2, accuracy: 0.01)
+  }
+
+  /// Each job's room from the kit, the hit at least 44, and the triangle placed by the drawing alone: its optical
+  /// centre on the room's centre whatever frame the key is given (no nudge, nothing a caller can move).
+  func testRoomPerJobAndHit() {
+    XCTAssertEqual(CassettePlayKey.Job.row.room, K.Control.row)
+    XCTAssertEqual(CassettePlayKey.Job.card.room, K.Control.card)
+    XCTAssertEqual(CassettePlayKey.Job.player.room, K.Control.player)
+    XCTAssertEqual(CassettePlayKey.Job.cover.room, K.Control.overCoverMax)
+    XCTAssertEqual(CassettePlayKey.Job.allCases.map(\.room), [78, 40, 34, 64])
+    // a cover's middle: three quarters of the cover, at most 64
+    XCTAssertEqual(CassettePlayKey.room(overCover: 60), 45, accuracy: 0.001)
+    XCTAssertEqual(CassettePlayKey.room(overCover: 150), 64)
+    XCTAssertEqual(CassettePlayKey.hit, K.Component.PlayDisc.hit)
+    XCTAssertEqual(CassettePlayKey.hit, 44)
+    XCTAssertEqual(CassettePlayKey.pressedScale, 0.94)
+    for job in CassettePlayKey.Job.allCases {
+      for ground in [CassettePlayKey.Ground.calm, .picture] {
+        let room = job.room
+        let key = laidOut(job, on: ground)
+        XCTAssertEqual(key.intrinsicContentSize, CGSize(width: room, height: room))
+        // the touch reaches at least the kit's hit, however small the room
+        let reach = max(room, CassettePlayKey.hit) / 2 - 0.5
+        XCTAssertTrue(key.point(inside: CGPoint(x: room / 2 + reach, y: room / 2), with: nil))
+        XCTAssertTrue(key.point(inside: CGPoint(x: room / 2, y: room / 2 - reach), with: nil))
+        XCTAssertFalse(key.point(inside: CGPoint(x: room / 2 + reach + 2, y: room / 2), with: nil))
+        // in its own room and in a bigger frame (SwiftUI's hit): the triangle's optical centre on the frame's centre
+        for side in [room, max(room, CassettePlayKey.hit) + 10] {
+          let placed = laidOut(job, on: ground, side: side)
+          let box = drawn(placed)
+          XCTAssertEqual(
+            box.minX + K.Play.opticalX * box.width,
+            side / 2,
+            accuracy: 0.01,
+            "\(job) \(ground) across"
+          )
+          XCTAssertEqual(box.midY, side / 2, accuracy: 0.01, "\(job) \(ground) up and down")
+        }
+      }
+    }
+  }
+
+  /// A picture under the key takes Apple's glass, a circle the room's size, the triangle on it; calm ground takes
+  /// nothing but the triangle in the paper's ink.
+  func testPictureTakesGlassAndCalmTakesNothing() {
+    let picture = laidOut(.row, on: .picture)
+    let glass = try? XCTUnwrap(picture.glass)
+    XCTAssertTrue(glass?.effect is UIGlassEffect)
+    XCTAssertEqual(glass?.bounds.size, CGSize(width: 34, height: 34))
+    XCTAssertTrue(picture.glyphView.superview === glass?.contentView)
+    let calm = laidOut(.card, on: .calm)
+    XCTAssertNil(calm.glass)
+    XCTAssertFalse(calm.subviews.flatMap(\.subviews).contains { $0 is UIVisualEffectView })
+    // the triangle is the paper's ink on either paper; no disc, no shadow
+    func rgba(_ color: UIColor) -> [CGFloat] {
+      var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+      color.getRed(&r, green: &g, blue: &b, alpha: &a)
+      return [r, g, b, a]
+    }
+    // in the host app's scene, so a change of paper reaches the key as it does on a page
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: calm.frame)
+    window.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    window.addSubview(calm)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    for paper in [UIUserInterfaceStyle.light, .dark] {
+      window.overrideUserInterfaceStyle = paper
+      RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+      calm.glyphView.setNeedsLayout()
+      calm.glyphView.layoutIfNeeded()
+      let ink = UIColor.cassette(.textPrimary)
+        .resolvedColor(with: UITraitCollection(userInterfaceStyle: paper))
+      let drawn = rgba(UIColor(cgColor: calm.glyphView.shape.fillColor ?? UIColor.clear.cgColor))
+      for (got, want) in zip(drawn, rgba(ink)) {
+        XCTAssertEqual(
+          got,
+          want,
+          accuracy: 0.002,
+          "the paper's ink on \(paper == .dark ? "dark" : "light")"
+        )
+      }
+    }
+    XCTAssertEqual(calm.layer.shadowOpacity, 0)
+    XCTAssertNil(calm.backgroundColor)
+  }
+
+  /// Pause or stop means the music plays: VoiceOver hears the key as selected. Can't act: the kit's disabled fade.
+  func testPlayKeyStates() {
+    let key = CassettePlayKey(job: .card, on: .calm)
+    XCTAssertEqual(key.accessibilityLabel, "Play")
     XCTAssertFalse(key.accessibilityTraits.contains(.selected))
     key.glyph = .pause
     XCTAssertTrue(key.accessibilityTraits.contains(.selected))
@@ -74,13 +235,74 @@ final class CassettePlayerPartsTest: XCTestCase {
     XCTAssertTrue(key.accessibilityTraits.contains(.selected))
     key.glyph = .play
     XCTAssertFalse(key.accessibilityTraits.contains(.selected))
+    key.isEnabled = false
+    XCTAssertEqual(key.glyphView.alpha, K.Opacity.disabled, accuracy: 0.001)
+    key.isEnabled = true
+    XCTAssertEqual(key.glyphView.alpha, 1)
+  }
+
+  /// Every play key in the app, by the file that places it, with its job and what lies under it (round play's
+  /// caller list). A new key, a moved one or a changed ground fails here until this list says it on purpose.
+  func testEveryCallerSaysPictureOrCalm() throws {
+    let expected: [String: [String]] = [
+      // pictures: Apple's glass
+      "Amperfy/Screens/View/Collection/AlbumCollectionCell.swift": ["row picture"],
+      "Amperfy/Screens/View/Collection/ArtistCircleCollectionCell.swift": ["row picture"],
+      "Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift": ["row picture"],
+      "Amperfy/SwiftUI/Settings/MacDeviceView.swift": ["row picture"],
+      // RadioStationCell (the dial's and Search's rows), RadioOnAirCard (On now), RadioShelfCell (stations, logos)
+      "Amperfy/Screens/ViewController/RadiosVC.swift": ["row calm", "card calm", "row picture"],
+      // calm: the triangle alone
+      "Amperfy/Screens/Player/PlayerControlView.swift": ["player calm"],
+      "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["card calm"],
+      "Amperfy/Screens/ViewController/HomeReach.swift": ["card calm"],
+      "Amperfy/Screens/ViewController/SearchVC.swift": ["card calm"],
+    ]
+    let root = repoRoot.resolvingSymlinksInPath().path
+    var found = [String: [String]]()
+    for folder in ["Amperfy", "AmperfyKit"] {
+      let base = repoRoot.appendingPathComponent(folder)
+      let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
+        .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+      for file in files where !file.path.hasSuffix("Cassette/CassettePlayer.swift") {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        // a key built in UIKit says its job and its ground; one built in SwiftUI says its ground (its job is a row
+        // unless it says another)
+        let uikit = try caught(
+          #"CassettePlayKey\(\s*job:\s*\.(\w+),\s*on:\s*\.(\w+)\s*\)"#,
+          in: text
+        )
+        let swiftUI = try caught(#"CassettePlayKeyView\(([^)]*)\)"#, in: text).map { args in
+          let job = try caught(#"job:\s*\.(\w+)"#, in: args[0]).first?[0] ?? "row"
+          let ground = try caught(#"on:\s*\.(\w+)"#, in: args[0]).first?[0] ?? "none"
+          return "\(job) \(ground)"
+        }
+        let keys = uikit.map { "\($0[0]) \($0[1])" } + swiftUI
+        // the old API is gone: nothing builds a key without saying its ground, nothing draws the old disc
+        let built = try caught(#"(CassettePlayKey)\(\s*job:"#, in: text).count
+        XCTAssertEqual(
+          built,
+          uikit.count,
+          "\(file.lastPathComponent) builds a key without its ground"
+        )
+        XCTAssertFalse(
+          text.contains("CassettePlayDisc("),
+          "\(file.lastPathComponent) uses the old disc"
+        )
+        if !keys.isEmpty {
+          let path = file.resolvingSymlinksInPath().path
+          found[String(path.dropFirst(root.count + 1))] = keys
+        }
+      }
+    }
+    XCTAssertEqual(found, expected)
   }
 
   // MARK: The transport
 
   func testTransportKeepsPlayInTheMiddle() {
     let side = CassetteTransportKey.Job.side.box
-    let play = CassettePlayKey.Job.player.face
+    let play = CassettePlayKey.Job.player.room
     XCTAssertEqual(side, K.Component.PlayerDisc.sideKey)
     XCTAssertEqual(CassetteTransportKey().intrinsicContentSize, CGSize(width: side, height: side))
     XCTAssertEqual(CassetteTransportKey.Job.side.glyphSize, K.Component.PlayerDisc.side)
@@ -113,7 +335,7 @@ final class CassettePlayerPartsTest: XCTestCase {
     let row = CassetteKeyRow(form: .transport)
     let previous = CassetteTransportKey()
     let next = CassetteTransportKey()
-    let key = CassettePlayKey(job: .player)
+    let key = CassettePlayKey(job: .player, on: .calm)
     row.setSlots([[previous], [key], [next]])
     // on its own, with no parent to place it, the row keeps the frame it is given
     row.translatesAutoresizingMaskIntoConstraints = true

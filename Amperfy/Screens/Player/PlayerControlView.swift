@@ -98,8 +98,8 @@ class PlayerControlView: UIView {
   /// The row's two spans: the scrubber's width (the view's margins), or the sheet's whole width.
   private var transportScrubberSpan = [NSLayoutConstraint]()
   private var transportSheetSpan = [NSLayoutConstraint]()
-  /// Play, Pause or Stop: the kit's PlayKey at the player's job.
-  private let playKey = CassettePlayKey(job: .player)
+  /// Play, Pause or Stop: the kit's PlayKey at the player's job, the triangle alone on the record's wash.
+  private let playKey = CassettePlayKey(job: .player, on: .calm)
   private let previousKey = CassetteTransportKey()
   private let nextKey = CassetteTransportKey()
   private let skipBackwardKey = CassetteTransportKey(job: .skip)
@@ -330,7 +330,7 @@ class PlayerControlView: UIView {
     ]
     NSLayoutConstraint.activate([
       transportRow.centerYAnchor.constraint(equalTo: transportStack.centerYAnchor),
-      transportRow.heightAnchor.constraint(equalToConstant: CassettePlayKey.Job.player.face),
+      transportRow.heightAnchor.constraint(equalToConstant: CassettePlayKey.Job.player.room),
     ])
     refreshTransportSlots()
   }

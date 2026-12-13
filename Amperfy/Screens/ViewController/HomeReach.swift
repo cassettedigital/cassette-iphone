@@ -69,9 +69,9 @@ final class DeepDiveCardCell: BasicCollectionCell {
     return label
   }()
 
-  /// The deep dive's play key (the kit's PlayKey, card job).
+  /// The deep dive's play key (the kit's PlayKey, card job, alone on the card).
   private lazy var playButton: CassettePlayKey = {
-    let button = CassettePlayKey(job: .card)
+    let button = CassettePlayKey(job: .card, on: .calm)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.onPlayTapped?() }, for: .touchUpInside)
     return button

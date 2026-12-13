@@ -605,4 +605,4 @@ public struct CassetteHeadingText: View {
   }
 }
 
-// CassettePlayDisc, the play key in SwiftUI, is CassettePlayKey's wrapper (Cassette/CassettePlayer.swift).
+// CassettePlayKeyView, the play key in SwiftUI, is CassettePlayKey's wrapper (Cassette/CassettePlayer.swift).
