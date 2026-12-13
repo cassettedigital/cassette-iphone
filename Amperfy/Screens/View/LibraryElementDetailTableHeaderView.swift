@@ -249,8 +249,9 @@ class LibraryElementDetailTableHeaderView: UIView {
 
     if playAllButton != nil {
       let words = state.face.words ?? "Play"
-      playAllButton.configuration?.image = UIImage(
-        systemName: (state.face.icon ?? CassetteIcon.play).symbolName
+      playAllButton.configuration?.image = CassetteKey.glyph(
+        state.face.icon ?? .play,
+        box: CassetteKey.glyphBox
       )
       playAllButton.configuration?.title = state == .play ? (config?.customPlayName ?? words) : words
       playAllButton.accessibilityLabel = words
@@ -283,15 +284,16 @@ class LibraryElementDetailTableHeaderView: UIView {
   /// isShuffleOnContextNeccessary: In AlbumsVC the albums are shuffled, keep the order when shuffle button is pressed
   func prepare(configuration: PlayShuffleInfoConfiguration) {
     config = configuration
+    // round play: the bordered Play carries the kit's one triangle in its line form, in a key's glyph box
     Self.applyCassetteStyle(
       to: playAllButton,
       title: config?.customPlayName ?? "Play",
-      systemImage: CassetteIcon.play.symbolName
+      image: CassetteKey.glyph(.play, box: CassetteKey.glyphBox)
     )
     Self.applyCassetteStyle(
       to: playShuffledButton,
       title: configuration.isShuffleOnContextNeccessary ? "Shuffle" : "Random",
-      systemImage: CassetteIcon.shuffle.symbolName,
+      image: UIImage(systemName: CassetteIcon.shuffle.symbolName),
       isHidden: configuration.isShuffleHidden
     )
     // Wave 4 (BUG-427): the info line took its font and grey from the XIB; code only set
@@ -320,11 +322,11 @@ class LibraryElementDetailTableHeaderView: UIView {
   private static func applyCassetteStyle(
     to button: UIButton,
     title: String,
-    systemImage: String,
+    image: UIImage?,
     isHidden: Bool = false
   ) {
     var config = UIButton.Configuration.borderedTinted()
-    config.image = UIImage(systemName: systemImage)
+    config.image = image
     config.imagePadding = 6
     config.imagePlacement = .leading
     config.cornerStyle = .medium

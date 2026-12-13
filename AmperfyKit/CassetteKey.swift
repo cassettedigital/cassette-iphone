@@ -173,9 +173,18 @@ public final class CassetteKeyButton: UIButton {
     config.titleLineBreakMode = .byTruncatingTail
     if let icon = face.icon {
       // The glyph in a box a quarter bigger than the words (the kit's 1.25em), or 44% of a
-      // circle's side when it stands alone.
-      let box = glyphOnly ? (keyHeight * 0.44).rounded() : (C.keyLetters * 1.25).rounded()
-      config.image = CassetteKey.glyph(icon, box: box)
+      // circle's side when it stands alone. Play, pause and stop are the kit's one triangle:
+      // among words its line form (`Play.line` of the box), alone the circle is its room.
+      if glyphOnly, let play = CassettePlayDrawing.glyph(for: icon) {
+        config.image = CassettePlayDrawing.image(
+          play,
+          box: keyHeight,
+          share: CassetteKitTokens.Play.share
+        )
+      } else {
+        let box = glyphOnly ? (keyHeight * 0.44).rounded() : CassetteKey.glyphBox
+        config.image = CassetteKey.glyph(icon, box: box)
+      }
     } else {
       config.image = nil
     }
@@ -214,6 +223,10 @@ public final class CassetteKeyButton: UIButton {
 
 @MainActor
 public enum CassetteKey {
+  /// A key's glyph box beside its words: a quarter bigger than the key's letters (the kit's 1.25em),
+  /// 20. Every key that carries a glyph with words reads it, so their triangles match (round play).
+  public static let glyphBox: CGFloat = (CassetteKitTokens.Control.keyLetters * 1.25).rounded()
+
   /// A new key. `height` is the action step unless the row is a record head's (`Control.head`).
   /// A key whose words change with its state names every face it can show in `faces` (its first
   /// words among them): it is always as wide as the widest.
@@ -233,10 +246,14 @@ public enum CassetteKey {
   }
 
   /// A glyph drawn in a square box of `box` points, as a template image: the kit's own drawing
-  /// when Cassette draws the concept, else its SF Symbol (the transport) centred in the same box,
-  /// so Play, Pause and Stop take the same room and only a key's words change with its state.
+  /// when Cassette draws the concept (play, pause and stop are the kit's one triangle in its line
+  /// form, `Play.line` of the box, round play), else its SF Symbol centred in the same box, so
+  /// Play, Pause and Stop take the same room and only a key's words change with its state.
   public static func glyph(_ icon: CassetteIcon, box: CGFloat) -> UIImage {
     let size = CGSize(width: box, height: box)
+    if let play = CassettePlayDrawing.glyph(for: icon) {
+      return CassettePlayDrawing.image(play, box: box)
+    }
     if icon.lucideAsset != nil {
       let source = icon.uiImage
       return UIGraphicsImageRenderer(size: size).image { _ in

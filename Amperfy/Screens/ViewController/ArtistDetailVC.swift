@@ -295,8 +295,9 @@ class ArtistDetailVC: MultiSourceTableViewController {
       return EntityPreviewActionBuilder(container: artist, on: self, onItsPage: true)
         .createMenuActions()
     }
+    // round play: the kit's one triangle, its line form in a key's glyph box
     collapsedPlayButton = UIBarButtonItem(
-      image: UIImage(systemName: "play.fill"),
+      image: CassetteKey.glyph(.play, box: CassetteKey.glyphBox),
       primaryAction: UIAction { [weak self] _ in
         guard let self else { return }
         let songs = songsFetchedResultsController

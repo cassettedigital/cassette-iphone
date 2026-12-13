@@ -139,6 +139,60 @@ final class CassettePlayerPartsTest: XCTestCase {
     XCTAssertEqual(drawn(laidOut(.player, on: .calm)).height, 31.2, accuracy: 0.01)
   }
 
+  /// The line form a key with words carries: `Play.line` of its glyph box, the same drawing grown about the box's
+  /// centre, and the pills draw it (CassetteKey.glyph) for play, pause and stop.
+  func testLineFormIsThePlayLineOfItsBox() {
+    let box = CassetteKey.glyphBox
+    XCTAssertEqual(box, 20)
+    let line = CassettePlayDrawing.path(.play, side: box, share: K.Play.line).boundingBoxOfPath
+    XCTAssertEqual(line.height, box * K.Play.line, accuracy: 0.01)
+    XCTAssertEqual(line.height / box, 0.68, accuracy: 0.0005)
+    XCTAssertEqual(line.width, line.height * K.Play.aspect, accuracy: 0.01)
+    // grown about the box's centre: the room's drawing scaled by line / share, the same centre
+    let room = CassettePlayDrawing.path(.play, side: box).boundingBoxOfPath
+    XCTAssertEqual(
+      line.midX - box / 2,
+      (room.midX - box / 2) * K.Play.line / K.Play.share,
+      accuracy: 0.01
+    )
+    XCTAssertEqual(line.midY, box / 2, accuracy: 0.01)
+    for icon in [CassetteIcon.play, .pause, .stop] {
+      let glyph = CassettePlayDrawing.glyph(for: icon)!
+      XCTAssertEqual(
+        CassetteKey.glyph(icon, box: box).pngData(),
+        CassettePlayDrawing.image(glyph, box: box).pngData(),
+        "the pills' \(icon) is the kit's line drawing"
+      )
+    }
+    // a key made with Play draws it at the key's glyph box
+    let pill = CassetteKey.make(.fill, words: "Play", icon: .play, height: K.Control.head)
+    XCTAssertEqual(
+      pill.configuration?.image?.pngData(),
+      CassettePlayDrawing.image(.play, box: box).pngData()
+    )
+    // drawn, the image's ink is the line form's height (to a pixel)
+    let image = CassettePlayDrawing.image(.play, box: box)
+    XCTAssertEqual(inkHeight(of: image), box * K.Play.line, accuracy: 1 / image.scale + 0.01)
+    XCTAssertNil(CassettePlayDrawing.glyph(for: .shuffle))
+  }
+
+  /// The ink rows of a template image, in points.
+  private func inkHeight(of image: UIImage) -> CGFloat {
+    guard let cg = image.cgImage, let data = cg.dataProvider?.data,
+          let bytes = CFDataGetBytePtr(data) else { return 0 }
+    let perRow = cg.bytesPerRow, perPixel = cg.bitsPerPixel / 8
+    var rows = 0
+    for y in 0 ..< cg.height {
+      var inked = false
+      for x in 0 ..< cg.width where bytes[y * perRow + x * perPixel + (perPixel - 1)] > 127 {
+        inked = true
+        break
+      }
+      if inked { rows += 1 }
+    }
+    return CGFloat(rows) / image.scale
+  }
+
   /// Each job's room from the kit, the hit at least 44, and the triangle placed by the drawing alone: its optical
   /// centre on the room's centre whatever frame the key is given (no nudge, nothing a caller can move).
   func testRoomPerJobAndHit() {

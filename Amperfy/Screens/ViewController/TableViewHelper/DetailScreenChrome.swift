@@ -216,8 +216,9 @@ final class DetailScreenChrome {
     self.placement = placement
     optionsItem = UIBarButtonItem.createOptionsBarButton()
     optionsItem.menu = UIMenu.lazyMenu(builder: menu)
+    // round play: the kit's one triangle, its line form in a key's glyph box
     collapsedPlayItem = UIBarButtonItem(
-      image: CassetteIcon.play.symbolImage,
+      image: CassetteKey.glyph(.play, box: CassetteKey.glyphBox),
       primaryAction: UIAction { _ in
         MainActor.assumeIsolated {
           guard let context = playContext() else { return }
