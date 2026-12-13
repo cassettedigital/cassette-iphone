@@ -4,7 +4,7 @@
 //
 //  Cassette fork, design wave 7 (round 7b, Now Playing): the player's parts read the shared kit
 //  (`CassetteKitTokens`). The PlayKey (round play): the kit's path at each job's room, 0.40 of it, the hit, glass on a
-//  picture and nothing on calm ground, and every caller's ground; the transport keeps Play in the
+//  picture held to the paper and nothing on calm ground, and every caller's ground; the transport keeps Play in the
 //  middle with keys hidden; the mode keys say the kit's words for each state; the scrubber and the mini
 //  line read Scrubber and MiniScrubber and write the kit's times; the heads sit at `Heading.side`; the
 //  THEN card's corner is `Radius.card` and its picture is at the gutter; the Chip reads `Control.chip`.
@@ -276,6 +276,66 @@ final class CassettePlayerPartsTest: XCTestCase {
     }
     XCTAssertEqual(calm.layer.shadowOpacity, 0)
     XCTAssertNil(calm.backgroundColor)
+  }
+
+  /// A colour's red, green, blue and alpha.
+  private func components(_ color: UIColor) -> [CGFloat] {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    color.getRed(&r, green: &g, blue: &b, alpha: &a)
+    return [r, g, b, a]
+  }
+
+  /// The founder's B (2026-12-13): a picture key's glass holds to the paper, never to the picture under it. On each
+  /// paper the glass, its content and the triangle take that paper's style, the glass is Apple's tinted with the kit's
+  /// wash for that paper (`Play.Glass`), and the triangle is the paper's ink; a change of paper holds it again.
+  func testPictureGlassHoldsToThePaper() throws {
+    let key = laidOut(.row, on: .picture)
+    let glass = try XCTUnwrap(key.glass)
+    // in the host app's scene, so a change of paper reaches the key as it does on a page
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: key.frame)
+    window.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    window.addSubview(key)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    typealias G = K.Play.Glass
+    for paper in [UIUserInterfaceStyle.dark, .light, .dark, .light] {
+      window.overrideUserInterfaceStyle = paper
+      RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+      window.layoutIfNeeded()
+      key.glyphView.setNeedsLayout()
+      key.glyphView.layoutIfNeeded()
+      let name = paper == .dark ? "dark" : "light"
+      XCTAssertEqual(glass.paper, paper, "held to the \(name) paper")
+      for view in [glass, glass.contentView, key.glyphView] {
+        XCTAssertEqual(
+          view.overrideUserInterfaceStyle,
+          paper,
+          "\(type(of: view)) on the \(name) paper"
+        )
+      }
+      let effect = try XCTUnwrap(glass.effect as? UIGlassEffect)
+      XCTAssertFalse(effect.isInteractive)
+      let hex = paper == .dark ? G.darkWash : G.lightWash
+      let alpha = paper == .dark ? G.darkWashAlpha : G.lightWashAlpha
+      let wash: [CGFloat] = [
+        CGFloat((hex >> 16) & 0xFF) / 255,
+        CGFloat((hex >> 8) & 0xFF) / 255,
+        CGFloat(hex & 0xFF) / 255,
+        alpha,
+      ]
+      let tint = try XCTUnwrap(effect.tintColor, "the glass is tinted on the \(name) paper")
+      for (got, want) in zip(components(tint), wash) {
+        XCTAssertEqual(got, want, accuracy: 0.002, "the kit's \(name) wash")
+      }
+      XCTAssertEqual(components(CassettePaperGlass.wash(for: paper)), components(tint))
+      let ink = UIColor.cassette(.textPrimary)
+        .resolvedColor(with: UITraitCollection(userInterfaceStyle: paper))
+      let drawn = UIColor(cgColor: key.glyphView.shape.fillColor ?? UIColor.clear.cgColor)
+      for (got, want) in zip(components(drawn), components(ink)) {
+        XCTAssertEqual(got, want, accuracy: 0.002, "the \(name) paper's ink on the glass")
+      }
+    }
   }
 
   /// Pause or stop means the music plays: VoiceOver hears the key as selected. Can't act: the kit's disabled fade.

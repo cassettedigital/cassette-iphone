@@ -9,6 +9,8 @@
 //    CassettePlayKey       the kit's PlayKey (round play): the triangle 0.40 of its job's room (the player's 78,
 //                          a card's 40, a row's 34, a cover's middle 64), on Apple's glass over a picture and
 //                          alone in the ink on calm ground, at least `PlayDisc.hit` to touch
+//    CassettePaperGlass    Apple's glass held to the paper: its look and what sits on it change with light and
+//                          dark and never with the picture under it (a picture key's glass)
 //    CassetteTransportKey  PlayerTransport's side key: Previous, Next, the 10-second keys, a station's album
 //    CassetteModeKey       QueueModes' key: Shuffle, Repeat and Keep playing, lit in the accent when on
 //    CassetteChip          the kit's Chip: a small outlined capsule in the label type (Swap)
@@ -190,10 +192,12 @@ public enum CassettePlayDrawing {
 
 /// The one play key (the kit's PlayKey, round play): the kit's one triangle at the room its job picks, `Play.share`
 /// of it tall, never a symbol and never nudged (the drawing is already placed). The part that places the key says what
-/// lies under it: a picture takes Apple's own glass, a circle the room's size; calm ground (a card, a row, a page, the
-/// player) takes nothing, the triangle alone in the paper's ink. A touch lands anywhere within `PlayDisc.hit` of its
-/// centre, so a row's 34 is as easy to hit as the 40 and the 78. It squeezes to 0.94 while pressed and its triangle
-/// fades to `Opacity.disabled` when it can't act. The words stay the caller's ("Play", "Pause", "Stop", "Tune in to X").
+/// lies under it: a picture takes Apple's own glass, a circle the room's size, held to the paper (`CassettePaperGlass`:
+/// light glass and the dark ink on the light paper, dark glass and the cream ink on the dark, whatever the picture);
+/// calm ground (a card, a row, a page, the player) takes nothing, the triangle alone in the paper's ink. A touch lands
+/// anywhere within `PlayDisc.hit` of its centre, so a row's 34 is as easy to hit as the 40 and the 78. It squeezes to
+/// 0.94 while pressed and its triangle fades to `Opacity.disabled` when it can't act. The words stay the caller's
+/// ("Play", "Pause", "Stop", "Tune in to X").
 @MainActor
 public final class CassettePlayKey: UIButton {
   typealias Disc = CassetteKitTokens.Component.PlayDisc
@@ -223,7 +227,7 @@ public final class CassettePlayKey: UIButton {
 
   /// What lies under the key, which only the part placing it knows.
   public enum Ground: Sendable {
-    /// A cover, a photo, a station's logo, a mix's art: Apple's glass, a circle the room's size.
+    /// A cover, a photo, a station's logo, a mix's art: Apple's glass held to the paper, a circle the room's size.
     case picture
     /// Anything else: nothing, the triangle alone in the paper's ink.
     case calm
@@ -258,8 +262,8 @@ public final class CassettePlayKey: UIButton {
 
   /// The room, which squeezes when pressed: the glass (on a picture) and the triangle.
   private let roomView = UIView()
-  /// Apple's glass under the triangle, on a picture only.
-  public private(set) var glass: UIVisualEffectView?
+  /// Apple's glass under the triangle, held to the paper, on a picture only.
+  public private(set) var glass: CassettePaperGlass?
   /// The triangle (or pause, or stop) in the paper's ink.
   let glyphView = CassettePlayGlyphView()
 
@@ -271,13 +275,13 @@ public final class CassettePlayKey: UIButton {
     addSubview(roomView)
     switch ground {
     case .picture:
-      let effect = UIGlassEffect(style: .regular)
-      effect.isInteractive = false
-      let glass = UIVisualEffectView(effect: effect)
+      let glass = CassettePaperGlass()
       glass.isUserInteractionEnabled = false
       glass.cornerConfiguration = .capsule()
       roomView.addSubview(glass)
       glass.contentView.addSubview(glyphView)
+      // the triangle takes the glass's paper, so it is the paper's ink on it, never the picture's
+      glass.held = [glyphView]
       self.glass = glass
     case .calm:
       roomView.addSubview(glyphView)
@@ -391,6 +395,95 @@ final class CassettePlayGlyphView: UIView {
 
   private func paint() {
     shape.fillColor = UIColor.cassette(.textPrimary).resolvedColor(with: traitCollection).cgColor
+  }
+}
+
+// MARK: - CassettePaperGlass
+
+/// Apple's glass held to the paper (the founder, 2026-12-13: a primary action changes its colour with light and dark,
+/// and never with whatever lies under it). Left alone, iOS 26's glass turns light or dark with the picture under it and
+/// turns what sits on it with it: over a pale cover a key went light with a dark triangle, over a dark one dark with a
+/// cream triangle, on either paper. Held, the glass, its content and the views it holds take the paper's style, and the
+/// glass is tinted with the kit's paper wash (`Play.Glass`: `lightWash` at `lightWashAlpha` on the light paper,
+/// `darkWash` at `darkWashAlpha` on the dark). The style alone pins what sits on the glass but not the glass: over a
+/// black cover on the light paper it stayed near black under the dark triangle (1.01 : 1, iOS 26.5), so the wash is
+/// what holds the glass itself. The paper is the window's (the app's light or dark), read again whenever it changes.
+@MainActor
+public final class CassettePaperGlass: UIVisualEffectView {
+  typealias Wash = CassetteKitTokens.Play.Glass
+
+  /// The kit's wash for a paper.
+  public static func wash(for paper: UIUserInterfaceStyle) -> UIColor {
+    paper == .dark
+      ? UIColor.cassetteHex(Wash.darkWash).withAlphaComponent(Wash.darkWashAlpha)
+      : UIColor.cassetteHex(Wash.lightWash).withAlphaComponent(Wash.lightWashAlpha)
+  }
+
+  /// Apple's regular glass made for a paper: tinted with the paper's wash, still under a touch.
+  public static func effect(for paper: UIUserInterfaceStyle) -> UIGlassEffect {
+    let effect = UIGlassEffect(style: .regular)
+    effect.isInteractive = false
+    effect.tintColor = wash(for: paper)
+    return effect
+  }
+
+  /// The views sitting on the glass that take its paper too (a key's triangle).
+  public var held: [UIView] = [] {
+    didSet { hold(force: true) }
+  }
+
+  /// The paper the glass is held to now.
+  public private(set) var paper: UIUserInterfaceStyle = .light
+
+  /// The window whose paper the glass follows, and the watch on it.
+  private weak var watched: UIWindow?
+  private var watch: (any UITraitChangeRegistration)?
+
+  public init() {
+    super.init(effect: Self.effect(for: .light))
+    hold(force: true)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// The page's paper: its window's style (the dark paper only when it is dark), or before the glass is on a page,
+  /// its superview's. Never the glass's own, which it holds itself.
+  var pagePaper: UIUserInterfaceStyle {
+    (window ?? superview)?.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+  }
+
+  /// On a page (or a new one): watch that window's paper and hold to it.
+  override public func didMoveToWindow() {
+    super.didMoveToWindow()
+    if watched !== window {
+      if let watched, let watch {
+        watched.unregisterForTraitChanges(watch)
+      }
+      watch = window?.registerForTraitChanges(
+        [UITraitUserInterfaceStyle.self],
+        target: self,
+        action: #selector(paperChanged)
+      )
+      watched = window
+    }
+    hold(force: false)
+  }
+
+  @objc
+  private func paperChanged() {
+    hold(force: false)
+  }
+
+  /// Pins the glass, its content and the held views to the page's paper and makes the glass again for it.
+  private func hold(force: Bool) {
+    let paper = pagePaper
+    guard force || paper != self.paper || overrideUserInterfaceStyle != paper else { return }
+    self.paper = paper
+    for view in [self, contentView] + held {
+      view.overrideUserInterfaceStyle = paper
+    }
+    effect = Self.effect(for: paper)
   }
 }
 
