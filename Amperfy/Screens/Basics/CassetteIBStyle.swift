@@ -57,6 +57,20 @@ enum CassetteIBStyle {
     button.backgroundColor = .clear
   }
 
+  /// A sheet's close key: the cross alone in the paper's ink on the sheet's calm ground, no
+  /// grey disc (round player sheet: a glyph key earns a circle only on a picture). The nib's close
+  /// button keeps its place and its small size, so a touch lands where it did.
+  static func closeKey(_ button: UIButton?) {
+    guard let button else { return }
+    var config = UIButton.Configuration.cassetteBare()
+    config.buttonSize = .small
+    config.image = .xmark
+    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+    config.baseForegroundColor = .cassette(.textPrimary)
+    button.configuration = config
+    button.backgroundColor = .clear
+  }
+
   /// The one filled call to action on a screen: ink capsule, dark label.
   static func filledButton(_ button: UIButton?, title: String? = nil) {
     guard let button else { return }

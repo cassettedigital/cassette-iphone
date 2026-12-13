@@ -31,7 +31,7 @@
                         <constraint firstAttribute="width" secondItem="xI6-cK-gjl" secondAttribute="height" multiplier="1:1" id="vJz-AI-Hz4"/>
                     </constraints>
                     <state key="normal" title="Button"/>
-                    <buttonConfiguration key="configuration" style="gray" image="repeat" catalog="system" cornerStyle="medium" buttonSize="small"/>
+                    <buttonConfiguration key="configuration" style="plain" image="repeat" catalog="system" cornerStyle="medium" buttonSize="small"/>
                     <connections>
                         <action selector="pressedRepeat:" destination="iN0-l3-epB" eventType="touchUpInside" id="meS-cH-pwC"/>
                     </connections>
@@ -43,7 +43,7 @@
                         <constraint firstAttribute="width" secondItem="XWC-aK-24o" secondAttribute="height" multiplier="1:1" id="Mz8-wF-lVf"/>
                     </constraints>
                     <state key="normal" title="Button"/>
-                    <buttonConfiguration key="configuration" style="gray" image="shuffle" catalog="system" cornerStyle="medium" buttonSize="small"/>
+                    <buttonConfiguration key="configuration" style="plain" image="shuffle" catalog="system" cornerStyle="medium" buttonSize="small"/>
                     <connections>
                         <action selector="pressedShuffle:" destination="iN0-l3-epB" eventType="touchUpInside" id="r57-Uz-3sB"/>
                     </connections>

@@ -403,12 +403,20 @@ class LoginVC: UIViewController {
     return button
   }()
 
-  // Close button shown when presented as a sheet/modal
+  // Close button shown when presented as a sheet/modal: the cross alone in the paper's ink on
+  // the sign-in's calm paper, no glass disc (round player sheet: a glyph key earns a circle only
+  // on a picture), in a 44pt square a touch lands in.
   fileprivate lazy var closeButton: UIButton = {
-    var config = UIButton.Configuration.prominentGlass()
+    var config = UIButton.Configuration.cassetteBare()
     config.image = .xmark
-    config.imagePadding = 20.0
+    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+    config.baseForegroundColor = UIColor.cassette(.textPrimary)
+    config.contentInsets = .zero
     let button = UIButton(configuration: config)
+    NSLayoutConstraint.activate([
+      button.widthAnchor.constraint(equalToConstant: 44),
+      button.heightAnchor.constraint(equalToConstant: 44),
+    ])
     button.accessibilityLabel = "Close"
     button.addTarget(self, action: #selector(Self.closePressed), for: .touchUpInside)
     button.preferredBehavioralStyle = .pad

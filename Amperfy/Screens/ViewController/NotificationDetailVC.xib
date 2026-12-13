@@ -64,7 +64,7 @@
                 </scrollView>
                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="close" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="JHZ-kb-Qyt" userLabel="Close Button">
                     <rect key="frame" x="331" y="30" width="28" height="28"/>
-                    <buttonConfiguration key="configuration" style="gray" cornerStyle="capsule" buttonSize="small"/>
+                    <buttonConfiguration key="configuration" style="plain" cornerStyle="capsule" buttonSize="small"/>
                     <connections>
                         <action selector="pressedClose:" destination="-1" eventType="touchUpInside" id="bQ6-rx-9my"/>
                     </connections>

@@ -70,22 +70,15 @@ extension PopupPlayerVC {
   }
 
   func refreshOptionButton(button: UIButton, rootView: UIViewController?) {
-    // phone-taste: the ••• is the mock's dark glass circle (.glassBtn): 44pt (the nibs size
-    // it), a translucent bg4 fill, a faint ink ring and a 20pt ink ellipsis. It is our own
-    // fill on cassetteBare(), not iOS 26's system glass, which Patch 104 opted out of. The
-    // stand-in button in the style-switch animation comes through here too, so it matches.
+    // round player sheet: the ••• stands bare on the sheet's calm ground, the bookmark's twin
+    // beside it: the kit's ellipsis at the bookmark's size and weight, in the paper's ink, with
+    // no fill and no ring (a glyph key earns a circle only on a picture). Its 44pt square (the
+    // nibs size it) is still where a touch lands. The stand-in button in the style-switch
+    // animation comes through here too, so it matches.
     var config = UIButton.Configuration.cassetteBare()
-    config.image = CassetteIcon.more.symbolImage
+    config.image = CassetteIcon.more.uiImage(size: .prominent)
     config.baseForegroundColor = UIColor.cassette(.textPrimary)
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-      pointSize: 20,
-      weight: .regular
-    )
-    config.background.backgroundColor = UIColor.cassette(.surfaceSunken).withAlphaComponent(0.55)
-    config.background.strokeColor = UIColor.cassette(.textPrimary).withAlphaComponent(0.08)
-    config.background.strokeWidth = 1
-    config.cornerStyle = .capsule
-    config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+    config.contentInsets = .zero
     button.isEnabled = true
     button.configuration = config
 

@@ -176,8 +176,8 @@ class PlayerUIHandler: NSObject {
 
     switch style {
     case .miniPlayeriOS, .miniPlayerMac:
-      // cassette Patch 047 (Phase B): port popup `.player(isSelected:)`
-      // semantics to the mini player toggles. Selected = ink-filled pill
+      // cassette Patch 047 (Phase B): the popup's old selected look (since made
+      // bare there) on the Mac mini player's toggles. Selected = ink-filled pill
       // with the symbol painted in `bg`; unselected = ink-tinted symbol
       // on a clear background. Replaces the prior orange tint + 20%
       // orange wash so the mini chrome reads neutral.
@@ -307,15 +307,25 @@ class PlayerUIHandler: NSObject {
       displayPlaylistButton.tintColor = isSelected ? UIColor.cassette(.textOnFill) : UIColor.cassette(.textPrimary)
       displayPlaylistButton.backgroundColor = isSelected ? UIColor.cassette(.fillSelected) : .clear
     case .popupPlayer:
-      var config = UIButton.Configuration.player(isSelected: isSelected)
+      // round player sheet: the queue key stands bare on the sheet's calm ground, on or off, and
+      // tells its state by colour like the mode keys (CassetteModeKey): the quiet ink off, as
+      // AirPlay beside it, the kit's on colour when the queue shows. Never a filled square, so
+      // `isSelected` stays false (a selected system button paints its own box) and VoiceOver
+      // hears the state as a trait.
+      var config = UIButton.Configuration.cassetteBare()
+      config.buttonSize = .small
       config.image = .playlistDisplayStyle
-      // phone-taste (foot-row): unselected, the queue glyph is ink2 like AirPlay beside it;
-      // selected, it keeps the ink fill with a dark glyph.
-      if !isSelected {
-        config.baseForegroundColor = UIColor.cassette(.textSecondary)
-      }
-      displayPlaylistButton.isSelected = isSelected
+      config.baseForegroundColor = CassetteModeKey.ink(isSelected ? .on : .off)
       displayPlaylistButton.configuration = config
+      displayPlaylistButton.configurationUpdateHandler = { button in
+        button.configuration?.background = .clear()
+      }
+      displayPlaylistButton.isSelected = false
+      if isSelected {
+        displayPlaylistButton.accessibilityTraits.insert(.selected)
+      } else {
+        displayPlaylistButton.accessibilityTraits.remove(.selected)
+      }
     }
   }
 

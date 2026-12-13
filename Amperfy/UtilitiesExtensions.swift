@@ -164,23 +164,8 @@ extension UIButton.Configuration {
     return config
   }
 
-  static func player(isSelected: Bool) -> UIButton.Configuration {
-    var config = UIButton.Configuration.tinted()
-    if isSelected {
-      config.background.strokeColor = UIColor.cassette(.fillSelected)
-      config.background.strokeWidth = 1.0
-      config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(scale: .medium)
-    }
-    config.buttonSize = .small
-    config.baseForegroundColor = !isSelected ? UIColor.cassette(.textPrimary) : UIColor.cassette(.textOnFill)
-    config.baseBackgroundColor = !isSelected ? .clear : UIColor.cassette(.fillSelected)
-    config.cornerStyle = .medium
-    return config
-  }
-
   /// phone-taste: a quiet player toggle, a bare 20pt glyph in ink2 that lights in
-  /// `onColor` when on (no filled square). `player(isSelected:)` stays as it is, so
-  /// repeat and the queue toggle keep their look until a surface opts in.
+  /// `onColor` when on (no filled square).
   static func playerQuietToggle(isOn: Bool, onColor: UIColor) -> UIButton.Configuration {
     var config = UIButton.Configuration.cassetteBare()
     config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20)
@@ -191,13 +176,6 @@ extension UIButton.Configuration {
   /// Shuffle on the player: orange when on (live state, `.accentProgress`), quiet when off.
   static func playerShuffle(isOn: Bool) -> UIButton.Configuration {
     playerQuietToggle(isOn: isOn, onColor: UIColor.cassette(.accentProgress))
-  }
-
-  static func playerRound() -> UIButton.Configuration {
-    var config = UIButton.Configuration.gray()
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(scale: .medium)
-    config.buttonSize = .small
-    return config
   }
 }
 

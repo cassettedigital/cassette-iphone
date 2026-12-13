@@ -251,13 +251,13 @@ final class SavedItemView: UIView {
     }
   }
 
+  /// A row's glyph key (Add to playlist, Look for it): the glyph alone in the paper's ink on the
+  /// row's calm ground, no ring (round player sheet: a glyph key earns a circle only on a picture),
+  /// in the same 34pt square a touch lands in.
   private func roundKey(image: UIImage, label: String) -> UIButton {
-    var config = UIButton.Configuration.plain()
+    var config = UIButton.Configuration.cassetteBare()
     config.image = image.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .medium))
     config.baseForegroundColor = UIColor.cassette(.textPrimary)
-    config.background.strokeColor = UIColor.cassette(.hairline)
-    config.background.strokeWidth = 1
-    config.cornerStyle = .capsule
     let button = UIButton(configuration: config)
     button.accessibilityLabel = label
     NSLayoutConstraint.activate([

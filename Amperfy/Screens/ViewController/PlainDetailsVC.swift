@@ -61,7 +61,7 @@ class PlainDetailsVC: UIViewController {
     CassetteIBStyle.textView(detailsTextView, .body, .textPrimary)
     // The close button has no outlet.
     for button in view.cassetteAllSubviews.compactMap({ $0 as? UIButton }) {
-      CassetteIBStyle.plainButton(button, .textSecondary)
+      CassetteIBStyle.closeKey(button)
     }
   }
 

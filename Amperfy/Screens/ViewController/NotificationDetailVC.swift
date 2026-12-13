@@ -55,7 +55,7 @@ class NotificationDetailVC: UIViewController {
     CassetteIBStyle.textView(descriptionTextView, .body, .textPrimary)
     // The close button has no outlet.
     for button in view.cassetteAllSubviews.compactMap({ $0 as? UIButton }) {
-      CassetteIBStyle.plainButton(button, .textSecondary)
+      CassetteIBStyle.closeKey(button)
     }
   }
 

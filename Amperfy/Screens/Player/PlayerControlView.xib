@@ -124,7 +124,7 @@
                             <state key="normal">
                                 <imageReference key="image" image="inset.filled.rectangle.portrait" catalog="system" symbolScale="medium"/>
                             </state>
-                            <buttonConfiguration key="configuration" style="gray" cornerStyle="medium" buttonSize="small">
+                            <buttonConfiguration key="configuration" style="plain" cornerStyle="medium" buttonSize="small">
                                 <imageReference key="image" image="list.bullet" catalog="system" symbolScale="small"/>
                                 <backgroundConfiguration key="background"/>
                             </buttonConfiguration>
