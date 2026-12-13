@@ -312,6 +312,7 @@ final class CassettePlayerPartsTest: XCTestCase {
       "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["card calm"],
       "Amperfy/Screens/ViewController/HomeReach.swift": ["card calm"],
       "Amperfy/Screens/ViewController/SearchVC.swift": ["card calm"],
+      "Amperfy/Screens/ViewController/SavedVC.swift": ["row calm"],
     ]
     let root = repoRoot.resolvingSymlinksInPath().path
     var found = [String: [String]]()

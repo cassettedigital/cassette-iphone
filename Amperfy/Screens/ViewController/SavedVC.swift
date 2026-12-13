@@ -222,7 +222,11 @@ final class SavedItemView: UIView {
       let view: UIView
       switch key {
       case .addToPlaylist: view = roundKey(image: .playlistPlus, label: "Add to playlist")
-      case .preview: view = roundKey(image: CassetteIcon.play.uiImage, label: "Preview")
+      case .preview:
+        // round play: the row's play key, the triangle alone on the row (no ring)
+        let preview = CassettePlayKey(job: .row, on: .calm)
+        preview.accessibilityLabel = "Preview"
+        view = preview
       case .lookForIt: view = roundKey(image: CassetteIcon.search.uiImage, label: "Look for it")
       case .buy:
         let buy = CassetteKey.make(.line, words: "Buy", icon: nil, height: 34)
