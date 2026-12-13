@@ -35,7 +35,6 @@ enum PlayerUIStyle {
 
 @MainActor
 class PlayerUIHandler: NSObject {
-  public static let playButtonImagePointSize: CGFloat = 25
   public static let bigButtonImagePointSize: CGFloat = 17
   /// The phone's mini player keys: the kit's row icon (`IconSize.row`).
   public static let playAndNextiOSButtonImagePointSize: CGFloat = CassetteKitTokens.IconSize.row
@@ -86,40 +85,8 @@ class PlayerUIHandler: NSObject {
     player.setRepeatMode(player.repeatMode.nextMode)
   }
 
-  func refreshPlayButton(_ button: UIButton) {
-    var buttonImg = UIImage()
-    if player.isPlaying {
-      if player.isStopInsteadOfPause {
-        buttonImg = UIImage.stop
-      } else {
-        buttonImg = UIImage.pause
-      }
-    } else {
-      buttonImg = UIImage.play
-    }
-
-    switch style {
-    case .miniPlayerMac:
-      buttonImg = buttonImg
-        .withConfiguration(UIImage.SymbolConfiguration(pointSize: Self.playButtonImagePointSize))
-    case .miniPlayeriOS:
-      buttonImg = buttonImg
-        .withConfiguration(
-          UIImage
-            .SymbolConfiguration(pointSize: Self.playAndNextiOSButtonImagePointSize)
-        )
-    case .popupPlayer:
-      break
-    }
-
-    button.setImage(buttonImg, for: UIControl.State.normal)
-    button.configuration?.image = buttonImg
-    // cassette (I-M2): VoiceOver says what the key does now.
-    button.accessibilityLabel = player.isPlaying ? (player.isStopInsteadOfPause ? "Stop" : "Pause") : "Play"
-  }
-
-  /// Now Playing's PlayKey: play, pause while playing, stop on a live station; its words say what
-  /// a press does now.
+  /// The PlayKey (Now Playing's and the mini player's): play, pause while playing, stop on a live
+  /// station; its words say what a press does now.
   func refreshPlayKey(_ key: CassettePlayKey) {
     if player.isPlaying {
       key.glyph = player.isStopInsteadOfPause ? .stop : .pause

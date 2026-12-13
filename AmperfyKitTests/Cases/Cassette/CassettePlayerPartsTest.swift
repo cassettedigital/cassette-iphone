@@ -254,6 +254,7 @@ final class CassettePlayerPartsTest: XCTestCase {
       "Amperfy/Screens/ViewController/RadiosVC.swift": ["row calm", "card calm", "row picture"],
       // calm: the triangle alone
       "Amperfy/Screens/Player/PlayerControlView.swift": ["player calm"],
+      "Amperfy/Screens/Player/MiniPlayerView.swift": ["card calm"],
       "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["card calm"],
       "Amperfy/Screens/ViewController/HomeReach.swift": ["card calm"],
       "Amperfy/Screens/ViewController/SearchVC.swift": ["card calm"],

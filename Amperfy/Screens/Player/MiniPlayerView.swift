@@ -33,6 +33,9 @@ class MiniPlayerView: UIView {
   private var hoverOverlayView: UIView?
 
   static let mediumButtonSize: CGFloat = 20.0
+  /// How far the play key's card room (40) reaches past the 30 box it replaced on each side, so its
+  /// triangle's centre stays where the old glyph's was (round play).
+  static let playRoomGrowth: CGFloat = (CassettePlayKey.Job.card.room - 30) / 2
 
   #if targetEnvironment(macCatalyst) // ok
     var airplayVolume: MPVolumeView?
@@ -220,16 +223,10 @@ class MiniPlayerView: UIView {
     return button
   }()
 
-  fileprivate lazy var playButton: UIButton = {
-    var config = UIButton.Configuration.plain()
-    config.image = .play
-      .withConfiguration(
-        UIImage
-          .SymbolConfiguration(pointSize: PlayerUIHandler.playButtonImagePointSize)
-      )
-    let button = MiniPlayerKey(configuration: config)
-    button.tintColor = UIColor.cassette(.textPrimary)
-    button.accessibilityLabel = "Play"
+  /// The pill's play key (round play): the kit's triangle in the card's room, bare on the pill's own glass,
+  /// play, pause or stop as the music is.
+  fileprivate lazy var playButton: CassettePlayKey = {
+    let button = CassettePlayKey(job: .card, on: .calm)
     button.addTarget(self, action: #selector(Self.playButtonPushed), for: .touchUpInside)
     return button
   }()
@@ -237,7 +234,7 @@ class MiniPlayerView: UIView {
   @IBAction
   func playButtonPushed(_ sender: Any) {
     playerHandler?.playButtonPushed()
-    playerHandler?.refreshPlayButton(playButton)
+    playerHandler?.refreshPlayKey(playButton)
   }
 
   fileprivate lazy var previousButton: UIButton = {
@@ -761,9 +758,9 @@ class MiniPlayerView: UIView {
       textStack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 3),
       textStack.bottomAnchor.constraint(lessThanOrEqualTo: timeSlider.topAnchor, constant: -2),
 
+      // the play key keeps its own room (the card's 40, round play), its triangle where the old 30 box
+      // centred it: 5 nearer Next and the bar's end than the old box's edge (`placePlay`)
       playButton.centerYAnchor.constraint(equalTo: artworkImage.centerYAnchor, constant: 0),
-      playButton.widthAnchor.constraint(equalToConstant: 30),
-      playButton.heightAnchor.constraint(equalTo: playButton.widthAnchor),
       // cassette (rail): the pill is ONE capsule in both of its slots, the
       // floating one above the bar and the inline one inside the minimized
       // bar. Measured on 26.4 at 60fps: the minimized bar gives the accessory
@@ -784,9 +781,12 @@ class MiniPlayerView: UIView {
     ])
     playBesideNext = playButton.trailingAnchor.constraint(
       equalTo: nextButton.leadingAnchor,
-      constant: -5
+      constant: -5 + Self.playRoomGrowth
     )
-    playAtEnd = playButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
+    playAtEnd = playButton.trailingAnchor.constraint(
+      equalTo: trailingAnchor,
+      constant: -10 + Self.playRoomGrowth
+    )
     refreshPlayer()
     refreshForTraitChange(horizontalSizeClass: traitCollection.horizontalSizeClass)
   }
@@ -992,7 +992,7 @@ class MiniPlayerView: UIView {
     )
     playerHandler?.refreshArtwork(artworkImage: artworkImage)
     refreshNowPlayingTint()
-    playerHandler?.refreshPlayButton(playButton)
+    playerHandler?.refreshPlayKey(playButton)
     playerHandler?.refreshPrevNextButtons(previousButton: previousButton, nextButton: nextButton)
     // a station: no Next here either (it changed station), as on the full player, and Play
     // takes its place
