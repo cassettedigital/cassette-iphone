@@ -2168,6 +2168,20 @@ public class LibraryStorage: PlayableFileCachable {
     return items ?? [PlaylistItem]()
   }
 
+  /// Cassette (BUG-1382): the person's playlists with this exact name, never the player's own
+  /// queues (which carry the name of what they play), for Resume's rule (`ResumeSource`).
+  public func getPlaylists(for account: Account, named name: String) -> [Playlist] {
+    guard !name.isEmpty else { return [] }
+    let fetchRequest: NSFetchRequest<PlaylistMO> = PlaylistMO.fetchRequest()
+    fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+      getFetchPredicate(forAccount: account),
+      PlaylistMO.excludeSystemPlaylistsFetchPredicate,
+      NSPredicate(format: "%K == %@", #keyPath(PlaylistMO.name), NSString(string: name)),
+    ])
+    let playlists = (try? context.fetch(fetchRequest)) ?? []
+    return playlists.map { Playlist(library: self, managedObject: $0) }
+  }
+
   public func getPlaylist(for account: Account, id: String) -> Playlist? {
     let fetchRequest: NSFetchRequest<PlaylistMO> = PlaylistMO.fetchRequest()
     fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [

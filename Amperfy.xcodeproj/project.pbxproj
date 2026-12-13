@@ -37,6 +37,7 @@
 		C0FFEE01CA5E77E000000042 /* MadeForYou.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE01CA5E77E000000041 /* MadeForYou.swift */; };
 		C0FFEE01CA5E77E000000044 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE01CA5E77E000000043 /* Home.swift */; };
 		C0FFEE01CA5E77E000000016 /* LatelyLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE01CA5E77E000000015 /* LatelyLibrary.swift */; };
+		CA5E13820000000000000201 /* ResumeSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000101 /* ResumeSource.swift */; };
 		5005939128E42F66008C8DF6 /* BasicCollectionCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5005939028E42F66008C8DF6 /* BasicCollectionCell.swift */; };
 		5005939928E5C5E5008C8DF6 /* MultiPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5005939828E5C5E5008C8DF6 /* MultiPickerView.swift */; };
 		50065EB421F0584D0066FC32 /* PlaylistSelectorVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50065EB321F0584D0066FC32 /* PlaylistSelectorVC.swift */; };
@@ -606,6 +607,7 @@
 		C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000A0000CAFE /* CoverQueueTest.swift */; };
 		C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000B0000CAFE /* CoverLandingTest.swift */; };
 		5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */; };
+		CA5E13820000000000000202 /* ResumeSourceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000102 /* ResumeSourceTest.swift */; };
 		CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */; };
 		CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */; };
 		CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */; };
@@ -715,6 +717,7 @@
 		C0FFEE01CA5E77E000000041 /* MadeForYou.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MadeForYou.swift; path = AmperfyKit/Cassette/MadeForYou.swift; sourceTree = "<group>"; };
 		C0FFEE01CA5E77E000000043 /* Home.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Home.swift; path = AmperfyKit/Cassette/Home.swift; sourceTree = "<group>"; };
 		C0FFEE01CA5E77E000000015 /* LatelyLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LatelyLibrary.swift; path = AmperfyKit/Home/LatelyLibrary.swift; sourceTree = "<group>"; };
+		CA5E13820000000000000101 /* ResumeSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ResumeSource.swift; path = AmperfyKit/Home/ResumeSource.swift; sourceTree = "<group>"; };
 		4D4E80DE1B5D5CCA34E33817 /* MixtapePreviewSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MixtapePreviewSheet.swift; sourceTree = "<group>"; };
 		5A7E5C0E1A2B3C4D5E6F7081 /* ShareSongSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareSongSheet.swift; sourceTree = "<group>"; };
 		5002565625E69DC700674CE1 /* SpinnerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpinnerViewController.swift; sourceTree = "<group>"; };
@@ -1326,6 +1329,7 @@
 		C0E40E150000000A0000CAFE /* CoverQueueTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverQueueTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000B0000CAFE /* CoverLandingTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverLandingTest.swift; sourceTree = "<group>"; };
 		5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteSavesTest.swift; sourceTree = "<group>"; };
+		CA5E13820000000000000102 /* ResumeSourceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/ResumeSourceTest.swift; sourceTree = "<group>"; };
 		CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CloudPlaylistPlaceTest.swift; sourceTree = "<group>"; };
 		CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/PhoneRoomTest.swift; sourceTree = "<group>"; };
 		CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/StreamErrorRestartTest.swift; sourceTree = "<group>"; };
@@ -1680,6 +1684,7 @@
 				C0FFEE01CA5E77E000000041 /* MadeForYou.swift */,
 				C0FFEE01CA5E77E000000043 /* Home.swift */,
 				C0FFEE01CA5E77E000000015 /* LatelyLibrary.swift */,
+				CA5E13820000000000000101 /* ResumeSource.swift */,
 				508385E621C5965B00C4BB32 /* Amperfy */,
 				50C9D606284FA847007F18D0 /* AmperfyKit */,
 				50C9D614284FA847007F18D0 /* AmperfyKitTests */,
@@ -2169,6 +2174,7 @@
 				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
 				C0E40E150000000B0000CAFE /* CoverLandingTest.swift */,
 				5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */,
+				CA5E13820000000000000102 /* ResumeSourceTest.swift */,
 				CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */,
 				CA55E0EE0000000A0000CAFE /* PhoneRoomTest.swift */,
 				CA55E0EF0000000A0000CAFE /* StreamErrorRestartTest.swift */,
@@ -3234,6 +3240,7 @@
 				C0FFEE01CA5E77E000000042 /* MadeForYou.swift in Sources */,
 				C0FFEE01CA5E77E000000044 /* Home.swift in Sources */,
 				C0FFEE01CA5E77E000000016 /* LatelyLibrary.swift in Sources */,
+				CA5E13820000000000000201 /* ResumeSource.swift in Sources */,
 				50C9D6D9284FAB88007F18D0 /* EmbeddedArtworkExtractor.swift in Sources */,
 				CA55F011000000170000CAFE /* CassetteFont.swift in Sources */,
 				C0FFEE01CA5E77E000000004 /* CassetteTokens.swift in Sources */,
@@ -3298,6 +3305,7 @@
 				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
 				C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */,
 				5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */,
+				CA5E13820000000000000202 /* ResumeSourceTest.swift in Sources */,
 				CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */,
 				CA55E0EE0000001A0000CAFE /* PhoneRoomTest.swift in Sources */,
 				CA55E0EF0000001A0000CAFE /* StreamErrorRestartTest.swift in Sources */,

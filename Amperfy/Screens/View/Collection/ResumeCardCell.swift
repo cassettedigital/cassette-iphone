@@ -18,6 +18,7 @@
 //
 
 import AmperfyKit
+import SwiftUI
 import UIKit
 
 // MARK: - ResumeCardCell
@@ -71,6 +72,10 @@ final class ResumeCardCell: BasicCollectionCell {
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
+
+  /// A made-for-you mix's picture in the cover's place (BUG-1382): the art its Home tile draws
+  /// (`MadeForYouArt`, four of its covers or the mood's drawing), made the first time a mix shows.
+  private var mixArtView: (UIView & UIContentView)?
 
   /// The record's name, the card title's capitals, growing up to three lines (the founder,
   /// 2026-11-29), then cut at a whole word.
@@ -257,6 +262,7 @@ final class ResumeCardCell: BasicCollectionCell {
     displayedContainerID = nil
     shownPlaylist = nil
     shownRecord = nil
+    showMixArt(false)
     coverKey = nil
     tintToken = UUID()
     washView.clear()
@@ -270,7 +276,8 @@ final class ResumeCardCell: BasicCollectionCell {
   func setChecking(_ checking: Bool) {
     checkingStack.isHidden = !checking
     if checking { checkingSpinner.startAnimating() } else { checkingSpinner.stopAnimating() }
-    artworkView.isHidden = checking
+    artworkView.isHidden = checking || mixArtView?.isHidden == false
+    if checking { mixArtView?.alpha = 0 } else { mixArtView?.alpha = 1 }
     textStack.isHidden = checking
     playButton.isHidden = checking
     isUserInteractionEnabled = !checking
@@ -387,6 +394,7 @@ final class ResumeCardCell: BasicCollectionCell {
 
   /// The record: its name and its artist (HomeVC redraws the card on every apply).
   func display(container: PlayableContainable) {
+    showMixArt(false)
     // HomeVC sets the card again on every apply: the label cuts again only when the name changes
     nameLabel.name = container.name
     artistLabel.isHidden = Self.artistName(of: container) == nil
@@ -419,6 +427,72 @@ final class ResumeCardCell: BasicCollectionCell {
 
   private var shownArtist: String?
 
+  // MARK: - A mix (BUG-1382)
+
+  /// A made-for-you mix the queue was started from: its name, no artist line (as a playlist
+  /// shows none), its own picture, and the wash lit from that picture. HomeVC redraws the card
+  /// on every apply, so the picture changes only when the mix or its covers do.
+  func display(mix: HomeManager.MadeForYouMix, coverPaths: [String]) {
+    nameLabel.name = mix.title
+    shownArtist = nil
+    artistLabel.isHidden = true
+    shownPlaylist = nil
+    shownRecord = nil
+    let containerID = "mix-\(mix.id)|\(coverPaths.joined(separator: "|"))|\(mix.coverVariant ?? "")"
+    if containerID != displayedContainerID {
+      let isNewMix = displayedContainerID?.hasPrefix("mix-\(mix.id)|") != true
+      displayedContainerID = containerID
+      let art = UIHostingConfiguration {
+        MadeForYouArt(mix: mix, coverPaths: coverPaths, side: Self.cover)
+          .clipShape(RoundedRectangle(cornerRadius: Self.artworkCorner.asCGFloat))
+      }
+      .margins(.all, 0)
+      if let mixArtView, mixArtView.supports(art) {
+        mixArtView.configuration = art
+      } else {
+        mixArtView?.removeFromSuperview()
+        let view = art.makeContentView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        cardView.insertSubview(view, aboveSubview: artworkView)
+        NSLayoutConstraint.activate([
+          view.leadingAnchor.constraint(equalTo: artworkView.leadingAnchor),
+          view.trailingAnchor.constraint(equalTo: artworkView.trailingAnchor),
+          view.topAnchor.constraint(equalTo: artworkView.topAnchor),
+          view.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor),
+        ])
+        mixArtView = view
+      }
+      if isNewMix { settleCover() }
+    }
+    showMixArt(true)
+    applyTint(tint)
+    accessibilityLabel = "Resume \(mix.title)"
+    light(from: Self.mixSource(of: mix, coverPaths: coverPaths))
+    readPlayer()
+  }
+
+  /// The mix's picture shows in the cover's place, or the record's cover does.
+  private func showMixArt(_ shows: Bool) {
+    mixArtView?.isHidden = !shows
+    artworkView.isHidden = shows || !checkingStack.isHidden
+    if !shows, displayedContainerID?.hasPrefix("mix-") == true { displayedContainerID = nil }
+  }
+
+  /// Where a mix's light comes from: the composite of the four covers its picture shows, a
+  /// mood mix's drawn cover once it is in hand, else the first of its covers on disk.
+  private static func mixSource(of mix: HomeManager.MadeForYouMix, coverPaths: [String]) -> CoverSource {
+    if case .mood = mix.kind {
+      if let address = MixCoverCache.address(for: mix), let drawn = MixCoverCache.cached(address) {
+        return .image(drawn, key: "mix-cover:\(address.absoluteString)")
+      }
+      return coverPaths.first.map { .file($0) } ?? .none
+    }
+    guard !coverPaths.isEmpty else { return .none }
+    return .mosaic(coverPaths)
+  }
+
   /// The artist line: an album's artist; a playlist or an artist has none of its own.
   private static func artistName(of container: PlayableContainable) -> String? {
     guard let album = container as? Album, let name = album.artist?.name,
@@ -430,14 +504,17 @@ final class ResumeCardCell: BasicCollectionCell {
   /// Never a fade; with Reduce Motion it simply appears.
   private func settleCover() {
     guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
-    artworkView.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.985, y: 0.985)
+    let pictures: [UIView] = [artworkView] + (mixArtView.map { [$0] } ?? [])
+    for picture in pictures {
+      picture.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.985, y: 0.985)
+    }
     UIView.animate(
       withDuration: CassetteKitTokens.Motion.cover,
       delay: 0,
       usingSpringWithDamping: 0.78,
       initialSpringVelocity: 0
     ) {
-      self.artworkView.transform = .identity
+      for picture in pictures { picture.transform = .identity }
     }
   }
 
@@ -502,6 +579,10 @@ final class ResumeCardCell: BasicCollectionCell {
     case file(String)
     /// A playlist's own cover: the person's pick, else its preset (never album art).
     case playlist(id: String, key: String)
+    /// A mix's picture of four covers (BUG-1382): the composite, made small off the main thread.
+    case mosaic([String])
+    /// A picture already in hand (a mood mix's drawn cover).
+    case image(UIImage, key: String)
     case none
 
     var key: String {
@@ -510,6 +591,9 @@ final class ResumeCardCell: BasicCollectionCell {
       // same path lights the card again, in the colour every other surface reads.
       case let .file(path): return CoverTint.cacheKey(forCoverPath: path)
       case let .playlist(_, key): return key
+      case let .mosaic(paths):
+        return "mosaic:" + paths.map { CoverTint.cacheKey(forCoverPath: $0) }.joined(separator: "|")
+      case let .image(_, key): return key
       case .none: return "none"
       }
     }
@@ -577,8 +661,46 @@ final class ResumeCardCell: BasicCollectionCell {
         guard tintToken == token else { return }
         applyTint(tint)
       }
+    case let .mosaic(paths):
+      let key = source.key
+      Task { @MainActor [weak self] in
+        let image = await Task.detached(priority: .utility) { Self.mosaic(of: paths) }.value
+        guard let self, tintToken == token else { return }
+        guard let image else {
+          washView.clear()
+          return
+        }
+        washView.show(image: image, key: key)
+        let tint = await CoverTint.resolve(image: image, key: key)
+        guard tintToken == token else { return }
+        applyTint(tint)
+      }
+    case let .image(image, key):
+      washView.show(image: image, key: key)
+      Task { @MainActor [weak self] in
+        let tint = await CoverTint.resolve(image: image, key: key)
+        guard let self, tintToken == token else { return }
+        applyTint(tint)
+      }
     case .none:
       washView.clear()
+    }
+  }
+
+  /// A mix's four covers in one small picture, laid out as its tile lays them (in mix order,
+  /// repeated to make four), for the wash's light and the card's ink.
+  private nonisolated static func mosaic(of paths: [String]) -> UIImage? {
+    let side: CGFloat = 64
+    let half = side / 2
+    let covers = paths.compactMap { AmbientSourceDecoder.thumbnail(contentsOfFile: $0, maxPixelSize: Int(half)) }
+    guard !covers.isEmpty else { return nil }
+    let format = UIGraphicsImageRendererFormat.default()
+    format.scale = 1
+    return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+      for slot in 0 ..< 4 {
+        let origin = CGPoint(x: CGFloat(slot % 2) * half, y: CGFloat(slot / 2) * half)
+        covers[slot % covers.count].draw(in: CGRect(origin: origin, size: CGSize(width: half, height: half)))
+      }
     }
   }
 

@@ -692,6 +692,26 @@ final class HomeVC: UICollectionViewController {
           withReuseIdentifier: ResumeCardCell.typeName,
           for: indexPath
         ) as! ResumeCardCell
+        // BUG-1382: a made-for-you mix's queue names the mix: its name and picture on the card,
+        // its page on a tap (didSelectItemAt), and the key pauses it or plays it.
+        if let mixID = item.mixID, let mix = sharedHome.mix(id: mixID) {
+          cell.display(mix: mix, coverPaths: MoodDoorRow.coverPaths(of: mix))
+          cell.setChecking(isCheckingForUpdates)
+          cell.isCurrentRecord = { [weak self] in self?.currentSong(in: mix) != nil }
+          cell.onPlayTapped = { [weak self] in
+            guard let self else { return }
+            let player = appDelegate.player
+            if player.playerMode == .music, let resumeTrack = currentSong(in: mix) {
+              player.play()
+              if resumeTrack.playProgress > 0 {
+                player.seek(toSecond: Double(resumeTrack.playProgress))
+              }
+            } else {
+              MoodDoorRow.play(mix)
+            }
+          }
+          return cell
+        }
         let containable = item.playableContainable
         cell.display(container: containable)
         // Reflect an in-flight pull-to-refresh: the card shows "Checking for
@@ -734,7 +754,7 @@ final class HomeVC: UICollectionViewController {
           withReuseIdentifier: ReachMixCell.typeName,
           for: indexPath
         ) as! ReachMixCell
-        if let mix = sharedHome.reachMix(id: mixID) {
+        if let mix = sharedHome.mix(id: mixID) {
           cell.display(
             mix: mix,
             open: { [weak self] in self?.openMadeForYou(mix) },
@@ -917,6 +937,16 @@ final class HomeVC: UICollectionViewController {
   private func currentSong(in container: PlayableContainable) -> Song? {
     guard let song = appDelegate.player.currentMusicItem?.asSong,
           HomeManager.song(song, belongsTo: container)
+    else { return nil }
+    return song
+  }
+
+  /// The player's current song when the player is on this mix: its queue carries the mix's
+  /// title and the song is one of the mix's (the mix's own page asks the same, MixDetailVC).
+  private func currentSong(in mix: HomeManager.MadeForYouMix) -> Song? {
+    let player = appDelegate.player
+    guard player.contextName == mix.title, let song = player.currentMusicItem?.asSong,
+          mix.songs.contains(where: { $0.id == song.id })
     else { return nil }
     return song
   }
@@ -1189,9 +1219,10 @@ final class HomeVC: UICollectionViewController {
     didSelectItemAt indexPath: IndexPath
   ) {
     guard let selectedItem = dataSource.itemIdentifier(for: indexPath) else { return }
-    // One Home: Nostalgia's mix opens its page (its picture's own tap does the same).
+    // One Home: Nostalgia's mix opens its page (its picture's own tap does the same), and so
+    // does Resume while a mix's queue plays (BUG-1382): looked up among every made-for-you mix.
     if let mixID = selectedItem.mixID {
-      if let mix = sharedHome.reachMix(id: mixID) { openMadeForYou(mix) }
+      if let mix = sharedHome.mix(id: mixID) { openMadeForYou(mix) }
       return
     }
     let playableContainer = selectedItem.playableContainable

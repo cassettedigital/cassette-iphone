@@ -38,7 +38,8 @@ struct HomeItem: Hashable, @unchecked Sendable {
   let stableID: String
   var playableContainable: PlayableContainable
   /// One Home: a made-for-you style playlist drawn among a row's records (the reaching row's
-  /// Nostalgia mix), by its id; `playableContainable` is then its first record, for its art.
+  /// Nostalgia mix), or on Resume while its queue plays (BUG-1382), by its id;
+  /// `playableContainable` is then its first record, for its art.
   var mixID: String? = nil
 
   static func == (lhs: HomeItem, rhs: HomeItem) -> Bool {
@@ -736,26 +737,114 @@ class HomeManager: NSObject {
         resumeStartSong = row.song
       }
     }
-    preferPlayerForResume(sections: &sections, isOnPhone: isOnPhone)
+    // the mixes first: Resume names the mix a queue was started from (BUG-1382)
     applyCloudMixes(mixes)
+    preferPlayerForResume(sections: &sections, isOnPhone: isOnPhone)
     orderedVisibleSections = sections
     cloudHeadings = headings
     return true
   }
 
   /// The player wins (I-S10): Resume never names one record while the mini player holds
-  /// another. Songs from a record on this phone: that record is the card, swapped in place. A
-  /// station leaves the card on the last record, the way back to it: taking the card away
-  /// slid every shelf up the moment a station started (the founder, 2026-10-31).
+  /// another. It names what the queue was started from (BUG-1382, `queueSource`): a mix, a
+  /// playlist, the record or the artist, swapped in place. A queue with no honest name keeps the
+  /// old rule: songs from a record on this phone make that record the card. A station leaves the
+  /// card on the last record, the way back to it: taking the card away slid every shelf up the
+  /// moment a station started (the founder, 2026-10-31).
   private func preferPlayerForResume(sections: inout [HomeSection], isOnPhone: OnPhoneCheck) {
     guard let playing = player.currentlyPlaying, !playing.isRadio else { return }
-    // The card's record, playlist or artist already holds the song on now: nothing to change.
-    guard let song = playing.asSong, let live = song.album, isOnPhone(live),
-          let shown = data[.resume]?.first,
-          !Self.song(song, belongsTo: shown.playableContainable)
+    guard let song = playing.asSong, let shown = data[.resume]?.first,
+          let source = queueSource(of: song)
     else { return }
-    data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
+    switch source {
+    case let .mix(mix, art):
+      guard shown.mixID != mix.id else { return }
+      data[.resume] = [Self.resumeItem(for: mix, art: art)]
+    case let .container(live, isNamed) where isNamed && isOnPhone(live):
+      guard shown.mixID != nil || Self.stableID(for: live) != shown.stableID else { return }
+      data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
+    case .container:
+      // The card's record, playlist or artist already holds the song on now: nothing to change.
+      guard let live = song.album, isOnPhone(live),
+            shown.mixID != nil || !Self.song(song, belongsTo: shown.playableContainable)
+      else { return }
+      data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
+    }
     resumeStartSong = nil
+  }
+
+  // MARK: - The queue's source (BUG-1382)
+
+  /// What Resume names for the song on now.
+  enum QueueSource {
+    /// A made-for-you mix the queue was started from, with a record of it for the card's art.
+    case mix(MadeForYouMix, art: PlayableContainable)
+    /// A playlist, the record or the artist the queue was started from (`isNamed`), or, when
+    /// nothing names the queue, the song's album (Resume's old rule).
+    case container(PlayableContainable, isNamed: Bool)
+  }
+
+  /// Every made-for-you mix the phone holds: the made-for-you row's, the reaching row's
+  /// Nostalgia mix, and the mix of each shelf on All shelves.
+  var everyMix: [MadeForYouMix] {
+    var seen = Set<String>()
+    let shelfMixes = [reachShelf?.mix].compactMap { $0 } + cloudHome.shelves.compactMap(\.mix)
+    return (madeForYouMixes + shelfMixes).filter { seen.insert($0.id).inserted }
+  }
+
+  /// A made-for-you mix by its id, wherever it is drawn (the made-for-you row, the reaching
+  /// row, Resume).
+  func mix(id: String) -> MadeForYouMix? {
+    everyMix.first { $0.id == id }
+  }
+
+  /// What the queue playing `song` was started from, by Resume's one rule (`ResumeSource`): a
+  /// mix, a playlist, the record or the artist; else the song's album. Nil when the song has
+  /// no album and nothing names the queue.
+  func queueSource(of song: Song) -> QueueSource? {
+    let mixes = everyMix
+    let source = ResumeSource.of(
+      contextName: player.contextName,
+      song: ResumeSource.Song(
+        id: song.id,
+        albumName: song.album?.name,
+        artistID: song.artist?.id,
+        artistName: song.artist?.name,
+        albumArtistID: song.album?.artist?.id,
+        albumArtistName: song.album?.artist?.name
+      ),
+      mixes: mixes.map { ResumeSource.Mix(id: $0.id, title: $0.title, songIDs: $0.songs.map(\.id)) },
+      playlist: { [storage, account] name, _ in
+        storage.main.library.getPlaylists(for: account, named: name)
+          .first { Self.song(song, belongsTo: $0) }?.id
+      }
+    )
+    switch source {
+    case let .mix(id):
+      if let mix = mixes.first(where: { $0.id == id }),
+         let art = mix.leadAlbums.first ?? song.album {
+        return .mix(mix, art: art)
+      }
+    case let .playlist(id):
+      if let playlist = storage.main.library.getPlaylist(for: account, id: id) {
+        return .container(playlist, isNamed: true)
+      }
+    case .album:
+      if let album = song.album { return .container(album, isNamed: true) }
+    case let .artist(id):
+      if let artist = [song.artist, song.album?.artist].compactMap({ $0 }).first(where: { $0.id == id }) {
+        return .container(artist, isNamed: true)
+      }
+    case .songAlbum:
+      break
+    }
+    return song.album.map { .container($0, isNamed: false) }
+  }
+
+  /// Resume's card for a mix: its id, and a record of it for the art the card's wash falls
+  /// back on.
+  static func resumeItem(for mix: MadeForYouMix, art: PlayableContainable) -> HomeItem {
+    HomeItem(section: .resume, stableID: "mix-\(mix.id)", playableContainable: art, mixID: mix.id)
   }
 
   /// The made-for-you row's playlists from the cloud's Home (Lately first), kept as Home's
@@ -793,11 +882,6 @@ class HomeManager: NSObject {
       HomeItem(section: .reach, stableID: stableID(for: $0), playableContainable: $0)
     }
     return items
-  }
-
-  /// The reaching row's Nostalgia mix, by its id.
-  func reachMix(id: String) -> MadeForYouMix? {
-    reachShelf?.mix.flatMap { $0.id == id ? $0 : nil }
   }
 
   // MARK: - Play scoring (Home Shelves v1 foundation)
@@ -935,17 +1019,24 @@ class HomeManager: NSObject {
       }
     }
 
-    // Prepend live queue's source album if present and not already
-    // in the top slot. Drop any later occurrence so the live album
-    // only appears once.
+    // Prepend the live queue's source if present and not already in the top slot: the mix,
+    // playlist, record or artist it was started from, else the song's album (BUG-1382,
+    // `queueSource`). Drop any later occurrence so it only appears once. A mix isn't a
+    // container: it is the card itself, and the list below it stays as it is.
     var hasLiveAlbum = false
-    if let song = player.currentlyPlaying?.asSong, let liveAlbum = song.album {
+    var liveMix: (mix: MadeForYouMix, art: PlayableContainable)?
+    if let song = player.currentlyPlaying?.asSong, let source = queueSource(of: song) {
       hasLiveAlbum = true
-      let liveID = Self.stableID(for: liveAlbum)
-      let isAlreadyTop = merged.first.map { Self.stableID(for: $0) == liveID } ?? false
-      if !isAlreadyTop {
-        merged.removeAll { Self.stableID(for: $0) == liveID }
-        merged.insert(liveAlbum, at: 0)
+      switch source {
+      case let .mix(mix, art):
+        liveMix = (mix, art)
+      case let .container(live, _):
+        let liveID = Self.stableID(for: live)
+        let isAlreadyTop = merged.first.map { Self.stableID(for: $0) == liveID } ?? false
+        if !isAlreadyTop {
+          merged.removeAll { Self.stableID(for: $0) == liveID }
+          merged.insert(live, at: 0)
+        }
       }
     }
 
@@ -963,7 +1054,9 @@ class HomeManager: NSObject {
     let hasPlayHistory = hasLiveAlbum || !entries.isEmpty
     let isOnPhone = makeOnPhoneCheck()
     merged.removeAll { !isOnPhone($0) }
-    if hasPlayHistory, !merged.isEmpty {
+    if let liveMix {
+      data[.resume] = [Self.resumeItem(for: liveMix.mix, art: liveMix.art)]
+    } else if hasPlayHistory, !merged.isEmpty {
       let resumeIndex = 0
       let resumeContainer = merged[resumeIndex]
       // Section-scoped HomeItem identity already makes Resume vs a shelf a
