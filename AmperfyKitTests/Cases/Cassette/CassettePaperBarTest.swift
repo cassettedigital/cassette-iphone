@@ -254,4 +254,92 @@ final class CassettePaperBarTest: XCTestCase {
       "a kind picked in Library is not held: its covers set the clock's light or dark until the stack lays out again"
     )
   }
+
+  // MARK: Stacks the scan above can't see (the hostile read, 2026-12-14)
+
+  /// SwiftUI makes its own stacks, which a scan for UIKit's misses. Each one in the app is in a sheet (Settings,
+  /// a form sheet, whose bar sits below the status bar) or in a window of its own (the Mac's Settings window,
+  /// with no status bar): no clock is over either bar, so nothing under it can turn the clock white. A stack
+  /// anywhere else fails here, to be looked at.
+  func testEverySwiftUIStackIsInASheetOrAWindowOfItsOwn() throws {
+    let stacks = try AppSource
+      .offenders(matching: #"\b(NavigationStack|NavigationView|NavigationSplitView)\s*[({]"#)
+    let files = Set(stacks.map { String($0.split(separator: ":")[0]) })
+    XCTAssertEqual(
+      files,
+      [
+        "Amperfy/SwiftUI/Settings/SettingsView.swift",
+        "Amperfy/SwiftUI/Settings/SettingsTabView.swift",
+      ],
+      "a SwiftUI stack outside Settings: is its bar under the clock?"
+    )
+    // the phone's Settings is a form sheet
+    let ops = try AppSource.text("Amperfy/Screens/ViewController/CommonScreenOperations.swift")
+    let present = try XCTUnwrap(AppSource.body(
+      of: "private func presentCassetteSettings()",
+      in: ops
+    ))
+    XCTAssertTrue(
+      present.contains("segueToSettings()") && present
+        .contains("modalPresentationStyle = .formSheet")
+    )
+    // the split view is only for Settings' own window, which only the Mac's settings scene makes
+    let host = try AppSource.text("Amperfy/Screens/ViewController/SettingsHostVC.swift")
+    let ownWindow = try XCTUnwrap(host.range(of: "if isForOwnWindow {"))
+    let split = try XCTUnwrap(host.range(of: "SettingsTabView()"))
+    let sheet = try XCTUnwrap(host.range(of: "SettingsView(onDone:"))
+    XCTAssertLessThan(ownWindow.lowerBound, split.lowerBound)
+    XCTAssertLessThan(split.lowerBound, sheet.lowerBound)
+    let windows = try AppSource.offenders(matching: #"SettingsHostVC\(isForOwnWindow: true\)"#)
+    XCTAssertEqual(
+      Set(windows.map { String($0.split(separator: ":")[0]) }),
+      ["Amperfy/SettingsSceneDelegate.swift"]
+    )
+  }
+
+  /// UIKit wraps a bare page handed to a split view's column in a plain stack of its own, one this scan's
+  /// `UINavigationController(` never sees. Every column is handed a held stack, except the inspector (lyrics,
+  /// the queue), and the split view with an inspector is made only for the Mac window, where no clock sits
+  /// over a bar. If it ever reaches the phone or the iPad, its inspector needs a held stack: this fails.
+  func testEveryColumnUIKitCouldWrapIsHeldOrOnlyOnTheMac() throws {
+    var bare = [String]()
+    for file in try AppSource.swiftFiles() {
+      let text = file.lines.joined(separator: "\n")
+      var rest = text[...]
+      while let call = rest.range(of: "setViewController(") {
+        let line = text[..<call.lowerBound].components(separatedBy: "\n").count
+        let args = rest[call.upperBound...].prefix(160)
+        let held = [
+          "embeddInNavigation(",
+          "self.embeddInNavigation(",
+          "CassetteNavigationController(",
+          "defaultSecondaryVC",
+          "nil,",
+        ]
+        .contains { args.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix($0) }
+        if !held { bare.append("\(file.path):\(line)") }
+        rest = rest[call.upperBound...]
+      }
+    }
+    XCTAssertEqual(
+      Set(bare.map { String($0.split(separator: ":")[0]) }),
+      ["Amperfy/Screens/ViewController/SplitVC.swift"],
+      "a split view column UIKit wraps in a plain stack: \(bare)"
+    )
+    let made = try AppSource.offenders(matching: #"SplitVC\("#)
+    XCTAssertEqual(made.count, 1, "the split view is made somewhere new: \(made)")
+    XCTAssertTrue(made.allSatisfy { $0.hasPrefix("Amperfy/Screens/AppStoryboard.swift:") })
+    let storyboard = try AppSource.text("Amperfy/Screens/AppStoryboard.swift")
+    let window = try XCTUnwrap(AppSource.body(
+      of: "func segueToMainWindow(account: Account)",
+      in: storyboard
+    ))
+    let mac = try XCTUnwrap(window.range(of: "#if targetEnvironment(macCatalyst)"))
+    let splitView = try XCTUnwrap(window.range(of: "SplitVC("))
+    let other = try XCTUnwrap(window.range(of: "#else"))
+    XCTAssertTrue(
+      mac.lowerBound < splitView.lowerBound && splitView.lowerBound < other.lowerBound,
+      "the split view with an inspector is made for the phone or the iPad"
+    )
+  }
 }
