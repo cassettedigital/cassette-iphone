@@ -9,9 +9,10 @@
 //  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
 //  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
 //  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
-//  up to three lines, then cut at a whole word; the artist in the italic answer, in the record's
-//  ink; under them, a quiet progress line while the position is known, its room held so the words
-//  never move. The words' block is centred on the card, on the play disc's line; the disc sits on
+//  up to three lines (four with no artist under it), then cut at a whole word; the artist in the
+// italic answer, in the record's ink; under them, a quiet progress line while the position is
+// known, its room held so the words never move. The words' block is centred on the card, on the
+// play disc's line; the disc sits on
 //  the card's right side, as today's card has it. No RESUME label (the section already says it)
 //  and no shadow from the wash. The cover at the card's start, the words beside it: layout A,
 //  `beside`, the founder's pick of 2026-11-29.
@@ -78,10 +79,11 @@ final class ResumeCardCell: BasicCollectionCell {
   private var mixArtView: (UIView & UIContentView)?
 
   /// The record's name, the card title's capitals, growing up to three lines (the founder,
-  /// 2026-11-29), then cut at a whole word.
+  /// 2026-11-29), four with no artist under it (BUG-1387, `ResumeCardName`), then cut at a whole
+  /// word.
   private let nameLabel: WholeWordNameLabel = {
     let label = WholeWordNameLabel()
-    label.numberOfLines = 3
+    label.numberOfLines = ResumeCardName.lines
     label.lineBreakMode = .byTruncatingTail
     return label
   }()
@@ -398,6 +400,7 @@ final class ResumeCardCell: BasicCollectionCell {
     // HomeVC sets the card again on every apply: the label cuts again only when the name changes
     nameLabel.name = container.name
     artistLabel.isHidden = Self.artistName(of: container) == nil
+    nameLabel.numberOfLines = ResumeCardName.lines(withArtist: !artistLabel.isHidden)
     let setting = appDelegate.storage.settings.accounts.getSetting(container.account?.info).read
     // HomeVC redraws the card on every apply; the artwork only reloads when the record changes,
     // so it never blinks.
@@ -436,6 +439,7 @@ final class ResumeCardCell: BasicCollectionCell {
     nameLabel.name = mix.title
     shownArtist = nil
     artistLabel.isHidden = true
+    nameLabel.numberOfLines = ResumeCardName.lines(withArtist: false)
     shownPlaylist = nil
     shownRecord = nil
     let containerID = "mix-\(mix.id)|\(coverPaths.joined(separator: "|"))|\(mix.coverVariant ?? "")"
@@ -722,18 +726,31 @@ final class ResumeCardCell: BasicCollectionCell {
 // MARK: - WholeWordNameLabel
 
 /// The Resume card's record name. A name too long for its lines ends on the last whole word that
-/// fits, the ellipsis right after it ("THE…", never "THE DRIVE…"), as on Android. It cuts in its own
-/// layout pass, so it follows the width it is finally given, not the one the cell's pass first saw.
-/// UIKit's own cut stays as the fallback for one word longer than a whole line.
+/// fits and isn't a joining word, the ellipsis right after it ("BACK…", never "BACK OF THE…" or
+/// "THE DRIVE…"; `ResumeCardName.cut`). It cuts in its own layout pass, so it follows the width it
+/// is finally given, not the one the cell's pass first saw. UIKit's own cut stays as the fallback
+/// for one word longer than a whole line.
 private final class WholeWordNameLabel: UILabel {
   /// The name in full; the label shows it, or its cut.
   var name = "" {
     didSet {
       guard name != oldValue else { return }
-      fittedWidth = nil
-      attributedText = Self.nameText(name)
-      setNeedsLayout()
+      fitAgain()
     }
+  }
+
+  /// A name with no artist under it may take a line more: cut again for it.
+  override var numberOfLines: Int {
+    didSet {
+      guard numberOfLines != oldValue else { return }
+      fitAgain()
+    }
+  }
+
+  private func fitAgain() {
+    fittedWidth = nil
+    attributedText = ResumeCardName.text(name)
+    setNeedsLayout()
   }
 
   /// The width the text was last cut for, so a pass that would cut the same sets nothing.
@@ -744,37 +761,6 @@ private final class WholeWordNameLabel: UILabel {
     let width = bounds.width
     guard width > 0, width != fittedWidth else { return }
     fittedWidth = width
-    attributedText = Self.cut(name, width: width, lines: numberOfLines)
-  }
-
-  private static func nameText(_ name: String) -> NSAttributedString {
-    NSAttributedString.cassette(name, .cardTitle, color: UIColor.cassette(.textPrimary))
-  }
-
-  private static func cut(_ name: String, width: CGFloat, lines: Int) -> NSAttributedString {
-    let full = nameText(name)
-    guard lines > 0, lineCount(full, width: width) > lines else { return full }
-    let words = name.split(separator: " ").map(String.init)
-    // no stray mark before the ellipsis either: "THE DRIVER:" ends "THE DRIVER…"
-    let strays = CharacterSet(charactersIn: ",;:-/&\u{2013}\u{2014}")
-    for count in stride(from: words.count - 1, through: 1, by: -1) {
-      var kept = words.prefix(count).joined(separator: " ")
-      while let last = kept.unicodeScalars.last, strays.contains(last) {
-        kept.removeLast()
-      }
-      guard !kept.isEmpty else { continue }
-      let candidate = nameText(kept + "\u{2026}")
-      if lineCount(candidate, width: width) <= lines { return candidate }
-    }
-    return full
-  }
-
-  private static func lineCount(_ text: NSAttributedString, width: CGFloat) -> Int {
-    let height = text.boundingRect(
-      with: CGSize(width: width, height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading],
-      context: nil
-    ).height
-    return Int((height / UIFont.cassette(.cardTitle).lineHeight).rounded())
+    attributedText = ResumeCardName.cut(name, width: width, lines: numberOfLines)
   }
 }
