@@ -414,7 +414,12 @@ class PlayerUIHandler: NSObject {
         }).image)
         return
       }
-      artworkImage.display(entity: playableInfo)
+      // board #1497: the cover stays until the next one is decoded (no grey square on a skip),
+      // and the song after this one is decoded ahead so the next skip draws at once.
+      artworkImage.display(entity: playableInfo, keepingCurrentPicture: true)
+      if let next = (player.getUserQueueItems(from: 0, to: 0) + player.getNextQueueItems(from: 0, to: 0)).first {
+        artworkImage.prefetch(entity: next)
+      }
     } else {
       switch player.playerMode {
       case .music:

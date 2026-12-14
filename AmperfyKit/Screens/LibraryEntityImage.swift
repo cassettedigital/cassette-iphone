@@ -233,6 +233,13 @@ enum CoverDecoder {
     }
   }
 
+  /// Decode `key` ahead of any view asking (the player's next cover, board #1497); it lands in the
+  /// cache. Nothing waits on it, and a view that joins and leaves later doesn't cancel it.
+  static func prefetch(_ key: CoverDecodeKey) {
+    guard CoverBitmapCache.shared.image(for: key) == nil, jobs[key] == nil else { return }
+    enter(key)
+  }
+
   static func leave(_ key: CoverDecodeKey) {
     guard let job = jobs[key] else { return }
     job.waiters -= 1
@@ -296,6 +303,10 @@ public class LibraryEntityImage: RoundedImage {
   // which read as a hero, so a fresh cell decoded the full cover before its real size
   // was known and then the thumb again. The cache can still answer before layout.
   private var awaitingLayout = false
+  // board #1497: the picture on screen stays until the new entity's cover is decoded, set by
+  // display(entity:keepingCurrentPicture:). The player's cover goes from one record straight to the
+  // next on a skip, never through the grey square.
+  private var keepUntilLanded = false
 
   required public init?(coder: NSCoder) {
     self.appDelegate = AmperKit.shared
@@ -352,12 +363,20 @@ public class LibraryEntityImage: RoundedImage {
   }
 
   public func display(entity: AbstractLibraryEntity) {
+    display(entity: entity, keepingCurrentPicture: false)
+  }
+
+  /// `keepingCurrentPicture`: leave the picture on screen until the new one is decoded, rather than
+  /// the placeholder in between (the player, board #1497). A list cell is reused for another record
+  /// and must not show the last one's cover, so lists keep the default.
+  public func display(entity: AbstractLibraryEntity, keepingCurrentPicture: Bool) {
     // A reused cell stops waiting for the cover it showed last.
     cancelLoad()
     self.entity = entity
     backupArtworkType = entity.getDefaultArtworkType()
     shownKey = nil
     failedKey = nil
+    keepUntilLanded = keepingCurrentPicture && image != nil
     awaitingLayout = true
     setNeedsLayout()
     refresh()
@@ -382,6 +401,7 @@ public class LibraryEntityImage: RoundedImage {
     self.image = image
     entity = nil
     shownKey = nil
+    keepUntilLanded = false
     awaitingLayout = false
   }
 
@@ -390,8 +410,30 @@ public class LibraryEntityImage: RoundedImage {
     backupArtworkType = artworkType
     entity = nil
     shownKey = nil
+    keepUntilLanded = false
     awaitingLayout = false
     refresh()
+  }
+
+  /// Decodes `entity`'s cover at this view's size ahead of showing it (the player's next song,
+  /// board #1497), so the skip to it draws at once.
+  public func prefetch(entity: AbstractLibraryEntity) {
+    let setting = appDelegate.storage.settings.accounts.activeSetting.read.artworkDisplayPreference
+    guard bounds.width > 1, let fullPath = entity.imagePath(setting: setting) else { return }
+    CoverDecoder.prefetch(decodeKey(forFullPath: fullPath, entity: entity))
+  }
+
+  /// The decode this view's size calls for: its ladder rung at the screen's scale, from the thumb
+  /// up to 480, the full cover above.
+  private func decodeKey(forFullPath fullPath: String, entity: AbstractLibraryEntity?) -> CoverDecodeKey {
+    CoverImageStore.decodeKey(
+      forFullPath: fullPath,
+      size: bounds.size,
+      scale: traitCollection.displayScale,
+      aspect: entity is Artist
+        ? CassetteKitTokens.Images.assumedPhotoAspect
+        : CassetteKitTokens.Images.assumedCoverAspect
+    )
   }
 
   private var placeholderImage: UIImage {
@@ -430,19 +472,12 @@ public class LibraryEntityImage: RoundedImage {
       cancelLoad()
       image = placeholderImage
       shownKey = nil
+      keepUntilLanded = false
       return
     }
-    // The decode this view's size calls for: its ladder rung at the screen's scale, from the
-    // thumb up to 480, the full cover above. Driven by the bounds, so it settles after layout.
+    // Driven by the bounds, so it settles after layout.
     let points = max(bounds.width, bounds.height)
-    let key = CoverImageStore.decodeKey(
-      forFullPath: fullPath,
-      size: bounds.size,
-      scale: traitCollection.displayScale,
-      aspect: entity is Artist
-        ? CassetteKitTokens.Images.assumedPhotoAspect
-        : CassetteKitTokens.Images.assumedCoverAspect
-    )
+    let key = decodeKey(forFullPath: fullPath, entity: entity)
 
     // board #1496: what this launch draws first is decoded ahead at the next one.
     if !awaitingLayout, points > 1 { LaunchPictures.shared.note(LaunchPictures.entry(cover: key)) }
@@ -457,10 +492,11 @@ public class LibraryEntityImage: RoundedImage {
       cancelLoad()
       image = cachedImg
       shownKey = key
+      keepUntilLanded = false
       return
     }
 
-    if shownKey == nil, !keepCurrentImageWhileLoading {
+    if shownKey == nil, !keepCurrentImageWhileLoading, !keepUntilLanded {
       image = placeholderImage
     }
     // No decode until the real size is known (layoutSubviews clears this), and none twice.
@@ -485,7 +521,16 @@ public class LibraryEntityImage: RoundedImage {
       pendingToken = nil
       loadTask = nil
       // Re-evaluate against the current size (bounds may have changed) and show.
-      if decoded != nil { refresh() } else { failedKey = key }
+      if decoded != nil {
+        refresh()
+      } else {
+        failedKey = key
+        // The new entity has no picture to show: its placeholder, not the last one's cover.
+        if keepUntilLanded {
+          keepUntilLanded = false
+          image = placeholderImage
+        }
+      }
     }
   }
 
