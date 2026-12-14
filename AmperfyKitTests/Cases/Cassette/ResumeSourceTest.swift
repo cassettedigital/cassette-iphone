@@ -354,6 +354,24 @@ final class ResumeSourceTest: XCTestCase {
     XCTAssertTrue(body(of: "private func carResume(", in: car).contains("section: .resume"))
   }
 
+  /// The list On Repeat's title opens holds Resume's mix as its first row; tapped there it resumes as
+  /// the tile does, never starting the mix over from its first song (the second hostile read).
+  func testTheOnRepeatListResumesResumesMix() throws {
+    let car = try source(of: "Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    let list = body(of: "func makeHomeShelfListTemplate(section: HomeSection)", in: car)
+    XCTAssertTrue(
+      list.contains("makeMixRow(mix, resuming: item.section == .resume ? item : nil)"),
+      "the list's Resume mix starts over from its first song"
+    )
+    let row = body(of: "fileprivate func makeMixRow(", in: car)
+    let resume = try XCTUnwrap(
+      row.range(of: "self.playCarResume(resumeItem"),
+      "the list's Resume mix starts over from its first song"
+    )
+    let start = try XCTUnwrap(row.range(of: "self.playCarMix(mix.id"))
+    XCTAssertLessThan(resume.lowerBound, start.lowerBound)
+  }
+
   /// Songs added to Up Next are noted where the player takes them, and every start begins afresh;
   /// both Resume paths and the car read them (QueueAdditionsTest holds the rule itself).
   func testSongsAddedToTheQueueAreNotedAndRead() throws {

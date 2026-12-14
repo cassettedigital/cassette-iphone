@@ -495,7 +495,10 @@ extension CarPlaySceneDelegate {
     for item in items {
       let containable = item.playableContainable
       if let mixID = item.mixID {
-        if let mix = carMix(mixID) { rows.append(makeMixRow(mix)) }
+        // Resume's mix resumes here too, as its tile does (ResumePlay), not from its first song
+        if let mix = carMix(mixID) {
+          rows.append(makeMixRow(mix, resuming: item.section == .resume ? item : nil))
+        }
         continue
       }
       if let album = containable as? Album {
@@ -823,7 +826,14 @@ extension CarPlaySceneDelegate {
     return element
   }
 
-  fileprivate func makeMixRow(_ mix: HomeManager.MadeForYouMix) -> CPListItem {
+  /// A mix among a list's records as a row. Tapped, it plays: Resume's mix (`resuming`, the On
+  /// Repeat list's first row) picks up where the phone is by Resume's rule, as its tile does
+  /// (`playCarResume`); any other mix starts.
+  fileprivate func makeMixRow(
+    _ mix: HomeManager.MadeForYouMix,
+    resuming resumeItem: HomeItem? = nil
+  )
+    -> CPListItem {
     let item = CPListItem(
       text: mix.title,
       detailText: "Playlist",
@@ -834,7 +844,13 @@ extension CarPlaySceneDelegate {
     whenMixCoverLands(mix, slot: .row) { [weak item] art in item?.setImage(art) }
     item.handler = { [weak self] _, completion in
       guard let self else { completion(); return }
-      Task { @MainActor in self.playCarMix(mix.id, completion: completion) }
+      Task { @MainActor in
+        if let resumeItem {
+          self.playCarResume(resumeItem, completion: completion)
+        } else {
+          self.playCarMix(mix.id, completion: completion)
+        }
+      }
     }
     return item
   }
