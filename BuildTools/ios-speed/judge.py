@@ -1,6 +1,6 @@
 # judge.py <run-dir> <budgets.json> : reads one ios-speed run (the probe's results and the servers' call logs) and
 # holds it to the budgets. Prints one line per check and exits 1 when any budget is broken.
-import json, os, sys, glob, statistics
+import json, os, sys, glob
 
 run, budgets_path = sys.argv[1], sys.argv[2]
 CONF = json.load(open(budgets_path))
@@ -41,10 +41,12 @@ if not relaunches or broken_runs:
     check("every run reported", "all", f"missing: {broken_runs or 'no relaunches'}", False,
           "; ".join(f"{n}: {R[n].get('error') or R[n].get('screenError')}" for n in broken_runs))
 
-# Launch: the fastest relaunch (five by default), against the same budget. Anything else running on the Mac only
-# ever adds time to a launch, never takes it away, so the fastest launch is the one nearest the build's own cost:
-# a busy Mac no longer fails a build that is fine, and a build that is slow is slow on every launch. Each launch's
-# time and the Mac's load when it started are printed beside the verdict, so a failure on a loaded Mac reads as one.
+# Launch: the median launch of the relaunches (five by default), against the budgets. Both numbers are that one
+# launch's, the one in the middle by its first frame (of an even count, the slower of the two middle ones), so the
+# first frame and the main thread are judged on the same launch. The fastest launch was tried first and passed a run
+# with four launches of five over the budget (the second hostile read, 2026-12-14). Each launch's own load average
+# when it started is kept beside it: a failure whose launch started on a Mac busier than its cores says so, and still
+# fails.
 def load_of(n):
     try:
         return float(open(os.path.join(run, n + ".load")).read().split()[0])
@@ -61,28 +63,29 @@ def cores():
 
 LOADS = {n: load_of(n) for n in relaunches}
 CORES = cores()
+timed = [n for n in relaunches if "firstFrameMs" in R[n] and "launchMainBlockedMs" in R[n]]
+if timed:
+    by_frame = sorted(timed, key=lambda n: (R[n]["firstFrameMs"], n))
+    mid = by_frame[len(by_frame) // 2]
+    each = ", ".join(
+        f"{R[n]['firstFrameMs']:.0f}/{R[n]['launchMainBlockedMs']:.0f}"
+        + (f" (load {LOADS[n]:.1f})" if LOADS.get(n) is not None else "") for n in timed)
 
+    def launch_detail(ok):
+        detail = f"the median launch is {mid}; each launch, first frame/main thread in ms: {each}"
+        busy = LOADS.get(mid)
+        if not ok and busy is not None and CORES and busy > CORES:
+            detail += (f". The Mac was busy (load {busy:.1f} on {CORES} cores when {mid} started): "
+                       "rerun on a quiet Mac")
+        return detail
 
-def launch_detail(values):
-    each = ", ".join(f"{v:.0f}" + (f" (load {LOADS[n]:.1f})" if LOADS.get(n) is not None else "") for n, v in values)
-    detail = f"each: {each}; median {statistics.median([v for _, v in values]):.0f}"
-    loads = [l for l in LOADS.values() if l is not None]
-    if loads and CORES and max(loads) > CORES:
-        detail += (f". The Mac was loaded (load {max(loads):.1f} on {CORES} cores): run it again when the Mac is quiet "
-                   "before reading this as a slower build")
-    return detail
-
-
-ff = [(n, R[n]["firstFrameMs"]) for n in relaunches if "firstFrameMs" in R[n]]
-if ff:
-    m = min(v for _, v in ff)
-    check("first frame (process start to first frame, fastest launch)", f"<= {B['firstFrameMs']} ms", f"{m:.0f} ms",
-          m <= B["firstFrameMs"], launch_detail(ff))
-blk = [(n, R[n]["launchMainBlockedMs"]) for n in relaunches if "launchMainBlockedMs" in R[n]]
-if blk:
-    m = min(v for _, v in blk)
-    check("main thread busy before the first frame (fastest launch)", f"<= {B['launchMainBlockedMs']} ms", f"{m:.0f} ms",
-          m <= B["launchMainBlockedMs"], launch_detail(blk))
+    ff, blk = R[mid]["firstFrameMs"], R[mid]["launchMainBlockedMs"]
+    ok = ff <= B["firstFrameMs"]
+    check(f"first frame (process start to first frame, median of {len(timed)} launches)",
+          f"<= {B['firstFrameMs']} ms", f"{ff:.0f} ms", ok, launch_detail(ok))
+    ok = blk <= B["launchMainBlockedMs"]
+    check("main thread busy before the first frame (the same launch)",
+          f"<= {B['launchMainBlockedMs']} ms", f"{blk:.0f} ms", ok, launch_detail(ok))
 
 # Home: no picture changes after it is on screen (board #1496).
 late = {n: R[n].get("homeLatePictures", 0) for n in relaunches}
@@ -161,7 +164,7 @@ print()
 print(f"ios-speed  {open(os.path.join(run, 'commit.txt')).read().strip() if os.path.exists(os.path.join(run, 'commit.txt')) else ''}")
 for name, budget, measured, verdict, det in verdicts:
     print(f"  {verdict}  {name.ljust(w)}  {str(measured):>14}  (budget {budget})")
-    if det and (verdict != "PASS" or "fastest launch" in name):
+    if det and (verdict != "PASS" or name.startswith("first frame (")):
         print(f"          {det}")
 summary = {"run": run, "passed": not failed, "checks": [
     {"check": v[0], "budget": v[1], "measured": v[2], "verdict": v[3], "detail": v[4]} for v in verdicts]}

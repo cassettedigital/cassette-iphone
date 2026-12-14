@@ -36,7 +36,8 @@ below.
    - The second keeps every album on the phone, the way a person's carried albums are.
    - Two more let the covers land.
 5. **Measured launches:**
-   - five relaunches, each judged on what happens to Home after it, and the fastest judged on its first frame;
+   - five relaunches, each judged on what happens to Home after it, and the median one judged on its first frame
+     and its main thread;
    - one launch each that opens Albums, Songs, Artists and Radio and scrolls them.
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
    `~/Library/Caches/cassette-ios-speed/runs/<time>/`:
@@ -49,8 +50,8 @@ below.
 
 | Check | Fails on | Board |
 |---|---|---|
-| First frame | the fastest relaunch's first frame over the budget | #1494 |
-| Main thread busy before the first frame | the fastest relaunch's over the budget | #1494, #1495 |
+| First frame | the median relaunch's first frame over the budget (the middle one of five by first frame) | #1494 |
+| Main thread busy before the first frame | that same relaunch's over the budget | #1494, #1495 |
 | Home pictures that pop in after a relaunch | any Home picture changing once Home is on screen | #1496 |
 | Covers asked of the music server on a relaunch | any cover already on the phone asked again | #1378 |
 | Calls to the bare cassette.digital | any (each one waits on a redirect to www first) | #1493 |
@@ -114,14 +115,17 @@ Every check has failed on purpose at least once, and that is how you know it isn
   - Home pop-ins, covers asked again, bare-domain calls, main-thread decodes and pictures off size: 0,
     since each is a bug when it happens at all.
   - Pop-ins on opening a list: 1, with Albums and Radio held (card #1573).
-- 2026-12-14, the launch checks judge the fastest of five relaunches, not the median of three, against
-  the same budgets (the hostile read):
-  - Why: other work on the Mac only ever adds time to a launch. The median of three failed a fine build
-    whenever the Mac was busy (647 and 370 ms at load 36-52; 569 and 334 in another run of 739c586f,
-    where the fastest of five was 560 and 323). A slow build is slow on every launch: the runs before
-    the fixes had no launch under 619 and 390, so the fastest still fails them.
-  - What it costs: on a quiet Mac the fastest launch sat 6-22 ms under the median, so a regression has
-    to be that much bigger to fail. The budgets did not move.
-  - Each launch's time and the Mac's load when it started are printed beside the verdict. A failure with
-    the load over the Mac's core count says so: run it again on a quiet Mac before reading it as a slower
-    build. It still fails.
+- 2026-12-14, the launch checks judge the median of five relaunches, not of three, against the same
+  budgets, both numbers from the one median launch (the hostile reads):
+  - Why five: the median of three failed fine builds whenever the Mac was busy (647 and 370 ms at load
+    36-52). Five launches make the middle one steadier than three do; a Mac busy through every launch
+    still fails the build, and the verdict then says so.
+  - Why not the fastest: it was tried first and hid a slowdown. A run of 739c586f (597, 570, 569, 560,
+    563 ms) passed at exactly 560 with four launches of five over the budget, and its first frame and
+    main thread numbers came from different launches. The median launch fails it, at 569 and 334.
+  - Two runs before the 12-14 fixes failed on every launch (619-655 and 390-416 ms). The one run of build 15
+    kept (e17eb838) measured 480 and 245 ms, but its Home had 3 cells on screen at the first frame where
+    later builds have 9, so it is not like-for-like and sets no bar.
+  - Each launch's time and the Mac's load when it started are printed beside the verdict. When the
+    median launch fails and its load was over the Mac's core count, the verdict says the Mac was busy:
+    rerun on a quiet Mac. It still fails.
