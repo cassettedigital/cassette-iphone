@@ -444,9 +444,9 @@ enum OneTapPlay {
 
   /// Plays `containable` now: an album from the top, an artist shuffled, a playlist (and
   /// anything else) in order. Does nothing and returns false when nothing of it is on the
-  /// phone. A light haptic marks the start.
+  /// phone. A light haptic marks the start (`haptic`: the car asks without it).
   @discardableResult
-  static func play(_ containable: PlayableContainable) -> Bool {
+  static func play(_ containable: PlayableContainable, haptic: Bool = true) -> Bool {
     let list = playables(of: containable)
     guard !list.isEmpty else { return false }
     let context = PlayContext(containable: containable, index: 0, playables: list)
@@ -455,20 +455,33 @@ enum OneTapPlay {
     } else {
       delegate.player.play(context: context)
     }
-    Haptics.light.vibrate(isHapticsEnabled: delegate.storage.settings.user.isHapticsEnabled)
+    if haptic {
+      Haptics.light.vibrate(isHapticsEnabled: delegate.storage.settings.user.isHapticsEnabled)
+    }
     return true
   }
 
   /// Plays `containable` from `song` when the phone can play it there, else as `play` does.
   /// One Home: Resume picks a record up at the song it was on, on whichever device.
   @discardableResult
-  static func play(_ containable: PlayableContainable, startingAt song: AbstractPlayable?) -> Bool {
+  static func play(
+    _ containable: PlayableContainable,
+    startingAt song: AbstractPlayable?,
+    haptic: Bool = true
+  )
+    -> Bool {
     let list = playables(of: containable)
     guard let song, !(containable is Artist),
           let index = list.firstIndex(where: { $0.id == song.id }), index > 0
-    else { return play(containable) }
-    delegate.player.play(context: PlayContext(containable: containable, index: index, playables: list))
-    Haptics.light.vibrate(isHapticsEnabled: delegate.storage.settings.user.isHapticsEnabled)
+    else { return play(containable, haptic: haptic) }
+    delegate.player.play(context: PlayContext(
+      containable: containable,
+      index: index,
+      playables: list
+    ))
+    if haptic {
+      Haptics.light.vibrate(isHapticsEnabled: delegate.storage.settings.user.isHapticsEnabled)
+    }
     return true
   }
 }

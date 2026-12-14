@@ -179,6 +179,10 @@ public protocol PlayerFacade {
   var currentRadioLive: RadioLiveInfo? { get }
   func setRadioLive(_ info: RadioLiveInfo?, artwork: UIImage?, forStreamUrl streamUrl: String?)
   var contextName: String { get }
+  /// cassette (the hostile read, 2026-12-14): songs added to Up Next since the queue was started,
+  /// and whether each joined it (ResumeSource.Additions, the window's rule). Resume names the queue
+  /// by it while an added song plays.
+  var queueAdditions: ResumeSource.Additions { get }
   var elapsedTime: Double { get }
   var duration: Double { get }
   var isShuffle: Bool { get }
@@ -326,6 +330,9 @@ class PlayerFacadeImpl: PlayerFacade {
   private let backendAudioPlayer: BackendAudioPlayer
   private let musicPlayer: AudioPlayer
   private let userStatistics: UserStatistics
+  /// Songs added to Up Next since the queue was started (ResumeSource.Additions). In memory, as the
+  /// window keeps its own: every start begins it afresh.
+  private(set) var queueAdditions = ResumeSource.Additions()
 
   init(
     playerStatus: PlayerStatusPersistent,
@@ -564,6 +571,7 @@ class PlayerFacadeImpl: PlayerFacade {
   }
 
   func logout(account: Account) {
+    queueAdditions = ResumeSource.Additions()
     if queueHandler.logout(account: account) {
       stop()
     }
@@ -591,13 +599,27 @@ class PlayerFacadeImpl: PlayerFacade {
   }
 
   func insertUserQueue(playables: [AbstractPlayable]) {
+    noteAdded(playables)
     queueHandler.insertUserQueue(playables: playables)
     musicPlayer.notifyPlaylistUpdated()
   }
 
   func appendUserQueue(playables: [AbstractPlayable]) {
+    noteAdded(playables)
     queueHandler.appendUserQueue(playables: playables)
     musicPlayer.notifyPlaylistUpdated()
+  }
+
+  /// Play Next and Add to queue: the songs join the queue when the song on is one of its own (it
+  /// plays from the started queue, or joined it), else the queue has no name until the next start.
+  /// Asked before they go in, against the song on when they were added.
+  private func noteAdded(_ playables: [AbstractPlayable]) {
+    let playing = queueHandler.currentMusicItem?.asSong?.id
+    queueAdditions.add(
+      playables.compactMap { $0.asSong?.id },
+      playing: playing,
+      playingIsStarted: playing != nil && !queueHandler.isUserQueuePlaying
+    )
   }
 
   func insertPodcastQueue(playables: [AbstractPlayable]) {
@@ -643,6 +665,7 @@ class PlayerFacadeImpl: PlayerFacade {
   }
 
   func clearQueues() {
+    queueAdditions = ResumeSource.Additions()
     musicPlayer.stop()
     queueHandler.clearActiveQueue()
     switch playerStatus.playerMode {
@@ -659,6 +682,7 @@ class PlayerFacadeImpl: PlayerFacade {
   }
 
   func play(context: PlayContext) {
+    if context.type == .music { queueAdditions = ResumeSource.Additions() }
     setPlayerModeForContextPlay(context.type)
     if playerMode == .music, playerStatus.isShuffle {
       playerStatus.setShuffle(false)
@@ -676,6 +700,7 @@ class PlayerFacadeImpl: PlayerFacade {
   func playShuffled(context: PlayContext) {
     setPlayerModeForContextPlay(context.type)
     guard !context.playables.isEmpty else { return }
+    if context.type == .music { queueAdditions = ResumeSource.Additions() }
     if playerStatus.isShuffle { playerStatus.setShuffle(false) }
     let shuffleContext = context.getWithShuffledIndex()
     musicPlayer.play(context: shuffleContext)

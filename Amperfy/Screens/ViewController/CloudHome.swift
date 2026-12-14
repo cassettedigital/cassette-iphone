@@ -84,6 +84,9 @@ final class CloudHome: NSObject {
   private(set) var shelves: [Shelf] = []
   /// Moves whenever the rows change.
   private(set) var generation = 0
+  /// What the phone held when the rows were last found (the songs and records on it). Resume's
+  /// card reads the phone's holdings too, so a host keyed on the rows alone can lag behind them.
+  private(set) var heldSignature = ""
 
   /// The rows the phone can fill, in order.
   var drawnRows: [Row] { rows.filter(\.isFilled) }
@@ -176,7 +179,9 @@ final class CloudHome: NSObject {
     }
     let isOnPhone = HomeManager.makeOnPhoneCheck(storage: storage)
     let radios = RadioDial.radios(for: account, storage: storage)
-    let signature = "\(store.revision)|\(isOnPhone.owned?.trackIds.count ?? -1)|\(isOnPhone.owned?.albumIds.count ?? -1)|\(radios.count)"
+    heldSignature =
+      "\(isOnPhone.owned?.trackIds.count ?? -1)|\(isOnPhone.owned?.albumIds.count ?? -1)"
+    let signature = "\(store.revision)|\(heldSignature)|\(radios.count)"
     if signature != foundFrom || found == nil {
       found = find(answer, isOnPhone: isOnPhone, radios: radios)
       foundFrom = signature

@@ -183,7 +183,8 @@ final class ResumeSourceTest: XCTestCase {
       XCTFail("no \(signature)", file: file, line: line)
       return ""
     }
-    guard let open = text[start.upperBound...].firstIndex(of: "{") else { return "" }
+    // from the signature's own start, so a signature that ends in its opening brace reads its body
+    guard let open = text[start.lowerBound...].firstIndex(of: "{") else { return "" }
     var depth = 0
     var index = open
     while index < text.endIndex {
@@ -287,9 +288,118 @@ final class ResumeSourceTest: XCTestCase {
     XCTAssertFalse(vc.contains("reachMix("), "a mix is looked up in the reaching row alone")
     let home = try source(of: "Amperfy/Screens/ViewController/HomeManager.swift")
     XCTAssertTrue(body(of: "var everyMix: [MadeForYouMix]", in: home).contains("madeForYouMixes"))
-    // the card shows the mix and its key plays it
-    XCTAssertTrue(vc.contains("cell.display(mix: mix, coverPaths: MoodDoorRow.coverPaths(of: mix))"))
-    XCTAssertTrue(vc.contains("MoodDoorRow.play(mix)"))
+    // the card shows the mix and its key plays it, by Resume's one play (ResumePlay)
+    XCTAssertTrue(
+      vc
+        .contains("cell.display(mix: mix, coverPaths: MoodDoorRow.coverPaths(of: mix))")
+    )
+    XCTAssertTrue(vc.contains("ResumePlay.play(.mix(mix)"))
+  }
+
+  // MARK: The hostile read (2026-12-14)
+
+  /// Resume plays by one rule on the phone and in the car, for a mix and a record: the song on picks up
+  /// where it is when the card holds it, anything else starts the card. The car's tile started a mix
+  /// over from its first song (and a record from the top) while the phone's card picked up mid-song.
+  func testThePhoneAndTheCarResumeByOneRule() throws {
+    let home = try source(of: "Amperfy/Screens/ViewController/HomeManager.swift")
+    let play = body(of: "_ card: Card,", in: home)
+    XCTAssertTrue(play.contains("songOn(in: card"), "Resume's play doesn't ask for the song on")
+    XCTAssertTrue(
+      play.contains("player.seek(toSecond:"),
+      "Resume's play doesn't pick the song up where it was"
+    )
+    XCTAssertTrue(
+      play.contains("MoodDoorRow.play(mix") && play
+        .contains("OneTapPlay.play(container")
+    )
+    let songOn = body(of: "static func songOn(in card: Card", in: home)
+    XCTAssertTrue(
+      songOn.contains("player.contextName == mix.title"),
+      "a mix's song is found outside its queue"
+    )
+    XCTAssertTrue(
+      songOn.contains("queueAdditions.namingSong("),
+      "a song added to the queue isn't the card's"
+    )
+
+    let vc = try source(of: "Amperfy/Screens/ViewController/HomeVC.swift")
+    XCTAssertTrue(
+      vc.contains("ResumePlay.play(.mix(mix)"),
+      "the phone's card plays a mix by a rule of its own"
+    )
+    XCTAssertEqual(
+      vc.components(separatedBy: "ResumePlay.play(").count,
+      3,
+      "the phone's card plays a record by a rule of its own"
+    )
+    XCTAssertTrue(vc.contains(".container(containable, startingAt: sharedHome.resumeStartSong)"))
+
+    let car = try source(of: "Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    let tap = body(
+      of: "row.listImageRowHandler = { [weak self] item, index, completion in",
+      in: car
+    )
+    let resumeTap = try XCTUnwrap(
+      tap.range(of: "section == .resume"),
+      "the car's Resume tile plays like any other tile"
+    )
+    let mixTap = try XCTUnwrap(tap.range(of: "playCarMix(mixID"))
+    XCTAssertLessThan(
+      resumeTap.lowerBound,
+      mixTap.lowerBound,
+      "the car's Resume tile on a mix starts it from its first song"
+    )
+    XCTAssertTrue(body(of: "private func playCarResume(", in: car).contains("ResumePlay.play("))
+    XCTAssertTrue(body(of: "private func carResume(", in: car).contains("section: .resume"))
+  }
+
+  /// Songs added to Up Next are noted where the player takes them, and every start begins afresh;
+  /// both Resume paths and the car read them (QueueAdditionsTest holds the rule itself).
+  func testSongsAddedToTheQueueAreNotedAndRead() throws {
+    let facade = try source(of: "AmperfyKit/Player/PlayerFacade.swift")
+    for add in [
+      "func insertUserQueue(playables: [AbstractPlayable]) {",
+      "func appendUserQueue(playables: [AbstractPlayable]) {",
+    ] {
+      XCTAssertTrue(body(of: add, in: facade).contains("noteAdded("), "\(add) isn't noted")
+    }
+    for start in [
+      "func play(context: PlayContext) {", "func playShuffled(context: PlayContext) {",
+      "func clearQueues() {", "func logout(account: Account) {",
+    ] {
+      XCTAssertTrue(
+        body(of: start, in: facade).contains("queueAdditions = ResumeSource.Additions()"),
+        "\(start) keeps the last queue's additions"
+      )
+    }
+    let home = try source(of: "Amperfy/Screens/ViewController/HomeManager.swift")
+    XCTAssertTrue(
+      body(of: "func queueSource(of song: Song)", in: home)
+        .contains("additions: player.queueAdditions")
+    )
+    let car = try source(of: "Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    XCTAssertTrue(
+      body(of: "private func carResume(", in: car)
+        .contains("additions: player.queueAdditions")
+    )
+  }
+
+  /// The car's Resume tile is worked out again whenever anything it reads changes: the song on, the
+  /// started song an added song is named by, and what the phone holds.
+  func testTheCarsResumeTileKeyHoldsWhatItReads() throws {
+    let car = try source(of: "Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    let resume = body(of: "private func carResume(", in: car)
+    for part in [
+      "song: song.id",
+      "namedBy: player.queueAdditions.namingSong(",
+      "held: cloudHome.heldSignature",
+    ] {
+      XCTAssertTrue(
+        resume.contains(part),
+        "the car's Resume tile isn't worked out again when \(part) changes"
+      )
+    }
   }
 
   /// The card says what it resumes: "Resume Lately", no artist line, the mix's own picture.

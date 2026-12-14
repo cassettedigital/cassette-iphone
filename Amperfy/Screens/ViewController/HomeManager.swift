@@ -68,6 +68,78 @@ struct ShelfScore {
   var newestAdded: Date? // max song.addedDate → recency-of-addition (backfill)
 }
 
+// MARK: - ResumePlay
+
+/// Resume's one play, for the phone's card and the car's tile, a mix or a record (the hostile read,
+/// 2026-12-14): the song on picks up where it is when the card holds it, and anything else starts
+/// the card. The car's tile started a mix over from its first song and a record from the top while
+/// the phone's card picked up mid-song.
+@MainActor
+enum ResumePlay {
+  /// What a Resume card or tile plays.
+  enum Card {
+    /// A made-for-you mix its queue was started from.
+    case mix(HomeManager.MadeForYouMix)
+    /// A record, a playlist or an artist, started at `startingAt` when it doesn't hold the song on
+    /// (One Home: the song it was on on another device).
+    case container(PlayableContainable, startingAt: AbstractPlayable?)
+  }
+
+  /// The song on, when the card holds it: one of the mix's songs while the mix's queue plays (the
+  /// mix's own page asks the same, MixDetailVC), a song of the record, the playlist or the artist,
+  /// or a song added to Up Next that joined the card's queue (ResumeSource.Additions). Nil for a
+  /// station, a podcast or nothing on.
+  static func songOn(in card: Card, player: PlayerFacade, storage: PersistentStorage) -> Song? {
+    guard player.playerMode == .music,
+          let song = player.currentMusicItem?.asSong else { return nil }
+    let naming = player.queueAdditions.namingSong(for: song.id)
+    switch card {
+    case let .mix(mix):
+      guard player.contextName == mix.title, let naming,
+            mix.songs.contains(where: { $0.id == naming })
+      else { return nil }
+      return song
+    case let .container(container, _):
+      if HomeManager.song(song, belongsTo: container) { return song }
+      // a song added to Up Next while the card's record, playlist or artist played
+      guard let naming, naming != song.id, let account = song.account,
+            let started = storage.main.library.getSong(for: account, id: naming),
+            HomeManager.song(started, belongsTo: container)
+      else { return nil }
+      return song
+    }
+  }
+
+  /// Plays the card: the song on picks up at its place when the card holds it (Patch 110: the player
+  /// restores its queue at launch, and the saved place is sought explicitly, so only Resume resumes
+  /// mid-song), else the card starts with the songs on this phone. False when nothing of the card is
+  /// on the phone, so nothing plays. `haptic`: the light tap a start gives on the phone (not the car).
+  @discardableResult
+  static func play(
+    _ card: Card,
+    player: PlayerFacade,
+    storage: PersistentStorage,
+    haptic: Bool = true
+  )
+    -> Bool {
+    if let song = songOn(in: card, player: player, storage: storage) {
+      // already playing (a car tile tapped while it plays): carry on where it is
+      guard !player.isPlaying else { return true }
+      player.play()
+      if song.playProgress > 0 {
+        player.seek(toSecond: Double(song.playProgress))
+      }
+      return true
+    }
+    switch card {
+    case let .mix(mix):
+      return MoodDoorRow.play(mix, haptic: haptic)
+    case let .container(container, start):
+      return OneTapPlay.play(container, startingAt: start, haptic: haptic)
+    }
+  }
+}
+
 // MARK: - HomeManager
 
 /// cassette Patch 042: drives the four-shelf Cassette home IA
@@ -808,6 +880,14 @@ class HomeManager: NSObject {
     /// A playlist, the record or the artist the queue was started from (`isNamed`), or, when
     /// nothing names the queue, the song's album (Resume's old rule).
     case container(PlayableContainable, isNamed: Bool)
+
+    /// Something names the queue: a mix, a playlist, the record or the artist.
+    var isNamed: Bool {
+      switch self {
+      case .mix: return true
+      case let .container(_, isNamed): return isNamed
+      }
+    }
   }
 
   /// Every made-for-you mix the phone holds: the made-for-you row's, the reaching row's
@@ -831,15 +911,15 @@ class HomeManager: NSObject {
     Self.queueSource(
       of: song,
       contextName: player.contextName,
+      additions: player.queueAdditions,
       mixes: everyMix,
       storage: storage,
       account: account
     )
   }
 
-  /// The same, for a host that holds no Home of its own (the car): the player's name for the queue
-  /// and the made-for-you mixes it can name.
-  static func queueSource(
+  /// The queue's source named by `song`'s own place in it.
+  private static func queueSource(
     of song: Song,
     contextName: String,
     mixes: [MadeForYouMix],
@@ -883,6 +963,44 @@ class HomeManager: NSObject {
       break
     }
     return song.album.map { .container($0, isNamed: false) }
+  }
+
+  /// The same, for a host that holds no Home of its own (the car): the player's name for the queue,
+  /// the songs added to it since it started and the made-for-you mixes it can name.
+  ///
+  /// A song added to Up Next while the queue played (Play Next, Add to queue) is named by the started
+  /// song it joined through, so a mix playing a song added to it is still the mix; songs added with
+  /// nothing on, or with a song on that wasn't the queue's, leave it with no name (ResumeSource.Additions).
+  static func queueSource(
+    of song: Song,
+    contextName: String,
+    additions: ResumeSource.Additions,
+    mixes: [MadeForYouMix],
+    storage: PersistentStorage,
+    account: Account
+  )
+    -> QueueSource? {
+    guard let namingID = additions.namingSong(for: song.id) else {
+      return song.album.map { .container($0, isNamed: false) }
+    }
+    if namingID != song.id, let started = storage.main.library.getSong(for: account, id: namingID),
+       let named = queueSource(
+         of: started,
+         contextName: contextName,
+         mixes: mixes,
+         storage: storage,
+         account: account
+       ),
+       named.isNamed {
+      return named
+    }
+    return queueSource(
+      of: song,
+      contextName: contextName,
+      mixes: mixes,
+      storage: storage,
+      account: account
+    )
   }
 
   /// Resume's card for a mix: its id, and a record of it for the art the card's wash falls

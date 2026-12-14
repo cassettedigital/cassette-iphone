@@ -16,6 +16,9 @@
 //   4. else, when the queue has no honest name (Saved songs, All music, Siri, songs from all
 //      over), the song's album, as Resume always did.
 //
+//  Songs added to Up Next while the queue plays join it (`Additions`, the window's rule): the
+//  queue is named by the started song they joined through.
+//
 //  A station is not asked: the card stays on the last record (the founder, 2026-10-31).
 //  Pure, so it is tested without Core Data or the player. `card` then decides what the card shows
 //  against what the row already holds; the car's Resume tile asks it too.
@@ -116,6 +119,55 @@ public enum ResumeSource: Equatable, Sendable {
       return .artist(id: id)
     }
     return .songAlbum
+  }
+
+  // MARK: Songs added to Up Next
+
+  /// Songs added to Up Next (Play Next, Add to queue) since the queue was started, by the window's
+  /// rule (desk/queue-source.ts, `afterAdding`): songs added while the song on is one of the queue's
+  /// join that queue, and its name holds while they play; songs added with nothing on, or with a
+  /// song on that isn't the queue's, leave the queue with no name until the next start. A Play Next
+  /// song added while a mix plays used to name its own record on Resume while it played, then the
+  /// mix again (the hostile read, 2026-12-14). The player keeps one, in memory, as the window does,
+  /// and starts it afresh with every queue it starts.
+  public struct Additions: Equatable, Sendable {
+    /// Each song that joined the queue, by the started song it joined through (a song added while
+    /// a joined song played joins through that song's own).
+    public private(set) var joined: [String: String] = [:]
+    /// Songs were added with nothing on, or with a song on that wasn't the queue's.
+    public private(set) var isNameless = false
+
+    public init() {}
+
+    /// After `songs` (song ids) were added to Up Next with `playing` on. `playingIsStarted`: the
+    /// song on is one of the songs the queue was started with (it plays from the started queue,
+    /// not from what was added).
+    public mutating func add(_ songs: [String], playing: String?, playingIsStarted: Bool) {
+      guard !songs.isEmpty, !isNameless else { return }
+      guard let playing, !playing.isEmpty else {
+        isNameless = true
+        return
+      }
+      let through: String
+      if let joinedThrough = joined[playing] {
+        through = joinedThrough
+      } else if playingIsStarted {
+        through = playing
+      } else {
+        isNameless = true
+        return
+      }
+      for id in songs where !id.isEmpty && id != through && joined[id] == nil {
+        joined[id] = through
+      }
+    }
+
+    /// The song whose place in the queue names it while `songID` plays: the song itself, the
+    /// started song it joined through, or nil when the queue has no name.
+    public func namingSong(for songID: String) -> String? {
+      if isNameless { return nil }
+      return joined[songID] ?? songID
+    }
   }
 
   // MARK: The card

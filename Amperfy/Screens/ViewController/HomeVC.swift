@@ -697,18 +697,11 @@ final class HomeVC: UICollectionViewController {
         if let mixID = item.mixID, let mix = sharedHome.mix(id: mixID) {
           cell.display(mix: mix, coverPaths: MoodDoorRow.coverPaths(of: mix))
           cell.setChecking(isCheckingForUpdates)
-          cell.isCurrentRecord = { [weak self] in self?.currentSong(in: mix) != nil }
+          cell.isCurrentRecord = { [weak self] in self?.resumeSongOn(.mix(mix)) != nil }
+          // ResumePlay: the song on picks up where it is when it is the mix's, else the mix starts
           cell.onPlayTapped = { [weak self] in
             guard let self else { return }
-            let player = appDelegate.player
-            if player.playerMode == .music, let resumeTrack = currentSong(in: mix) {
-              player.play()
-              if resumeTrack.playProgress > 0 {
-                player.seek(toSecond: Double(resumeTrack.playProgress))
-              }
-            } else {
-              MoodDoorRow.play(mix)
-            }
+            ResumePlay.play(.mix(mix), player: appDelegate.player, storage: appDelegate.storage)
           }
           return cell
         }
@@ -719,33 +712,20 @@ final class HomeVC: UICollectionViewController {
         cell.setChecking(isCheckingForUpdates)
         // the card shows its record playing (a pause disc, the wash's light up, the progress line)
         // while the player's song belongs to it
-        cell.isCurrentRecord = { [weak self] in self?.currentSong(in: containable) != nil }
+        cell.isCurrentRecord = { [weak self] in
+          self?.resumeSongOn(.container(containable, startingAt: nil)) != nil
+        }
         cell.onPlayTapped = { [weak self] in
           guard let self else { return }
-          // Patch 110 (2b): resume the persisted queue at its last position
-          // instead of restarting the container from track 0. The player
-          // restores its queue + musicIndex on launch; play() resumes that
-          // current track and we seek it to its saved playProgress (the
-          // backend defers the seek until the item is ready). The seek is done
-          // explicitly here so ONLY the Resume card resumes mid-track - the
-          // global isPlayerSongPlaybackResumeEnabled setting is left untouched.
-          //
-          // phone-taste: the card plays what it shows. It resumes mid-track ONLY when
-          // the player's current song belongs to the card's record (the same album, a
-          // song in the playlist, a song by the artist). Anything else, a radio
-          // station or a podcast included, plays the card's record from the top, with
-          // only the songs on this phone.
-          let player = appDelegate.player
-          if player.playerMode == .music, let resumeTrack = currentSong(in: containable) {
-            player.play()
-            if resumeTrack.playProgress > 0 {
-              player.seek(toSecond: Double(resumeTrack.playProgress))
-            }
-          } else {
-            // One Home: a record last played on another device picks up at the song it
-            // was on there.
-            OneTapPlay.play(containable, startingAt: sharedHome.resumeStartSong)
-          }
+          // Patch 110 (2b): resume the persisted queue at its last position instead of restarting
+          // the container from track 0, only when the player's song belongs to the card's record;
+          // anything else plays the card's record, with only the songs on this phone (ResumePlay).
+          // One Home: a record last played on another device picks up at the song it was on there.
+          ResumePlay.play(
+            .container(containable, startingAt: sharedHome.resumeStartSong),
+            player: appDelegate.player,
+            storage: appDelegate.storage
+          )
         }
         return cell
       }
@@ -931,24 +911,10 @@ final class HomeVC: UICollectionViewController {
 
   // MARK: - Resume
 
-  /// The player's current song when it belongs to `container`: the same album, a song in
-  /// the playlist, or a song by the artist (its own artist or its album's). Asked once,
-  /// when the Resume disc is tapped. The card's second line comes from HomeManager.
-  private func currentSong(in container: PlayableContainable) -> Song? {
-    guard let song = appDelegate.player.currentMusicItem?.asSong,
-          HomeManager.song(song, belongsTo: container)
-    else { return nil }
-    return song
-  }
-
-  /// The player's current song when the player is on this mix: its queue carries the mix's
-  /// title and the song is one of the mix's (the mix's own page asks the same, MixDetailVC).
-  private func currentSong(in mix: HomeManager.MadeForYouMix) -> Song? {
-    let player = appDelegate.player
-    guard player.contextName == mix.title, let song = player.currentMusicItem?.asSong,
-          mix.songs.contains(where: { $0.id == song.id })
-    else { return nil }
-    return song
+  /// The player's song on when the Resume card holds it (ResumePlay's one rule, the car's too):
+  /// the card shows it playing, and its key picks it up.
+  private func resumeSongOn(_ card: ResumePlay.Card) -> Song? {
+    ResumePlay.songOn(in: card, player: appDelegate.player, storage: appDelegate.storage)
   }
 
   /// cassette Patch 042: returns the handler that fires when the

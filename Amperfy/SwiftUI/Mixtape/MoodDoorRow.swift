@@ -85,12 +85,16 @@ struct MoodDoorRow: View {
 
   /// Plays the playlist the tile shows, checked against the phone at the tap (HomeManager
   /// keeps it between recomputes, and music can leave the phone in between), by
-  /// OneTapPlay's rule.
-  static func play(_ mix: HomeManager.MadeForYouMix) {
+  /// OneTapPlay's rule. False when none of it is on the phone. The car asks without the haptic.
+  @discardableResult
+  static func play(_ mix: HomeManager.MadeForYouMix, haptic: Bool = true) -> Bool {
     let songs = OneTapPlay.playables(mix.songs)
-    guard !songs.isEmpty else { return }
+    guard !songs.isEmpty else { return false }
     app.player.play(context: PlayContext(name: mix.title, playables: songs))
-    Haptics.light.vibrate(isHapticsEnabled: app.storage.settings.user.isHapticsEnabled)
+    if haptic {
+      Haptics.light.vibrate(isHapticsEnabled: app.storage.settings.user.isHapticsEnabled)
+    }
+    return true
   }
 }
 

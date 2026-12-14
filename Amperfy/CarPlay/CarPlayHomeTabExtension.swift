@@ -63,27 +63,43 @@ extension CarPlaySceneDelegate {
   /// A mood mix's drawn cover is decoded this large for the car (its biggest slot at 3x).
   private static let drawnCoverPixels = 480
 
-  /// The items a CarPlay Home row shows. On Repeat carries Resume's record first.
+  /// The items a CarPlay Home row shows. On Repeat carries Resume's record first, as a `.resume`
+  /// item, so its tap resumes (ResumePlay) where the row's other tiles start their records.
   private func carPlayItems(_ section: HomeSection) -> [HomeItem]? {
     guard let cloudHome else { return nil }
     func items(_ source: HomeSection) -> [HomeItem] {
+      let tileSection = source == .resume ? HomeSection.resume : section
       guard let row = cloudHome.row(source) else { return [] }
       if source == .reach, let shelf = row.shelf {
         guard CloudHome.isDrawable(shelf) else { return [] }
         var tiles = [HomeItem]()
-        if !shelf.isDeepDive, let mix = shelf.mix, let art = mix.leadAlbums.first ?? shelf.albums.first {
-          tiles.append(HomeItem(section: section, stableID: "mix-\(mix.id)", playableContainable: art, mixID: mix.id))
+        if !shelf.isDeepDive, let mix = shelf.mix,
+           let art = mix.leadAlbums.first ?? shelf.albums.first {
+          tiles.append(HomeItem(
+            section: tileSection,
+            stableID: "mix-\(mix.id)",
+            playableContainable: art,
+            mixID: mix.id
+          ))
         }
         return tiles + shelf.albums.prefix(shelf.isDeepDive ? 1 : 12).map {
-          HomeItem(section: section, stableID: HomeManager.stableID(for: $0), playableContainable: $0)
+          HomeItem(
+            section: tileSection,
+            stableID: HomeManager.stableID(for: $0),
+            playableContainable: $0
+          )
         }
       }
       return row.items.map {
-        HomeItem(section: section, stableID: HomeManager.stableID(for: $0), playableContainable: $0)
+        HomeItem(
+          section: tileSection,
+          stableID: HomeManager.stableID(for: $0),
+          playableContainable: $0
+        )
       }
     }
     guard section == .onRepeat else { return items(section) }
-    let resume = carResume(items(.resume), section: section)
+    let resume = carResume(items(.resume))
     let shown = Set(resume.map(\.stableID))
     return resume + items(.onRepeat).filter { !shown.contains($0.stableID) }
   }
@@ -92,18 +108,26 @@ extension CarPlaySceneDelegate {
   /// rule (`HomeManager.queueSource`, then `HomeManager.resumeCard`): a mix, a playlist, the record
   /// or the artist, never the song's album while a mix or a playlist plays (BUG-1382). The cloud's
   /// row holds the playing song's album, so it is only where the rule starts. Worked out once per
-  /// change of the rows, the song or the queue's name.
-  private func carResume(_ row: [HomeItem], section: HomeSection) -> [HomeItem] {
+  /// change of what the answer reads (`resumeTileKey`).
+  private func carResume(_ row: [HomeItem]) -> [HomeItem] {
     let player = appDelegate.player
     guard let cloudHome, let shown = row.first, let account = activeAccount,
           let playing = player.currentlyPlaying, !playing.isRadio, let song = playing.asSong
     else { return row }
-    let from = "\(cloudHome.generation)|\(shown.stableID)|\(song.id)|\(player.contextName)"
+    let from = Self.resumeTileKey(
+      rows: cloudHome.generation,
+      shown: shown.stableID,
+      song: song.id,
+      queue: player.contextName,
+      namedBy: player.queueAdditions.namingSong(for: song.id),
+      held: cloudHome.heldSignature
+    )
     if let tile = session.resumeTile, tile.from == from { return tile.items }
     var items = row
     if let source = HomeManager.queueSource(
       of: song,
       contextName: player.contextName,
+      additions: player.queueAdditions,
       mixes: cloudHome.everyMix,
       storage: appDelegate.storage,
       account: account
@@ -115,7 +139,7 @@ extension CarPlaySceneDelegate {
         isOnPhone: HomeManager.makeOnPhoneCheck(storage: appDelegate.storage)
       ) {
       items = [HomeItem(
-        section: section,
+        section: .resume,
         stableID: card.stableID,
         playableContainable: card.playableContainable,
         mixID: card.mixID
@@ -123,6 +147,52 @@ extension CarPlaySceneDelegate {
     }
     session.resumeTile = (from, items)
     return items
+  }
+
+  /// What Resume's tile is worked out from: Home's rows, the row's card, the song on, the queue's
+  /// name, the started song an added song is named by (or none, when the queue lost its name), and
+  /// what the phone holds. Any of them changing works the tile out again; the phone's holdings were
+  /// missing, so a playlist or record arriving on the phone could leave the tile a song behind.
+  static func resumeTileKey(
+    rows: Int,
+    shown: String,
+    song: String,
+    queue: String,
+    namedBy: String?,
+    held: String
+  )
+    -> String {
+    [String(rows), shown, song, queue, namedBy ?? "(no name)", held].joined(separator: "|")
+  }
+
+  /// Resume's tile tapped: it picks up the song on when the tile holds it, else starts its mix or
+  /// record, by the phone's own Resume rule (ResumePlay), then shows Now Playing. A mix with nothing
+  /// on the phone says so.
+  private func playCarResume(_ item: HomeItem, completion: @escaping () -> ()) {
+    let card: ResumePlay.Card
+    if let mixID = item.mixID {
+      guard let mix = carMix(mixID) else { completion(); return }
+      card = .mix(mix)
+    } else {
+      // the cloud's own card picks a record up at the song it was on, on whichever device
+      let row = cloudHome?.row(.resume)
+      let isCloudCard = row?.items.first.map(HomeManager.stableID(for:)) == item.stableID
+      card = .container(item.playableContainable, startingAt: isCloudCard ? row?.song : nil)
+    }
+    guard ResumePlay.play(
+      card,
+      player: appDelegate.player,
+      storage: appDelegate.storage,
+      haptic: false
+    ) else {
+      if case let .mix(mix) = card {
+        presentCarAlert("\(mix.title) has nothing on this phone right now", completion: completion)
+      } else {
+        completion()
+      }
+      return
+    }
+    displayNowPlaying { completion() }
   }
 
   /// A row's name as the car shows it: the cloud's two voices in one line, in title case
@@ -306,8 +376,17 @@ extension CarPlaySceneDelegate {
       let renderedItems = session.homeRowData[section] ?? []
       guard index >= 0, index < renderedItems.count else { completion(); return }
       let tappedID = renderedItems[index].stableID
-      // One Home: Nostalgia's mix among the reaching row's records, or the mix Resume names, plays
-      // as a playlist.
+      // Resume's tile resumes, a mix or a record, as the phone's card does (ResumePlay).
+      if renderedItems[index].section == .resume {
+        let liveItem = carPlayItems(section)?
+          .first { $0.section == .resume && $0.stableID == tappedID }
+        let tapped = liveItem ?? renderedItems[index]
+        Task { @MainActor in
+          self.playCarResume(tapped, completion: completion)
+        }
+        return
+      }
+      // One Home: Nostalgia's mix among the reaching row's records plays as a playlist.
       if let mixID = renderedItems[index].mixID {
         Task { @MainActor in
           self.playCarMix(mixID, completion: completion)
