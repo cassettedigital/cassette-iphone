@@ -589,14 +589,17 @@ final class ResumeCardCell: BasicCollectionCell {
     case image(UIImage, key: String)
     case none
 
+    @MainActor
     var key: String {
       switch self {
       // The foundation's cover key (the path plus the file's date): a cover replaced at the
-      // same path lights the card again, in the colour every other surface reads.
-      case let .file(path): return CoverTint.cacheKey(forCoverPath: path)
+      // same path lights the card again, in the colour every other surface reads. Read once per
+      // cover until a picture lands (CoverFileMemo), not on every configure.
+      case let .file(path): return CoverFileMemo.tintKey(forCoverPath: path)
       case let .playlist(_, key): return key
       case let .mosaic(paths):
-        return "mosaic:" + paths.map { CoverTint.cacheKey(forCoverPath: $0) }.joined(separator: "|")
+        return "mosaic:" + paths.map { CoverFileMemo.tintKey(forCoverPath: $0) }
+          .joined(separator: "|")
       case let .image(_, key): return key
       case .none: return "none"
       }

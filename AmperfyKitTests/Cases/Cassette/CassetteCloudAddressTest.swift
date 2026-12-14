@@ -48,6 +48,30 @@ enum AppSource {
     }
     return hits
   }
+
+  /// A file's text, by its path from the repository folder.
+  static func text(_ path: String) throws -> String {
+    try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+  }
+
+  /// The body of the first function whose declaration contains `signature`, from its opening brace to the
+  /// matching closing one; nil when there is none.
+  static func body(of signature: String, in text: String) -> String? {
+    guard let start = text.range(of: signature),
+          // from the signature's own start, so a signature that ends in its opening brace reads its body
+          let open = text[start.lowerBound...].firstIndex(of: "{") else { return nil }
+    var depth = 0
+    var index = open
+    while index < text.endIndex {
+      if text[index] == "{" { depth += 1 }
+      if text[index] == "}" {
+        depth -= 1
+        if depth == 0 { return String(text[open ... index]) }
+      }
+      index = text.index(after: index)
+    }
+    return String(text[open...])
+  }
 }
 
 // MARK: - CassetteCloudAddressTest
@@ -68,5 +92,27 @@ final class CassetteCloudAddressTest: XCTestCase {
   func testNoAddressOnTheBareDomain() throws {
     let hits = try AppSource.offenders(matching: #"https?://cassette\.digital"#)
     XCTAssertEqual(hits, [], "ask the cloud through CassetteCloud (www): the bare domain redirects every call first")
+  }
+
+  /// The mood mixes' covers are named without the host (MixCoverFiles), so the move to www doesn't fetch
+  /// every one again, and the folder the old names were kept in is removed (the hostile read, 2026-12-14).
+  func testMixCoversAreNotNamedByTheirHost() throws {
+    let row = try AppSource.text("Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift")
+    let file = try XCTUnwrap(
+      AppSource.body(of: "private static func fileURL(for address: URL)", in: row),
+      "MixCoverCache names its files some other way"
+    )
+    XCTAssertFalse(
+      file.contains("absoluteString.utf8"),
+      "a cover's file is named by its whole address, host and all"
+    )
+    XCTAssertTrue(
+      file.contains("MixCoverFiles.name(for: address)"),
+      "a cover's file isn't named by MixCoverFiles"
+    )
+    XCTAssertTrue(
+      row.contains("MixCoverFiles.removeLegacy("),
+      "build 15's covers are left on the phone, unused"
+    )
   }
 }

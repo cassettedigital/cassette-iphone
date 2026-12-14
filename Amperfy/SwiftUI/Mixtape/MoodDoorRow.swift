@@ -21,7 +21,6 @@
 //
 
 import AmperfyKit
-import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -69,17 +68,22 @@ struct MoodDoorRow: View {
     UIApplication.shared.delegate as! AppDelegate
   }
 
-  /// The playlist's lead albums' covers that are on disk, in mix order.
+  /// The playlist's lead albums' covers that are on disk, in mix order. Worked out once per mix and
+  /// its covers, not on every draw (CoverFileMemo), and again once a picture lands.
   static func coverPaths(of mix: HomeManager.MadeForYouMix) -> [String] {
     let settings = app.storage.settings.accounts
-    var seen = Set<String>()
-    return mix.leadAlbums.compactMap { album -> String? in
-      let preference = settings.getSetting(album.account?.info).read.artworkDisplayPreference
-      guard let path = album.imagePath(setting: preference),
-            FileManager.default.fileExists(atPath: path),
-            seen.insert(path).inserted
-      else { return nil }
-      return path
+    let preferences = mix.leadAlbums
+      .map { settings.getSetting($0.account?.info).read.artworkDisplayPreference }
+    let key = ([mix.id] + zip(mix.leadAlbums, preferences).map { "\($0.id)@\($1.rawValue)" })
+      .joined(separator: "|")
+    return CoverFileMemo.paths(key) {
+      var seen = Set<String>()
+      return zip(mix.leadAlbums, preferences).compactMap { album, preference -> String? in
+        // imagePath answers only for a cover on disk
+        guard let path = album.imagePath(setting: preference),
+              seen.insert(path).inserted else { return nil }
+        return path
+      }
     }
   }
 
@@ -337,9 +341,10 @@ enum MixCoverCache {
     AmbientSourceDecoder.thumbnail(contentsOfFile: LaunchPictures.resolve(entry.source), maxPixelSize: entry.maxPixel)
   }
 
-  /// Notes a cover drawn while the launch is on its first screen.
+  /// Notes a cover drawn while the launch is on its first screen. Asked first, so a cover drawn after
+  /// the launch (every memory hit from then on) does no file work on the main thread.
   private static func noteShown(_ address: URL) {
-    guard let file = fileURL(for: address) else { return }
+    guard LaunchPictures.shared.isNoting, let file = fileURL(for: address) else { return }
     LaunchPictures.shared.note(.init(
       kind: launchKind, maxPixel: pixels(of: address), id: address.absoluteString,
       source: LaunchPictures.portable(file.path)
@@ -352,8 +357,36 @@ enum MixCoverCache {
     return FileManager.default.fileExists(atPath: file.path)
   }
 
+  private static var diskReads = [String: Task<UIImage?, Never>]()
+
+  /// The cover from this phone's disk, decoded off the main thread into memory at the size its
+  /// address asks (the one decode the phone's tile draws too); nil when it is not on disk. Never
+  /// touches the network: CarPlay draws only what is here, and asks this (board #1574).
+  static func fromDisk(_ address: URL) async -> UIImage? {
+    if let hit = cached(address) { return hit }
+    let key = address.absoluteString
+    if let running = diskReads[key] { return await running.value }
+    guard let file = fileURL(for: address) else { return nil }
+    let path = file.path
+    let size = pixels(of: address)
+    let task = Task<UIImage?, Never> {
+      await Task.detached(priority: .userInitiated) { () -> UIImage? in
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        return AmbientSourceDecoder.thumbnail(contentsOfFile: path, maxPixelSize: size)
+      }.value
+    }
+    diskReads[key] = task
+    let image = await task.value
+    diskReads[key] = nil
+    if let image {
+      memory.keep(image, forKey: key)
+      noteShown(address)
+    }
+    return image
+  }
+
   /// The cover from disk, decoded now at `maxPixelSize`, for a surface that needs a picture
-  /// up front (CarPlay). Never touches the network.
+  /// up front (the mix page's word-art fallback, card #1574). Never touches the network.
   static func diskImage(_ address: URL, maxPixelSize: Int) -> UIImage? {
     guard let file = fileURL(for: address), FileManager.default.fileExists(atPath: file.path) else {
       return nil
@@ -456,15 +489,87 @@ enum MixCoverCache {
     return Date().timeIntervalSince(modified) > freshFor
   }
 
-  private static func fileURL(for address: URL) -> URL? {
-    guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+  /// The folder the covers are kept in, made once a process; the folder build 15 kept them in, under
+  /// names that carried the host, is removed then too, off the main thread (MixCoverFiles).
+  private static let folder: URL? = {
+    guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    else {
       return nil
     }
-    let dir = caches.appendingPathComponent("cassette-mix-covers", isDirectory: true)
+    let dir = caches.appendingPathComponent(MixCoverFiles.folderName, isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let digest = SHA256.hash(data: Data(address.absoluteString.utf8))
-    let name = digest.map { String(format: "%02x", $0) }.joined()
-    return dir.appendingPathComponent(name + ".jpg")
+    Task.detached(priority: .background) { MixCoverFiles.removeLegacy(inCaches: caches) }
+    return dir
+  }()
+
+  /// Each address's file, worked out once (a hash per address, not per draw).
+  private static var files = [String: URL]()
+
+  /// A cover's file, named by its path and query alone, so a move of the cloud's host finds the
+  /// covers already on the phone (MixCoverFiles).
+  private static func fileURL(for address: URL) -> URL? {
+    let key = address.absoluteString
+    if let known = files[key] { return known }
+    guard let folder else { return nil }
+    let file = folder.appendingPathComponent(MixCoverFiles.name(for: address))
+    if files.count > 256 { files.removeAll() }
+    files[key] = file
+    return file
+  }
+}
+
+// MARK: - CoverFileMemo
+
+/// What draws ask of cover files, worked out once rather than on every configure (the hostile read,
+/// 2026-12-14): a mix's covers on the phone (MoodDoorRow.coverPaths) and a cover's light key, which
+/// reads its file's date (CoverTint.cacheKey). Forgotten when a picture lands (a cover may have
+/// arrived or been replaced at the same path) and on a memory warning, and capped.
+@MainActor
+enum CoverFileMemo {
+  private static var pathLists = [String: [String]]()
+  private static var tintKeys = [String: String]()
+  private static var isWatching = false
+  private static let cap = 256
+
+  /// The cover paths under `key`, made by `make` the first time.
+  static func paths(_ key: String, make: () -> [String]) -> [String] {
+    watch()
+    if let known = pathLists[key] { return known }
+    let made = make()
+    if pathLists.count >= cap { pathLists.removeAll() }
+    pathLists[key] = made
+    return made
+  }
+
+  /// CoverTint's key for the cover at `path` (its path and its file's date), read once.
+  static func tintKey(forCoverPath path: String) -> String {
+    watch()
+    if let known = tintKeys[path] { return known }
+    let key = CoverTint.cacheKey(forCoverPath: path)
+    if tintKeys.count >= cap { tintKeys.removeAll() }
+    tintKeys[path] = key
+    return key
+  }
+
+  static func forget() {
+    pathLists.removeAll()
+    tintKeys.removeAll()
+  }
+
+  private static func watch() {
+    guard !isWatching else { return }
+    isWatching = true
+    // posted on the main thread (DownloadManager, through EventNotificationHandler)
+    NotificationCenter.default.addObserver(
+      forName: .downloadFinishedSuccess,
+      object: nil,
+      queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { CoverFileMemo.forget() }
+    }
+    PictureCaches.register("cover files") {
+      MainActor.assumeIsolated { CoverFileMemo.forget() }
+    }
   }
 }
 

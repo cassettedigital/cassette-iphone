@@ -60,8 +60,6 @@ extension CarPlaySceneDelegate {
 
   /// The Lately tile needs four covers for its picture (the mock shows it at four or more).
   private static let latelyCoverCount = 4
-  /// A mood mix's drawn cover is decoded this large for the car (its biggest slot at 3x).
-  private static let drawnCoverPixels = 480
 
   /// The items a CarPlay Home row shows. On Repeat carries Resume's record first, as a `.resume`
   /// item, so its tap resumes (ResumePlay) where the row's other tiles start their records.
@@ -624,10 +622,14 @@ extension CarPlaySceneDelegate {
     for mix in carOtherMixes {
       if case let .mood(_, hexColor) = mix.kind {
         tiles.append(.mix(id: mix.id, title: mix.title, hexColor: hexColor))
-        // Its drawn cover when it is on disk (never fetched here); its colour and name until then.
-        if let address = MixCoverCache.address(for: mix),
-           let cover = MixCoverCache.diskImage(address, maxPixelSize: Self.drawnCoverPixels) {
-          coversByTile[mix.id] = [cover]
+        // Its drawn cover once it is in memory; its colour and name until then, while it is read
+        // from the phone's disk off the main thread (board #1574), never fetched here.
+        if let address = MixCoverCache.address(for: mix) {
+          if let cover = MixCoverCache.cached(address) {
+            coversByTile[mix.id] = [cover]
+          } else {
+            readMoodCover(address)
+          }
         }
       } else if let covers = fourCovers(mix.leadAlbums) {
         tiles.append(.mix(id: mix.id, title: mix.title, hexColor: nil))
@@ -637,6 +639,15 @@ extension CarPlaySceneDelegate {
     session.moodTiles = tiles
     session.moodCovers = coversByTile
     session.moodAwaitedArtworkIDs = awaited
+  }
+
+  /// A mood mix's drawn cover read from the phone's disk off the main thread; once it is in memory
+  /// the row is drawn again in place, and draws it. Nothing is fetched (MixCoverCache.fromDisk).
+  private func readMoodCover(_ address: URL) {
+    Task { @MainActor [weak self] in
+      guard await MixCoverCache.fromDisk(address) != nil, let self else { return }
+      redrawMoodRowForArrivedCovers()
+    }
   }
 
   /// A tile's picture and title. Lately and the other record playlists: their records in a
@@ -806,11 +817,13 @@ extension CarPlaySceneDelegate {
   /// disk), the others as their records with the name across them.
   fileprivate func makeMixElement(_ mix: HomeManager.MadeForYouMix)
     -> CPListImageRowItemRowElement {
-    CPListImageRowItemRowElement(
+    let element = CPListImageRowItemRowElement(
       image: mixArt(mix, slot: .shelf),
       title: mix.title,
       subtitle: "Playlist"
     )
+    whenMixCoverLands(mix, slot: .shelf) { [weak element] art in element?.image = art }
+    return element
   }
 
   fileprivate func makeMixRow(_ mix: HomeManager.MadeForYouMix) -> CPListItem {
@@ -821,6 +834,7 @@ extension CarPlaySceneDelegate {
       accessoryImage: nil,
       accessoryType: .none
     )
+    whenMixCoverLands(mix, slot: .row) { [weak item] art in item?.setImage(art) }
     item.handler = { [weak self] _, completion in
       guard let self else { completion(); return }
       Task { @MainActor in self.playCarMix(mix.id, completion: completion) }
@@ -828,10 +842,28 @@ extension CarPlaySceneDelegate {
     return item
   }
 
+  /// A mood mix's drawn cover not in memory yet is read from the phone's disk off the main thread
+  /// (board #1574), then `landed` gets it drawn for `slot`. Nothing happens when it was in memory
+  /// (the art drew it) or isn't on the phone (never fetched here).
+  private func whenMixCoverLands(
+    _ mix: HomeManager.MadeForYouMix,
+    slot: CarPlayStyle.Slot,
+    landed: @escaping @MainActor (UIImage) -> ()
+  ) {
+    guard case .mood = mix.kind, let address = MixCoverCache.address(for: mix),
+          MixCoverCache.cached(address) == nil
+    else { return }
+    Task { @MainActor [weak self] in
+      guard let cover = await MixCoverCache.fromDisk(address), let self else { return }
+      landed(style.drawnCover(cover, slot: slot))
+    }
+  }
+
+  /// A mix's picture: a mood mix's drawn cover when it is in memory (its colour and name until it
+  /// lands, `whenMixCoverLands`), the others their records with the name across them.
   private func mixArt(_ mix: HomeManager.MadeForYouMix, slot: CarPlayStyle.Slot) -> UIImage {
     if case let .mood(_, hexColor) = mix.kind {
-      if let address = MixCoverCache.address(for: mix),
-         let cover = MixCoverCache.diskImage(address, maxPixelSize: Self.drawnCoverPixels) {
+      if let address = MixCoverCache.address(for: mix), let cover = MixCoverCache.cached(address) {
         return style.drawnCover(cover, slot: slot)
       }
       let color = UIColor(cassetteHexString: hexColor) ?? UIColor.cassette(.surfaceElevated)

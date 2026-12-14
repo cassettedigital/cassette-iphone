@@ -75,4 +75,61 @@ final class PictureCachesTest: XCTestCase {
       []
     )
   }
+
+  // MARK: The hostile read (2026-12-14)
+
+  /// A mix cover drawn after the launch (every memory hit from then on) does no file work on the main
+  /// thread: the launch's note is asked first, and each address's file is worked out once.
+  func testAMixCoverDrawnAfterTheLaunchDoesNoFileWork() throws {
+    let row = try AppSource.text("Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift")
+    let note = try XCTUnwrap(AppSource.body(of: "private static func noteShown(", in: row))
+    let asked = try XCTUnwrap(
+      note.range(of: "LaunchPictures.shared.isNoting"),
+      "every hit works out a file name"
+    )
+    let file = try XCTUnwrap(note.range(of: "fileURL(for:"))
+    XCTAssertLessThan(
+      asked.lowerBound,
+      file.lowerBound,
+      "the file name is worked out before the launch is asked"
+    )
+    let name = try XCTUnwrap(AppSource.body(
+      of: "private static func fileURL(for address: URL)",
+      in: row
+    ))
+    XCTAssertFalse(name.contains("createDirectory"), "the folder is made again on every ask")
+    XCTAssertFalse(name.contains("SHA256"), "the address is hashed again on every ask")
+  }
+
+  /// A mix's covers and a cover's light key are read from disk once, not on every configure.
+  func testCoverFilesAreNotReadOnEveryDraw() throws {
+    let row = try AppSource.text("Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift")
+    let paths = try XCTUnwrap(AppSource.body(
+      of: "static func coverPaths(of mix: HomeManager.MadeForYouMix)",
+      in: row
+    ))
+    XCTAssertTrue(
+      paths.contains("CoverFileMemo.paths("),
+      "a mix's covers are looked for on disk on every draw"
+    )
+    XCTAssertFalse(paths.contains("fileExists"), "a mix's covers are looked for on disk twice")
+    let cell = try AppSource.text("Amperfy/Screens/View/Collection/ResumeCardCell.swift")
+    let key = try XCTUnwrap(AppSource.body(of: "var key: String {", in: cell))
+    XCTAssertFalse(
+      key.contains("CoverTint.cacheKey("),
+      "the Resume card reads its covers' dates on every configure"
+    )
+    XCTAssertTrue(key.contains("CoverFileMemo.tintKey("))
+  }
+
+  /// Card #1574 (BUG-1410): the car reads a mix's drawn cover off the main thread, never decoding it on
+  /// the car's redraw.
+  func testTheCarDecodesNoMixCoverOnTheMainThread() throws {
+    let car = try AppSource.text("Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    XCTAssertFalse(
+      car.contains("MixCoverCache.diskImage("),
+      "the car decodes a mix cover on the main thread"
+    )
+    XCTAssertTrue(car.contains("MixCoverCache.fromDisk("), "the car never draws a mix's cover")
+  }
 }

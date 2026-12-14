@@ -107,6 +107,17 @@ public final class LaunchPictures: @unchecked Sendable {
     lock.withLock { ready.removeValue(forKey: key) }
   }
 
+  /// Whether a note would still be kept: the launch is on its first screen (before the first note,
+  /// or within the window after it). A caller with work to do to make a note (a file name to work
+  /// out) asks this first, so a picture drawn after the launch costs nothing.
+  public var isNoting: Bool {
+    lock.withLock {
+      guard noteOpen else { return false }
+      guard let until = noteUntil else { return true }
+      return Date() <= until && notes.count < Self.maxEntries
+    }
+  }
+
   /// A picture this launch drew. Kept for the next launch while this one is still on its first screen.
   public func note(_ entry: Entry) {
     lock.lock()
