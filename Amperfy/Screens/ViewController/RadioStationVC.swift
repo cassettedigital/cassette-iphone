@@ -90,7 +90,7 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
         return base
       }
     #endif
-    return "https://cassette.digital"
+    return CassetteCloud.base
   }
 
   private let account: Account

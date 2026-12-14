@@ -36,7 +36,7 @@ public final class HTTPDiagnosticUploader: DiagnosticUploader, @unchecked Sendab
   // POST re-issued to `www.` arrives body-less and the spine rejects it (every
   // iOS report silently failed this way). Posting straight to `www.` avoids the
   // redirect entirely, matching the Android client (Cassette.BASE_URL) + the web.
-  private static let apiBase = "https://www.cassette.digital"
+  private static let apiBase = CassetteCloud.base
 
   private let log = OSLog(subsystem: "Amperfy", category: "HTTPDiagnosticUploader")
 

@@ -105,7 +105,7 @@ extension AppDelegate {
     builder.insertChild(UIMenu(options: .displayInline, children: [
       // cassette (BUG-885): Cassette's own help, not the upstream project's issue tracker
       UIAction(title: "Cassette Help") { _ in
-        if let url = URL(string: "https://www.cassette.digital/help") {
+        if let url = CassetteCloud.url("/help") {
           UIApplication.shared.open(url)
         }
       },

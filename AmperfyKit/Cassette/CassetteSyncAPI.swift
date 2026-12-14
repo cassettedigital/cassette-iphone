@@ -899,10 +899,8 @@ private final class DeviceReadBox: @unchecked Sendable {
 public final class CassetteSyncAPI: @unchecked Sendable {
   public static let shared = CassetteSyncAPI()
 
-  private static let apiBase = "https://cassette.digital"
-  /// The www host, for a POST whose body must arrive: the bare domain 307s to www, and a redirect
-  /// can lose the body on the way (HTTPDiagnosticUploader.swift posts here for the same reason).
-  private static let wwwBase = "https://www.cassette.digital"
+  /// Every call goes to www directly (#1493, CassetteCloud): the bare domain redirects first.
+  private static let apiBase = CassetteCloud.base
   private let log = OSLog(subsystem: "Amperfy", category: "CassetteSyncAPI")
 
   // Ephemeral session with the auth-preserving delegate so the bearer
@@ -1011,7 +1009,7 @@ public final class CassetteSyncAPI: @unchecked Sendable {
   /// phone) stops working. Best effort: a phone offline at sign-out still forgets it locally, and
   /// the cloud lets an unused sign-in lapse after 90 days.
   nonisolated public static func revokeSignIn(_ token: String) async {
-    guard let url = URL(string: "\(wwwBase)/api/player/sign-out") else { return }
+    guard let url = URL(string: "\(apiBase)/api/player/sign-out") else { return }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.timeoutInterval = 10
@@ -1378,7 +1376,7 @@ public final class CassetteSyncAPI: @unchecked Sendable {
       "exclude": exclude,
       "tz": timeZone,
     ])
-    let data = try await send(method: "POST", path: "/api/sync/keep-playing", body: body, base: Self.wwwBase)
+    let data = try await send(method: "POST", path: "/api/sync/keep-playing", body: body, base: Self.apiBase)
     return try JSONDecoder().decode(KeepPlayingAnswer.self, from: data)
   }
 
@@ -2039,7 +2037,7 @@ public final class CassetteSyncAPI: @unchecked Sendable {
     let data = try await get(
       path: "/api/share/song?" + (query.percentEncodedQuery ?? ""),
       timeout: 8,
-      base: Self.wwwBase
+      base: Self.apiBase
     )
     return try JSONDecoder().decode(Answer.self, from: data).shareable
   }
@@ -2069,7 +2067,7 @@ public final class CassetteSyncAPI: @unchecked Sendable {
       method: "POST",
       path: "/api/share/song",
       body: try JSONSerialization.data(withJSONObject: body),
-      base: Self.wwwBase
+      base: Self.apiBase
     )
     return try JSONDecoder().decode(CassetteSongShareResult.self, from: data)
   }

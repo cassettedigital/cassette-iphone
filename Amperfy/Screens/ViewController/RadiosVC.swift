@@ -120,7 +120,7 @@ final class RadioCatalog {
   static let shared = RadioCatalog()
 
   /// Same host CassetteSyncAPI talks to; the catalog route is public.
-  private static let cloudURL = URL(string: "https://cassette.digital/api/radio/catalog")!
+  private static let cloudURL = CassetteCloud.url("/api/radio/catalog")!
   private static let cacheKey = "cassette.radio.catalog.v1"
 
   private(set) var byStreamUrl: [String: RadioCatalogStation] = [:]
@@ -419,7 +419,7 @@ final class RadioLiveFeed: MusicPlayable {
         return base + "/api/radio/now-playing?station="
       }
     #endif
-    return "https://cassette.digital/api/radio/now-playing?station="
+    return CassetteCloud.base + "/api/radio/now-playing?station="
   }
   private static let every: TimeInterval = 30
 
@@ -580,7 +580,7 @@ struct RadioLiveMatch: Decodable, Sendable {
 
   static func albumURL(slug: String) -> URL? {
     let escaped = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
-    return URL(string: "https://cassette.digital/album/\(escaped)")
+    return CassetteCloud.url("/album/\(escaped)")
   }
 }
 
@@ -613,7 +613,7 @@ final class RadioOnNow {
         return base + "/api/radio/on-now"
       }
     #endif
-    return "https://www.cassette.digital/api/radio/on-now"
+    return CassetteCloud.base + "/api/radio/on-now"
   }
 
   private static let every: TimeInterval = 30
@@ -1043,7 +1043,7 @@ struct RadioOnAir: Equatable, Sendable {
         return base + "/api/radio/now-playing?station="
       }
     #endif
-    return "https://www.cassette.digital/api/radio/now-playing?station="
+    return CassetteCloud.base + "/api/radio/now-playing?station="
   }
 
   /// One read of the station's now-playing route, the one the website's cards read (cached 15 seconds at

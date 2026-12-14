@@ -2355,7 +2355,7 @@ struct CatalogHit: Hashable, Sendable {
     let order: [String]?
   }
 
-  private static let base = "https://www.cassette.digital"
+  private static let base = CassetteCloud.base
 
   /// The address of `ref` at the rung a 48pt row needs on this screen (the kit's one pick rule).
   @MainActor

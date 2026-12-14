@@ -583,6 +583,7 @@
 		CA55E0E1000000120000CAFE /* DeviceOwnershipManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000020000CAFE /* DeviceOwnershipManager.swift */; };
 		C0FFEE01CA5E77E000000012 /* PhoneRemoval.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE01CA5E77E000000011 /* PhoneRemoval.swift */; };
 		CA55F014000000110000CAFE /* CassetteSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F014000000010000CAFE /* CassetteSignIn.swift */; };
+		CA55F00C010000000001CAFE /* CassetteCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C010000000002CAFE /* CassetteCloud.swift */; };
 		CA55E0E3000000110000CAFE /* CassetteKitTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E3000000010000CAFE /* CassetteKitTokens.swift */; };
 		CA55E0E1000000130000CAFE /* CassetteSyncAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000030000CAFE /* CassetteSyncAPI.swift */; };
 		CA55E0E1000000140000CAFE /* CassetteTransferSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E1000000040000CAFE /* CassetteTransferSession.swift */; };
@@ -608,6 +609,7 @@
 		CA55E0E40000001A0000CAFE /* CarAppearanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */; };
 		CA55E0E50000001A0000CAFE /* CassetteKeyTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */; };
 		C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000A0000CAFE /* CoverQueueTest.swift */; };
+		CA55F00B040000000001CAFE /* CassetteCloudAddressTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */; };
 		CA55F00B010000000001CAFE /* CoverOnlyOnceAtLaunchTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */; };
 		C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000B0000CAFE /* CoverLandingTest.swift */; };
 		5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */; };
@@ -1312,6 +1314,7 @@
 		CA55E0E1000000020000CAFE /* DeviceOwnershipManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceOwnershipManager.swift; sourceTree = "<group>"; };
 		C0FFEE01CA5E77E000000011 /* PhoneRemoval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRemoval.swift; sourceTree = "<group>"; };
 		CA55F014000000010000CAFE /* CassetteSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteSignIn.swift; sourceTree = "<group>"; };
+		CA55F00C010000000002CAFE /* CassetteCloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteCloud.swift; sourceTree = "<group>"; };
 		CA55E0E3000000010000CAFE /* CassetteKitTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteKitTokens.swift; sourceTree = "<group>"; };
 		CA55E0E1000000030000CAFE /* CassetteSyncAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteSyncAPI.swift; sourceTree = "<group>"; };
 		CA55E0E1000000040000CAFE /* CassetteTransferSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteTransferSession.swift; sourceTree = "<group>"; };
@@ -1337,6 +1340,7 @@
 		CA55E0E40000000A0000CAFE /* CarAppearanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CarAppearanceTest.swift; sourceTree = "<group>"; };
 		CA55E0E50000000A0000CAFE /* CassetteKeyTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteKeyTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000A0000CAFE /* CoverQueueTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverQueueTest.swift; sourceTree = "<group>"; };
+		CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteCloudAddressTest.swift; sourceTree = "<group>"; };
 		CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverOnlyOnceAtLaunchTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000B0000CAFE /* CoverLandingTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverLandingTest.swift; sourceTree = "<group>"; };
 		5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteSavesTest.swift; sourceTree = "<group>"; };
@@ -2189,6 +2193,7 @@
 				CA57A7000000000000000108 /* CassetteRowsTest.swift */,
 				CA57B7000000000000000102 /* CassettePlayerPartsTest.swift */,
 				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
+				CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */,
 				CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */,
 				C0E40E150000000B0000CAFE /* CoverLandingTest.swift */,
 				5A7E0E15000000030000CAFE /* CassetteSavesTest.swift */,
@@ -2493,6 +2498,7 @@
 				CA55E0E1000000020000CAFE /* DeviceOwnershipManager.swift */,
 				C0FFEE01CA5E77E000000011 /* PhoneRemoval.swift */,
 				CA55F014000000010000CAFE /* CassetteSignIn.swift */,
+				CA55F00C010000000002CAFE /* CassetteCloud.swift */,
 				CA55E0E3000000010000CAFE /* CassetteKitTokens.swift */,
 				CA57A7000000000000000107 /* CassetteRows.swift */,
 				CA57B7000000000000000101 /* CassettePlayer.swift */,
@@ -3201,6 +3207,7 @@
 				CA55E0E1000000120000CAFE /* DeviceOwnershipManager.swift in Sources */,
 				C0FFEE01CA5E77E000000012 /* PhoneRemoval.swift in Sources */,
 				CA55F014000000110000CAFE /* CassetteSignIn.swift in Sources */,
+				CA55F00C010000000001CAFE /* CassetteCloud.swift in Sources */,
 				CA55E0E3000000110000CAFE /* CassetteKitTokens.swift in Sources */,
 				CA57A7000000000000000207 /* CassetteRows.swift in Sources */,
 				CA57B7000000000000000201 /* CassettePlayer.swift in Sources */,
@@ -3327,6 +3334,7 @@
 				CA57A7000000000000000208 /* CassetteRowsTest.swift in Sources */,
 				CA57B7000000000000000202 /* CassettePlayerPartsTest.swift in Sources */,
 				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
+				CA55F00B040000000001CAFE /* CassetteCloudAddressTest.swift in Sources */,
 				CA55F00B010000000001CAFE /* CoverOnlyOnceAtLaunchTest.swift in Sources */,
 				C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */,
 				5A7E0E15000000130000CAFE /* CassetteSavesTest.swift in Sources */,

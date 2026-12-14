@@ -131,7 +131,7 @@ class CassetteSignInTest: XCTestCase {
 
   func testThePairingAddressCarriesTheCodeAndKey() throws {
     let url = try XCTUnwrap(try request().pairingURL)
-    XCTAssertEqual(url.host, "cassette.digital")
+    XCTAssertEqual(url.host, "www.cassette.digital")
     XCTAssertEqual(url.path, "/auth/player")
     let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
     func value(_ name: String) -> String? { items.first(where: { $0.name == name })?.value }

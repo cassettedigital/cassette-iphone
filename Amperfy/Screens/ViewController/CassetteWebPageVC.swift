@@ -46,7 +46,7 @@ final class CassetteWebPageVC: UIViewController, WKNavigationDelegate, WKUIDeleg
       }
     #endif
     // www: the bare domain redirects there, and a redirect would drop the sign-in header.
-    return "https://www.cassette.digital"
+    return CassetteCloud.base
   }
 
   private static let siteHosts: Set<String> = ["cassette.digital", "www.cassette.digital"]

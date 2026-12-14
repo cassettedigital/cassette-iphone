@@ -120,7 +120,7 @@ enum ShareSongCode {
   }
 
   static func link(_ code: String) -> URL? {
-    URL(string: "https://cassette.digital/s/\(code)")
+    CassetteCloud.url("/s/\(code)")
   }
 }
 

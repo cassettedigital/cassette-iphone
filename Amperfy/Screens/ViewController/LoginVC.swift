@@ -266,7 +266,7 @@ class LoginVC: UIViewController {
 
   @IBAction
   func signInHelpPressed() {
-    guard let url = URL(string: "https://www.cassette.digital/help/your-iphone") else { return }
+    guard let url = CassetteCloud.url("/help/your-iphone") else { return }
     UIApplication.shared.open(url)
   }
 
@@ -1008,7 +1008,7 @@ enum CassetteComputerLogin {
     case failed(String)
   }
 
-  static let apiBase = "https://cassette.digital"
+  static let apiBase = CassetteCloud.base
 
   /// Asks the cloud for the account's computer.
   static func fetch(token: String) async -> Answer {

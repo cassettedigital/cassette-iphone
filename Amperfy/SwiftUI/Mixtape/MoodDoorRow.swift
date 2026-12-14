@@ -278,7 +278,7 @@ enum MixCoverCache {
         return base
       }
     #endif
-    return "https://cassette.digital"
+    return CassetteCloud.base
   }
 
   private static let memory = NSCache<NSString, UIImage>()

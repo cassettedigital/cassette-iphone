@@ -35,7 +35,7 @@ public struct CassetteSignInRequest: Sendable {
   public static let callbackScheme = "cassette"
   public static let redirectURI = "cassette://auth/callback"
   public static let client = "cassette-ios"
-  private static let pairingPage = "https://cassette.digital/auth/player"
+  private static let pairingPage = CassetteCloud.base + "/auth/player"
 
   /// The one-time code, as the cloud keeps it (`pairingState`): 43 characters of base64url.
   public let state: String

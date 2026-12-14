@@ -90,7 +90,7 @@ public enum CassetteCloudPlaylistBridge {
     guard let name = derivedPresetAssetName(forPlaylistId: playlistId) else { return nil }
     // "playlist-cover-preset-07" -> ".../playlist-covers/preset-07.png"
     let slug = name.replacingOccurrences(of: "playlist-cover-", with: "")
-    return "https://cassette.digital/playlist-covers/\(slug).png"
+    return CassetteCloud.base + "/playlist-covers/\(slug).png"
   }
 
   public static func storedItemIds(for playlistId: String) -> [String] {
@@ -354,7 +354,7 @@ public enum CassetteCloudPlaylistBridge {
     guard var out = url?.trimmingCharacters(in: .whitespacesAndNewlines), !out.isEmpty
     else { return nil }
     if out.hasPrefix("/") {
-      out = "https://cassette.digital" + out
+      out = CassetteCloud.base + out
     }
     if out.contains("/playlist-covers/preset-"), out.hasSuffix(".svg") {
       out = String(out.dropLast(4)) + ".png"
