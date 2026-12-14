@@ -252,8 +252,10 @@ final class SavedItemView: UIView {
   }
 
   /// A row's glyph key (Add to playlist, Look for it): the glyph alone in the paper's ink on the
-  /// row's calm ground, no ring (round player sheet: a glyph key earns a circle only on a picture),
-  /// in the same 34pt square a touch lands in.
+  /// row's calm ground, no ring (round player sheet: a glyph key earns a circle only on a picture).
+  /// The glyph keeps its 14pt; the key is the kit's touch square (`Control.touch`, 44), so a touch
+  /// anywhere in it lands. Each shows alone on its row, and the row's cover (46) stays the tallest
+  /// thing in it, so the row keeps its height.
   private func roundKey(image: UIImage, label: String) -> UIButton {
     var config = UIButton.Configuration.cassetteBare()
     config.image = image.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .medium))
@@ -261,8 +263,8 @@ final class SavedItemView: UIView {
     let button = UIButton(configuration: config)
     button.accessibilityLabel = label
     NSLayoutConstraint.activate([
-      button.widthAnchor.constraint(equalToConstant: 34),
-      button.heightAnchor.constraint(equalToConstant: 34),
+      button.widthAnchor.constraint(equalToConstant: CassetteKitTokens.Control.touch),
+      button.heightAnchor.constraint(equalToConstant: CassetteKitTokens.Control.touch),
     ])
     return button
   }

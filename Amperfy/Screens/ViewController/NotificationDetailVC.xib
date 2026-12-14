@@ -79,7 +79,7 @@
                 <constraint firstItem="uHP-qw-pjW" firstAttribute="centerX" secondItem="iN0-l3-epB" secondAttribute="centerX" id="hPn-k6-ygs"/>
                 <constraint firstItem="vUN-kp-3ea" firstAttribute="bottom" secondItem="JQO-fn-jd5" secondAttribute="bottom" id="hlv-fU-Xoc"/>
                 <constraint firstItem="JQO-fn-jd5" firstAttribute="left" secondItem="iN0-l3-epB" secondAttribute="leftMargin" id="kwH-dv-NhG"/>
-                <constraint firstItem="JHZ-kb-Qyt" firstAttribute="top" secondItem="uHP-qw-pjW" secondAttribute="top" constant="-5" id="n9A-cS-QH5"/>
+                <constraint firstItem="JHZ-kb-Qyt" firstAttribute="top" secondItem="uHP-qw-pjW" secondAttribute="top" constant="-12" id="n9A-cS-QH5"/>
             </constraints>
             <point key="canvasLocation" x="-0.80000000000000004" y="19.340329835082461"/>
         </view>

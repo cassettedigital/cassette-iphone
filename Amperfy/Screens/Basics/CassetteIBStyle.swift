@@ -58,8 +58,10 @@ enum CassetteIBStyle {
   }
 
   /// A sheet's close key: the cross alone in the paper's ink on the sheet's calm ground, no
-  /// grey disc (round player sheet: a glyph key earns a circle only on a picture). The nib's close
-  /// button keeps its place and its small size, so a touch lands where it did.
+  /// grey disc (round player sheet: a glyph key earns a circle only on a picture). The cross keeps
+  /// its 15pt; the key is the kit's touch square (`Control.touch`, 44) instead of the small
+  /// button's own 43 by 30, so a touch anywhere in it lands. The nibs pin its top 7pt higher than
+  /// before, so the cross sits where it did.
   static func closeKey(_ button: UIButton?) {
     guard let button else { return }
     var config = UIButton.Configuration.cassetteBare()
@@ -69,6 +71,13 @@ enum CassetteIBStyle {
     config.baseForegroundColor = .cassette(.textPrimary)
     button.configuration = config
     button.backgroundColor = .clear
+    if !button.constraints.contains(where: { $0.identifier == "cassette.closeKey.touch" }) {
+      let width = button.widthAnchor.constraint(equalToConstant: CassetteKitTokens.Control.touch)
+      let height = button.heightAnchor.constraint(equalToConstant: CassetteKitTokens.Control.touch)
+      width.identifier = "cassette.closeKey.touch"
+      height.identifier = "cassette.closeKey.touch"
+      NSLayoutConstraint.activate([width, height])
+    }
   }
 
   /// The one filled call to action on a screen: ink capsule, dark label.

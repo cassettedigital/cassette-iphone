@@ -196,6 +196,20 @@ final class CassetteGlyphKeyTest: XCTestCase {
     let login = try read("Amperfy/Screens/ViewController/LoginVC.swift")
     let loginClose = try body(of: "fileprivate lazy var closeButton: UIButton =", in: login)
     XCTAssertEqual(try caught(Self.restingFill, in: loginClose), [], "the sign-in's close has its glass disc back")
+
+    // a bare key is small to the eye, never to the finger: each is the kit's touch square, 44
+    XCTAssertGreaterThanOrEqual(CassetteKitTokens.Control.touch, 44)
+    for (name, key) in [("Saved's row key", saved), ("a sheet's close", close), ("the sign-in's close", loginClose)] {
+      for side in ["width", "height"] {
+        let sizes = try caught(#"\#(side)Anchor\.constraint\(equalToConstant: [^)]+\)"#, in: key)
+        XCTAssertFalse(sizes.isEmpty, "\(name) has no \(side) of its own, so its touch area is the glyph's")
+        for size in sizes {
+          let value = size.components(separatedBy: "equalToConstant: ").last?.dropLast() ?? ""
+          let points = value == "CassetteKitTokens.Control.touch" ? CassetteKitTokens.Control.touch : CGFloat(Double(value) ?? 0)
+          XCTAssertGreaterThanOrEqual(points, 44, "\(name)'s touch area is \(value) \(side), under the kit's 44")
+        }
+      }
+    }
   }
 
   /// The nibs keep no grey style under a key the code makes bare.
