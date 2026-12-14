@@ -611,6 +611,7 @@
 		C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000A0000CAFE /* CoverQueueTest.swift */; };
 		CA55F00B070000000001CAFE /* OwnedIdsOneReadTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B070000000002CAFE /* OwnedIdsOneReadTest.swift */; };
 		CA55F00B040000000001CAFE /* CassetteCloudAddressTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */; };
+		CA55F00B030000000001CAFE /* SettingsDecodeOnceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B030000000002CAFE /* SettingsDecodeOnceTest.swift */; };
 		CA55F00B020000000001CAFE /* CoreDataVersionLookupTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B020000000002CAFE /* CoreDataVersionLookupTest.swift */; };
 		CA55F00B010000000001CAFE /* CoverOnlyOnceAtLaunchTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */; };
 		C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E40E150000000B0000CAFE /* CoverLandingTest.swift */; };
@@ -1344,6 +1345,7 @@
 		C0E40E150000000A0000CAFE /* CoverQueueTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverQueueTest.swift; sourceTree = "<group>"; };
 		CA55F00B070000000002CAFE /* OwnedIdsOneReadTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/OwnedIdsOneReadTest.swift; sourceTree = "<group>"; };
 		CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassetteCloudAddressTest.swift; sourceTree = "<group>"; };
+		CA55F00B030000000002CAFE /* SettingsDecodeOnceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/SettingsDecodeOnceTest.swift; sourceTree = "<group>"; };
 		CA55F00B020000000002CAFE /* CoreDataVersionLookupTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoreDataVersionLookupTest.swift; sourceTree = "<group>"; };
 		CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverOnlyOnceAtLaunchTest.swift; sourceTree = "<group>"; };
 		C0E40E150000000B0000CAFE /* CoverLandingTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverLandingTest.swift; sourceTree = "<group>"; };
@@ -2199,6 +2201,7 @@
 				C0E40E150000000A0000CAFE /* CoverQueueTest.swift */,
 				CA55F00B070000000002CAFE /* OwnedIdsOneReadTest.swift */,
 				CA55F00B040000000002CAFE /* CassetteCloudAddressTest.swift */,
+				CA55F00B030000000002CAFE /* SettingsDecodeOnceTest.swift */,
 				CA55F00B020000000002CAFE /* CoreDataVersionLookupTest.swift */,
 				CA55F00B010000000002CAFE /* CoverOnlyOnceAtLaunchTest.swift */,
 				C0E40E150000000B0000CAFE /* CoverLandingTest.swift */,
@@ -3342,6 +3345,7 @@
 				C0E40E150000001A0000CAFE /* CoverQueueTest.swift in Sources */,
 				CA55F00B070000000001CAFE /* OwnedIdsOneReadTest.swift in Sources */,
 				CA55F00B040000000001CAFE /* CassetteCloudAddressTest.swift in Sources */,
+				CA55F00B030000000001CAFE /* SettingsDecodeOnceTest.swift in Sources */,
 				CA55F00B020000000001CAFE /* CoreDataVersionLookupTest.swift in Sources */,
 				CA55F00B010000000001CAFE /* CoverOnlyOnceAtLaunchTest.swift in Sources */,
 				C0E40E150000001B0000CAFE /* CoverLandingTest.swift in Sources */,

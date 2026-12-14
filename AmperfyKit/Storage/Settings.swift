@@ -502,12 +502,45 @@ public struct AccountSettings: Sendable, Codable {
   }
 }
 
+// MARK: - DecodedSettingsCache
+
+/// cassette (board #1495, 2026-12-14): a settings value decoded once for the bytes it was
+/// stored as. Settings are read in every list row, every cover refresh and every All Shelves
+/// album, and each read decoded the JSON again; an account read also hashed the password again
+/// (LoginCredentials.init(from:)). That was about 5% of the main thread while scrolling. The
+/// stored bytes stay the truth: a read still fetches them, so a write from anywhere (the
+/// Settings screen, another scene, a restore) is seen on the next read, and only the decode is
+/// skipped when they have not changed.
+final class DecodedSettingsCache<Value: Decodable & Sendable>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var bytes: Data?
+  private var value: Value?
+  private var _decodes = 0
+
+  /// How many times the bytes were decoded (tests).
+  var decodes: Int { lock.withLock { _decodes } }
+
+  func value(for data: Data, decoder: JSONDecoder) -> Value? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let value, bytes == data { return value }
+    guard let decoded = try? decoder.decode(Value.self, from: data) else { return nil }
+    _decodes += 1
+    bytes = data
+    value = decoded
+    return decoded
+  }
+}
+
 // MARK: - AmperfySettings
 
 public struct AmperfySettings: Sendable, Codable {
   // MARK: - Persistence
 
   private static let decoder: JSONDecoder = .init()
+  static let appCache = DecodedSettingsCache<AppSettings>()
+  static let userCache = DecodedSettingsCache<UserSettings>()
+  static let accountsCache = DecodedSettingsCache<AccountSettings>()
   private static let encoder: JSONEncoder = {
     let e = JSONEncoder()
     e.outputFormatting = []
@@ -520,11 +553,7 @@ public struct AmperfySettings: Sendable, Codable {
       guard let data = UserDefaults.standard
         .data(forKey: PersistentStorage.UserDefaultsKey.SettingsApp.rawValue)
       else { return _appSettings }
-      do {
-        return try Self.decoder.decode(AppSettings.self, from: data)
-      } catch {
-        return _appSettings
-      }
+      return Self.appCache.value(for: data, decoder: Self.decoder) ?? _appSettings
     }
     set {
       _appSettings = newValue
@@ -544,11 +573,7 @@ public struct AmperfySettings: Sendable, Codable {
       guard let data = UserDefaults.standard
         .data(forKey: PersistentStorage.UserDefaultsKey.SettingsUser.rawValue)
       else { return _userSettings }
-      do {
-        return try Self.decoder.decode(UserSettings.self, from: data)
-      } catch {
-        return _userSettings
-      }
+      return Self.userCache.value(for: data, decoder: Self.decoder) ?? _userSettings
     }
     set {
       _userSettings = newValue
@@ -569,11 +594,7 @@ public struct AmperfySettings: Sendable, Codable {
       guard let data = SecureSettingsStore
         .data(forKey: PersistentStorage.UserDefaultsKey.SettingsAccount.rawValue)
       else { return _accountSettings }
-      do {
-        return try Self.decoder.decode(AccountSettings.self, from: data)
-      } catch {
-        return _accountSettings
-      }
+      return Self.accountsCache.value(for: data, decoder: Self.decoder) ?? _accountSettings
     }
     set {
       _accountSettings = newValue
