@@ -669,7 +669,7 @@ extension CarPlaySceneDelegate {
        let photo = LibraryEntityImage.coverImage(
          libraryEntity: artist,
          artworkDisplayPreference: preference,
-         useCache: false
+         useCache: true
        ) {
       return style.artwork(photo, kind: .artist, name: artist.name, circle: true)
     }
@@ -679,7 +679,7 @@ extension CarPlaySceneDelegate {
       let cover = LibraryEntityImage.coverImage(
         libraryEntity: lead,
         artworkDisplayPreference: preference,
-        useCache: false
+        useCache: true
       ) {
       return style.artwork(cover, kind: .album, name: lead.name, circle: false)
     }

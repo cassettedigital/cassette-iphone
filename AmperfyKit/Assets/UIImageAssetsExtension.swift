@@ -469,14 +469,9 @@ extension UIImage {
   // through Home carousels with mixed-missing artwork doesn't re-render on
   // every cell config.
 
-  private static let ghostArtworkCache: NSCache<NSString, UIImage> = {
-    let cache = NSCache<NSString, UIImage>()
-    cache.countLimit = 64
-    // cassette (BUG-817): and by bytes. Callers size the placeholder to the surface now, but a
-    // default-size one is still 900px at 3x, about 3.2 MB.
-    cache.totalCostLimit = 16 * 1024 * 1024
-    return cache
-  }()
+  // cassette (BUG-817): and by bytes. Callers size the placeholder to the surface now, but a
+  // default-size one is still 900px at 3x, about 3.2 MB.
+  private static let ghostArtworkCache = PictureCaches.make("placeholders", megabytes: 16, countLimit: 64)
 
   /// The mark on a no-cover placeholder: the first letter of an album, artist or playlist, or
   /// the kind's symbol (BUG-425). The kit's `textTertiary` on `surfaceElevated`, the same pair
@@ -564,8 +559,7 @@ extension UIImage {
       }
     }
 
-    let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-    ghostArtworkCache.setObject(image, forKey: cacheKey, cost: cost)
+    ghostArtworkCache.keep(image, forKey: cacheKey as String)
     return image
   }
 

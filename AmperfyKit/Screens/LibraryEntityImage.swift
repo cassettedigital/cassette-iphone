@@ -25,7 +25,9 @@ import os.log
 import UIKit
 
 extension LibraryEntityImage {
-  // Cache should not be used between different instances -> iOS and Carplay
+  // board #1499: every caller shares the one cover cache (CarPlay included), so a list drawn again
+  // never decodes its covers again. CarPlay used to opt out of it, from when the cache held
+  // pictures drawn for one screen; it holds plain decoded bitmaps now, the same for every screen.
   static public func getImageToDisplayImmediately(
     libraryEntity: AbstractLibraryEntity,
     themePreference: ThemePreference,
@@ -77,6 +79,44 @@ extension LibraryEntityImage {
   }
 }
 
+extension LibraryEntityImage {
+  /// The cover at `fullPath` for a frame of `size` points, if it is decoded already (board #1499).
+  /// A screen that draws its own image views asks this first, then `cover` on a miss.
+  @MainActor
+  public static func cachedCover(fullPath: String, size: CGSize, scale: CGFloat) -> UIImage? {
+    let key = CoverImageStore.decodeKey(forFullPath: fullPath, size: size, scale: scale)
+    return CoverBitmapCache.shared.image(for: key)
+  }
+
+  /// The cover at `fullPath` for a frame of `size` points, decoded off the main thread at the
+  /// frame's ladder rung and shared with every view asking for the same one (board #1499).
+  @MainActor
+  public static func cover(fullPath: String, size: CGSize, scale: CGFloat) async -> UIImage? {
+    let key = CoverImageStore.decodeKey(forFullPath: fullPath, size: size, scale: scale)
+    if let hit = CoverBitmapCache.shared.image(for: key) { return hit }
+    CoverDecoder.enter(key)
+    let image = await CoverDecoder.image(for: key)
+    CoverDecoder.leave(key)
+    return image
+  }
+
+  /// The entity's 480 cover (what the lock screen's placeholder path, notifications and CarPlay
+  /// use), decoded off the main thread. Nil when it has none on disk.
+  @MainActor
+  public static func coverOffMain(
+    libraryEntity: AbstractLibraryEntity,
+    artworkDisplayPreference: ArtworkDisplayPreference
+  ) async -> UIImage? {
+    guard let fullPath = libraryEntity.imagePath(setting: artworkDisplayPreference) else { return nil }
+    let key = CoverImageStore.decodeKey(forFullPath: fullPath, rung: CoverImageStore.thumbMaxPixel)
+    if let hit = CoverBitmapCache.shared.image(for: key) { return hit }
+    CoverDecoder.enter(key)
+    let image = await CoverDecoder.image(for: key)
+    CoverDecoder.leave(key)
+    return image
+  }
+}
+
 // MARK: - CoverDecodeKey
 
 /// One decoded size of one cover file: the cache key and the unit a decode is shared on.
@@ -106,15 +146,12 @@ public final class CoverBitmapCache {
   /// those decodes alone. Before, each ask dropped every running decode of the file, so only the
   /// last view's size survived and the others kept their letter (the page's head, the mini player).
   private var evictedStamp = [String: Date]()
-  private var memoryWarning: NSObjectProtocol?
 
   private init() {
+    cache.name = "covers"
     cache.totalCostLimit = Self.byteLimit
-    memoryWarning = NotificationCenter.default.addObserver(
-      forName: UIApplication.didReceiveMemoryWarningNotification,
-      object: nil,
-      queue: .main
-    ) { _ in
+    // Empties with every other picture cache on a memory warning (board #1499).
+    PictureCaches.register("covers") {
       MainActor.assumeIsolated { CoverBitmapCache.shared.removeAll() }
     }
   }
@@ -128,8 +165,7 @@ public final class CoverBitmapCache {
   }
 
   func set(_ image: UIImage, for key: CoverDecodeKey) {
-    let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-    cache.setObject(image, forKey: Self.name(key), cost: cost)
+    cache.setObject(image, forKey: Self.name(key), cost: PictureCaches.cost(image))
     keysByPath[key.path, default: []].insert(key)
   }
 

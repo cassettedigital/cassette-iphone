@@ -579,7 +579,7 @@ import UIKit
   /// a cover replaced at the same path is decoded anew rather than shown as it was (BUG-458).
   @MainActor
   enum DeviceCoverCache {
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache = PictureCaches.make("computer covers", megabytes: 16)
 
     private static func key(_ path: String, _ maxPixel: Int) -> NSString {
       "\(maxPixel)|\(CoverTint.cacheKey(forCoverPath: path))" as NSString
@@ -597,7 +597,7 @@ import UIKit
         let source = CoverImageStore.preferredSourcePath(forFullPath: path, smallSurface: true)
         return CoverImageStore.downsampledImage(atPath: source, maxPixel: maxPixel)
       }.value
-      if let image { cache.setObject(image, forKey: key(path, maxPixel)) }
+      if let image { cache.keep(image, forKey: key(path, maxPixel) as String) }
       return image
     }
   }

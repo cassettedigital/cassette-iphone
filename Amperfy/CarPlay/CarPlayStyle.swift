@@ -106,7 +106,7 @@ struct CarPlayStyle {
       LibraryEntityImage.coverImage(
         libraryEntity: entity,
         artworkDisplayPreference: artworkDisplayPreference,
-        useCache: false
+        useCache: true
       ),
       kind: entity.getDefaultArtworkType(),
       name: (entity as? PlayableContainable)?.name,

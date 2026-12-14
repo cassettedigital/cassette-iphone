@@ -265,6 +265,12 @@ private final class ShelfRowCell: UITableViewCell {
   static let reuseID = "ShelfRowCell"
   static let height: CGFloat = 88
 
+  /// The sketch's fan: 64, 60 and 56pt covers, 14pt apart.
+  static func coverSide(_ index: Int) -> CGFloat { CGFloat(64 - 4 * index) }
+
+  /// board #1499: the covers being decoded for this row, off the main thread.
+  private var coverLoads = [Task<Void, Never>]()
+
   private let covers: [UIImageView] = (0 ..< 3).map { _ in
     let view = UIImageView()
     view.translatesAutoresizingMaskIntoConstraints = false
@@ -330,7 +336,7 @@ private final class ShelfRowCell: UITableViewCell {
     ]
     // the sketch's fan: 64, 60 and 56pt covers, 14pt apart
     for (index, view) in covers.enumerated() {
-      let side = CGFloat(64 - 4 * index)
+      let side = Self.coverSide(index)
       constraints += [
         view.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: CGFloat(14 * index)),
         view.topAnchor.constraint(equalTo: stack.topAnchor, constant: CGFloat(2 * index)),
@@ -361,14 +367,33 @@ private final class ShelfRowCell: UITableViewCell {
       lineLabel.text = shelf.mix == nil ? records : "A playlist and \(records)"
     }
     onHomeLabel.isHidden = !shelf.onHome
+    // board #1499: each cover at its frame's ladder rung, decoded off the main thread and shared
+    // with every other view showing it. It used to read the whole file on the main thread, three
+    // full-size covers per row on every configure.
     let settings = appDelegate.storage.settings.accounts
+    let scale = traitCollection.displayScale
+    coverLoads.forEach { $0.cancel() }
+    coverLoads = []
     for (index, view) in covers.enumerated() {
       let album = index < shelf.albums.count ? shelf.albums[index] : nil
       view.isHidden = album == nil
-      view.image = album.flatMap { album in
+      let size = CGSize(width: Self.coverSide(index), height: Self.coverSide(index))
+      guard let path = album.flatMap({ album in
         album.imagePath(setting: settings.getSetting(album.account?.info).read.artworkDisplayPreference)
-          .flatMap { UIImage(contentsOfFile: $0) }
+      }) else {
+        view.image = nil
+        continue
       }
+      if let ready = LibraryEntityImage.cachedCover(fullPath: path, size: size, scale: scale) {
+        view.image = ready
+        continue
+      }
+      view.image = nil
+      coverLoads.append(Task { @MainActor [weak view] in
+        let image = await LibraryEntityImage.cover(fullPath: path, size: size, scale: scale)
+        guard !Task.isCancelled else { return }
+        view?.image = image
+      })
     }
     accessibilityLabel = [shelf.shout, shelf.answer, lineLabel.text, shelf.onHome ? "on Home" : nil]
       .compactMap { $0 }

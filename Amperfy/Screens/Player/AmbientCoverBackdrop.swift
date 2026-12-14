@@ -59,7 +59,7 @@ enum AmbientSourceDecoder {
 enum AmbientBackdropCache {
   // NSCache is internally thread-safe; the unchecked annotation just satisfies
   // strict concurrency for the shared static.
-  private nonisolated(unsafe) static let cache = NSCache<NSString, UIImage>()
+  private nonisolated(unsafe) static let cache = PictureCaches.make("player backdrops", megabytes: 4)
 
   /// Returns a ~32px downsampled **and pre-blurred** copy, cached by key.
   /// Patch 114: the blur now happens HERE, off the main thread, so the SwiftUI
@@ -81,7 +81,7 @@ enum AmbientBackdropCache {
         blurRadius: Double(CassetteKitTokens.Wash.lightBlur)
       )
     }.value
-    cache.setObject(small, forKey: key as NSString)
+    cache.keep(small, forKey: key)
     return small
   }
 }

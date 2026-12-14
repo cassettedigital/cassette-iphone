@@ -281,7 +281,7 @@ enum MixCoverCache {
     return CassetteCloud.base
   }
 
-  private static let memory = NSCache<NSString, UIImage>()
+  private static let memory = PictureCaches.make("mix covers", megabytes: 24)
   private static var inFlight = [String: Task<UIImage?, Never>]()
   private static var failures = [String: (count: Int, at: Date)]()
 
@@ -336,7 +336,7 @@ enum MixCoverCache {
         AmbientSourceDecoder.thumbnail(contentsOfFile: path, maxPixelSize: size)
       }.value
       if let image {
-        memory.setObject(image, forKey: address.absoluteString as NSString)
+        memory.keep(image, forKey: address.absoluteString)
         if isStale(file) { Task { _ = await fetch(address) } }
         return image
       }
@@ -388,7 +388,7 @@ enum MixCoverCache {
     inFlight[key] = nil
     if let image {
       failures[key] = nil
-      memory.setObject(image, forKey: key as NSString)
+      memory.keep(image, forKey: key)
     } else {
       failures[key] = ((failures[key]?.count ?? 0) + 1, Date())
     }
@@ -462,7 +462,7 @@ struct LatelyCover: View {
 /// because Home re-hosts this row on every configure, which resets any @State.
 @MainActor
 enum LatelyCoverCache {
-  private static let cache = NSCache<NSString, UIImage>()
+  private static let cache = PictureCaches.make("lately covers", megabytes: 16)
 
   static func cached(_ path: String) -> UIImage? {
     cache.object(forKey: path as NSString)
@@ -474,7 +474,7 @@ enum LatelyCoverCache {
       AmbientSourceDecoder.thumbnail(contentsOfFile: path, maxPixelSize: 360)
     }.value
     if let image {
-      cache.setObject(image, forKey: path as NSString)
+      cache.keep(image, forKey: path)
     }
     return image
   }

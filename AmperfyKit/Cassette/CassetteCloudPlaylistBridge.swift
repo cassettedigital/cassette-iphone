@@ -240,11 +240,7 @@ public enum CassetteCloudPlaylistBridge {
 
   /// Decoded picks by playlist, url and size. A row used to read the file and decode the whole
   /// picture (up to 1400px) on every configure (BUG-819). NSCache is thread-safe.
-  nonisolated(unsafe) private static let decodedCovers: NSCache<NSString, UIImage> = {
-    let cache = NSCache<NSString, UIImage>()
-    cache.totalCostLimit = 24 * 1024 * 1024
-    return cache
-  }()
+  nonisolated(unsafe) private static let decodedCovers = PictureCaches.make("playlist covers", megabytes: 24)
 
   /// The playlist's picked cover already on disk, IF it was materialized for this
   /// exact url — so a cold/offline launch renders it with no network. Decoded no larger
@@ -262,8 +258,7 @@ public enum CassetteCloudPlaylistBridge {
     if let hit = decodedCovers.object(forKey: key) { return hit }
     guard let image = CoverImageStore.downsampledImage(atPath: file.path, maxPixel: maxPixel)
     else { return nil }
-    let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-    decodedCovers.setObject(image, forKey: key, cost: cost)
+    decodedCovers.keep(image, forKey: key as String)
     return image
   }
 

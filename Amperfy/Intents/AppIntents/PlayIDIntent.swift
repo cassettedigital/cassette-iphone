@@ -59,7 +59,7 @@ struct PlayPlayableContainableResultView: View {
         themePreference: theme,
         artworkDisplayPreference: appDelegate.storage.settings.accounts.getSetting(account?.info)
           .read.artworkDisplayPreference,
-        useCache: false
+        useCache: true
       )
       return Image(uiImage: uiImage)
     }

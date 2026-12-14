@@ -357,7 +357,7 @@ extension CarPlaySceneDelegate {
         image = LibraryEntityImage.coverImage(
           libraryEntity: libEntity,
           artworkDisplayPreference: getPreference(activeAccountInfo).artworkDisplayPreference,
-          useCache: false
+          useCache: true
         )
         if let entityArtwork = libEntity.artwork, let accountInfo = entityArtwork.account?.info {
           artwork = entityArtwork
@@ -530,7 +530,7 @@ extension CarPlaySceneDelegate {
         let cover = LibraryEntityImage.coverImage(
           libraryEntity: album,
           artworkDisplayPreference: preference,
-          useCache: false
+          useCache: true
         )
         // Not on the phone yet: draw the row again when it lands (BUG-460).
         if cover == nil, let artworkID = album.artwork?.uniqueID { awaited.insert(artworkID) }
@@ -760,7 +760,7 @@ extension CarPlaySceneDelegate {
     }
     let preference = getPreference(activeAccountInfo).artworkDisplayPreference
     let covers = mix.leadAlbums.compactMap {
-      LibraryEntityImage.coverImage(libraryEntity: $0, artworkDisplayPreference: preference, useCache: false)
+      LibraryEntityImage.coverImage(libraryEntity: $0, artworkDisplayPreference: preference, useCache: true)
     }
     return style.mosaicArt(covers: Array(covers.prefix(Self.latelyCoverCount)), word: mix.title, slot: slot)
   }
@@ -805,7 +805,7 @@ extension CarPlaySceneDelegate {
     let rows: [CPListItem] = shelves.map { shelf in
       let title = Self.titleCase([shelf.shout, shelf.answer].filter { !$0.isEmpty }.joined(separator: " "))
       let cover = shelf.albums.first.flatMap {
-        LibraryEntityImage.coverImage(libraryEntity: $0, artworkDisplayPreference: preference, useCache: false)
+        LibraryEntityImage.coverImage(libraryEntity: $0, artworkDisplayPreference: preference, useCache: true)
       }
       let count = shelf.albums.count == 1 ? "1 album" : "\(shelf.albums.count) albums"
       let item = CPListItem(

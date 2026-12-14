@@ -92,17 +92,17 @@ public class LocalNotificationManager {
         "account-\(account.ident)-podcast-\(podcastEpisode.podcast?.id ?? "0")-episode-\(podcastEpisode.id)"
       do {
         let fileIdentifier = identifier + ".png"
-        let artworkUrl = createLocalUrl(
-          forImage: LibraryEntityImage.getImageToDisplayImmediately(
-            libraryEntity: podcastEpisode,
-            themePreference: storage.settings.accounts.getSetting(account.info).read
-              .themePreference,
-            artworkDisplayPreference: storage.settings.accounts.getSetting(account.info).read
-              .artworkDisplayPreference,
-            useCache: false
-          ),
-          fileIdentifier: fileIdentifier
+        // board #1499: the episode's cover decoded off the main thread.
+        let setting = storage.settings.accounts.getSetting(account.info).read
+        let cover = await LibraryEntityImage.coverOffMain(
+          libraryEntity: podcastEpisode,
+          artworkDisplayPreference: setting.artworkDisplayPreference
+        ) ?? UIImage.getGeneratedArtwork(
+          theme: setting.themePreference,
+          artworkType: podcastEpisode.getDefaultArtworkType(),
+          name: (podcastEpisode as? PlayableContainable)?.name
         )
+        let artworkUrl = createLocalUrl(forImage: cover, fileIdentifier: fileIdentifier)
         let attachment = try UNNotificationAttachment(
           identifier: fileIdentifier,
           url: artworkUrl,

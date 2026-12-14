@@ -34,18 +34,15 @@ typealias RadioArtLoader = CassetteImageLoader
 final class CassetteImageLoader {
   static let shared = CassetteImageLoader()
 
-  private let cache = NSCache<NSString, UIImage>()
+  // BUG-818: by bytes too. Three searches of full-size covers once added about 90 MB.
+  private let cache = PictureCaches.make("cloud pictures", megabytes: 24, countLimit: 200)
   private var inFlight = [String: Task<UIImage?, Never>]()
   /// The ladder reference the cloud sent beside each plain address, by that address.
   private var refs = [String: CassetteImageRef]()
   /// The rungs of each picture now in memory, so a frame can show a size it already has.
   private var rungsInMemory = [String: Set<Int>]()
 
-  private init() {
-    cache.countLimit = 200
-    // BUG-818: by bytes too. Three searches of full-size covers once added about 90 MB.
-    cache.totalCostLimit = 24 * 1024 * 1024
-  }
+  private init() {}
 
   // MARK: Sizes
 

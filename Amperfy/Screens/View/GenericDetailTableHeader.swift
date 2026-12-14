@@ -645,11 +645,7 @@ class GenericDetailTableHeader: UIView {
   /// Recently decoded artist photos by file and modification date, so opening an artist
   /// again shows the photo in the first frame. A few full-width photos at most.
   @MainActor
-  private static let artistPhotoCache: NSCache<NSString, UIImage> = {
-    let cache = NSCache<NSString, UIImage>()
-    cache.countLimit = 3
-    return cache
-  }()
+  private static let artistPhotoCache = PictureCaches.make("artist photos", megabytes: 24, countLimit: 3)
   /// The artist's newest credited records, for the fan when there is no photo.
   private var fanAlbums: [Album] = []
 
@@ -1533,7 +1529,7 @@ class GenericDetailTableHeader: UIView {
         clearArtistPhoto()
         return
       }
-      Self.artistPhotoCache.setObject(decoded, forKey: key as NSString)
+      Self.artistPhotoCache.keep(decoded, forKey: key)
       artistPhotoView?.show(decoded, fading: true)
     }
   }
