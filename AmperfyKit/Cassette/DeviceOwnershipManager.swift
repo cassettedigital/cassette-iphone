@@ -369,38 +369,71 @@ public final class DeviceOwnershipManager {
     return result
   }
 
+  /// The owned track ids and the albums and artists they're on, in one read of two ids per song
+  /// (board #1494). Home's on-phone check used to load every owned song twice, each with its
+  /// album, artist and genre, to learn the album and artist ids, before its first frame; the cost
+  /// grew with the library.
+  public func fetchOwnedIdSets() -> (trackIds: Set<String>, albumIds: Set<String>, artistIds: Set<String>) {
+    var trackIds = Set<String>()
+    var related = [Set<String>]()
+    context.performAndWait {
+      trackIds = ownedSubsonicTrackIdsInternal()
+      related = relatedIdsInternal(["album.id", "artist.id"], ofTracks: trackIds)
+    }
+    return (trackIds, related[0], related[1])
+  }
+
   /// Ids of albums that have at least one owned track (for the Albums list /
   /// Artist-detail album list filter).
   public func fetchOwnedAlbumIds() -> Set<String> {
-    var result = Set<String>()
-    context.performAndWait {
-      for song in ownedSongsInternal() {
-        if let id = song.album?.id, !id.isEmpty { result.insert(id) }
-      }
-    }
-    return result
+    ownedRelatedIds("album.id")
   }
 
   /// Ids of artists that have at least one owned track (for the Artists list).
   public func fetchOwnedArtistIds() -> Set<String> {
-    var result = Set<String>()
-    context.performAndWait {
-      for song in ownedSongsInternal() {
-        if let id = song.artist?.id, !id.isEmpty { result.insert(id) }
-      }
-    }
-    return result
+    ownedRelatedIds("artist.id")
   }
 
   /// Ids of genres that have at least one owned track (for the Genres list).
   public func fetchOwnedGenreIds() -> Set<String> {
+    ownedRelatedIds("genre.id")
+  }
+
+  private func ownedRelatedIds(_ keyPath: String) -> Set<String> {
     var result = Set<String>()
     context.performAndWait {
-      for song in ownedSongsInternal() {
-        if let id = song.genre?.id, !id.isEmpty { result.insert(id) }
-      }
+      result = relatedIdsInternal([keyPath], ofTracks: ownedSubsonicTrackIdsInternal())[0]
     }
     return result
+  }
+
+  /// board #1494: the ids at `keyPaths` (album.id, artist.id, genre.id) of the songs `trackIds`,
+  /// one set per key path, read as plain values. These used to load every owned song with its
+  /// album, artist and genre (each list's filter, Home's on-phone check, Search), before a
+  /// screen's first frame.
+  private func relatedIdsInternal(_ keyPaths: [String], ofTracks trackIds: Set<String>) -> [Set<String>] {
+    var sets = Array(repeating: Set<String>(), count: keyPaths.count)
+    guard !trackIds.isEmpty else { return sets }
+    // A plain-value read sees only what is saved; with changes pending (a regroup, a sync in
+    // progress) read the songs themselves, as before, so the answer is the same either way.
+    if context.hasChanges {
+      for song in ownedSongsInternal() {
+        for (index, keyPath) in keyPaths.enumerated() {
+          if let id = song.value(forKeyPath: keyPath) as? String, !id.isEmpty { sets[index].insert(id) }
+        }
+      }
+      return sets
+    }
+    let request = NSFetchRequest<NSDictionary>(entityName: "Song")
+    request.resultType = .dictionaryResultType
+    request.predicate = NSPredicate(format: "id IN %@", trackIds)
+    request.propertiesToFetch = keyPaths
+    for row in (try? context.fetch(request)) ?? [] {
+      for (index, keyPath) in keyPaths.enumerated() {
+        if let id = row[keyPath] as? String, !id.isEmpty { sets[index].insert(id) }
+      }
+    }
+    return sets
   }
 
   // MARK: - On this phone (Settings > Storage)

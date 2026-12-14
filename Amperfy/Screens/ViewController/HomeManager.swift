@@ -1163,12 +1163,9 @@ class HomeManager: NSObject {
     guard CassetteLibraryFilterProvider.shared.isOnDeviceOnly else {
       return OnPhoneCheck(owned: nil)
     }
-    let ownership = DeviceOwnershipManager(context: storage.main.context)
-    return OnPhoneCheck(owned: (
-      albumIds: ownership.fetchOwnedAlbumIds(),
-      artistIds: ownership.fetchOwnedArtistIds(),
-      trackIds: ownership.fetchAllSubsonicTrackIds()
-    ))
+    // board #1494: one read of the ids, not two loads of every owned song.
+    let owned = DeviceOwnershipManager(context: storage.main.context).fetchOwnedIdSets()
+    return OnPhoneCheck(owned: (albumIds: owned.albumIds, artistIds: owned.artistIds, trackIds: owned.trackIds))
   }
 
   /// The owned-id sets for one pass, callable on a Home item (`isOnPhone(album)`) and on a

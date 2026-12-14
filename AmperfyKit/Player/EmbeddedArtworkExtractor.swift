@@ -23,7 +23,10 @@
 import UIKit
 
 final class EmbeddedArtworkExtractor: Sendable {
-  private let id3TagEditor = ID3TagEditor()
+  // board #1494: made the first time a song's own picture is read, not at launch (it was built with
+  // the app's managers, before Home's first frame).
+  nonisolated(unsafe) private static let editor = ID3TagEditor()
+  private var id3TagEditor: ID3TagEditor { Self.editor }
   private let fileManager = CacheFileManager.shared
 
   func extractEmbeddedArtwork(

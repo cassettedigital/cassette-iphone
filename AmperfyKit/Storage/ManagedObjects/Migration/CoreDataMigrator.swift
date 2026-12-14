@@ -152,14 +152,25 @@ class CoreDataMigrator: CoreDataMigratorProtocol {
 extension CoreDataMigrationVersion {
   // MARK: - Compatible
 
-  fileprivate static func compatibleVersionForStoreMetadata(_ metadata: [String: Any])
-    -> CoreDataMigrationVersion? {
-    let compatibleVersion = CoreDataMigrationVersion.allCases.first {
-      let model = NSManagedObjectModel.managedObjectModel(forResource: $0.rawValue)
-
-      return model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata)
+  /// The model version a store was written with.
+  ///
+  /// cassette (board #1494, 2026-12-14): the current version first. A phone's store is nearly always
+  /// on it, so one model answers; the oldest-first walk alone loaded every one of the 55 models on
+  /// every launch (about 40 ms before Home's first frame on a simulator, more on a phone, and one
+  /// more with every schema change). Any other store is walked oldest first, as before: some
+  /// versions share a schema (v43, v44 and v45), and the oldest of them is the one whose
+  /// migration steps a store still needs.
+  static func compatibleVersionForStoreMetadata(
+    _ metadata: [String: Any],
+    loadModel: (CoreDataMigrationVersion) -> NSManagedObjectModel = {
+      NSManagedObjectModel.managedObjectModel(forResource: $0.rawValue)
     }
-
-    return compatibleVersion
+  )
+    -> CoreDataMigrationVersion? {
+    func fits(_ version: CoreDataMigrationVersion) -> Bool {
+      loadModel(version).isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata)
+    }
+    if fits(.current) { return .current }
+    return CoreDataMigrationVersion.allCases.first { $0 != .current && fits($0) }
   }
 }
