@@ -56,6 +56,9 @@ final class CassetteImageLoader {
   static let maxPixel = rung(forPixels: 720)
   /// Search's 48pt rows at 3x.
   static let rowPixel = rung(forPixels: 144)
+  /// board #1498: the full player's picture (a station's mark, the song on the air), about the
+  /// screen's width: the ladder's top rung at 3x. It was asked at 800 and drawn soft.
+  static let playerSide: CGFloat = 300
 
   /// The smallest rung holding `pixels`, else the top one.
   nonisolated static func rung(forPixels pixels: Int) -> Int {

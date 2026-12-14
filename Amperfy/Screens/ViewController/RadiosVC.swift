@@ -484,7 +484,9 @@ final class RadioLiveFeed: MusicPlayable {
       CassetteImageLoader.shared.registerRefs(inJSON: data)
       let info = payload.liveInfo
       var art: UIImage?
-      if let src = info.artworkURL { art = await CassetteImageLoader.shared.image(for: src) }
+      if let src = info.artworkURL {
+        art = await CassetteImageLoader.shared.image(for: src, side: CassetteImageLoader.playerSide)
+      }
       // Still the same station by the time the answer and its picture landed?
       guard self.slug == slug else { return }
       self.player?.setRadioLive(info, artwork: art, forStreamUrl: streamUrl)
@@ -2144,17 +2146,19 @@ enum RadioMark {
   @MainActor
   static func image(
     for radio: Radio,
-    side: CGFloat = 300,
+    side: CGFloat = CassetteImageLoader.playerSide,
     loadIfNeeded: (() -> ())? = nil
   )
     -> (image: UIImage, key: String) {
     let info = RadioCatalog.shared.station(forStreamUrl: radio.url)
     if let src = info?.image, !src.isEmpty {
-      if let cached = CassetteImageLoader.shared.cachedImage(for: src) {
+      // board #1498: at the rung the frame needs (the full player's is the top one).
+      let pixel = CassetteImageLoader.markPixel(side: side)
+      if let cached = CassetteImageLoader.shared.cachedImage(for: src, maxPixel: pixel) {
         if CassetteImageLoader.isSharp(cached) { return (cached, "mark:\(src)") }
       } else if let loadIfNeeded {
         Task { @MainActor in
-          if await CassetteImageLoader.shared.image(for: src) != nil { loadIfNeeded() }
+          if await CassetteImageLoader.shared.image(for: src, maxPixel: pixel) != nil { loadIfNeeded() }
         }
       }
     }

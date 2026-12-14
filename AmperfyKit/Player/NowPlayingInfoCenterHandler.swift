@@ -131,15 +131,18 @@ public class NowPlayingInfoCenterHandler {
 
       if coverKey != nil, coverKey == currentArtworkKey, hasArtwork {
         // Same album cover already shown — leave the artwork untouched (no blink).
-      } else if coverKey != nil {
-        // A real cover is on disk — apply it once and remember its identity.
-        let img = LibraryEntityImage.getImageToDisplayImmediately(
-          libraryEntity: playable,
-          themePreference: settings.themePreference,
-          artworkDisplayPreference: settings.artworkDisplayPreference,
-          useCache: true
+      } else if let coverKey {
+        // A real cover is on disk — apply it once and remember its identity. board #1498/#1499:
+        // decoded when the system asks for it, off the main thread, at the size it asks for (up
+        // to the ladder's top rung); it used to be the 480 thumb, decoded on the main thread.
+        info[MPMediaItemPropertyArtwork] = Self.coverArtwork(
+          fullPath: coverKey,
+          placeholder: UIImage.getGeneratedArtwork(
+            theme: settings.themePreference,
+            artworkType: playable.getDefaultArtworkType(),
+            name: nil
+          )
         )
-        info[MPMediaItemPropertyArtwork] = makeNowPlayingArtwork(img)
         currentArtworkKey = coverKey
         currentArtworkAlbumKey = albumKey
       } else if !hasArtwork || albumKey != currentArtworkAlbumKey {
@@ -167,6 +170,36 @@ public class NowPlayingInfoCenterHandler {
     }
 
     nowPlayingInfoCenter.nowPlayingInfo = info
+  }
+
+  /// The lock screen's cover, decoded on request at the requested size's ladder rung and kept for
+  /// repeat requests at that rung. MediaPlayer calls the handler off the main thread.
+  nonisolated static func coverArtwork(fullPath: String, placeholder: UIImage) -> MPMediaItemArtwork {
+    let side = CGFloat(CoverImageStore.topRung)
+    let memo = ArtworkMemo(fallback: placeholder)
+    return MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { @Sendable size in
+      let rung = CoverImageStore.decodePixels(for: size, scale: 3, aspect: 1)
+      return memo.image(rung: rung) {
+        let key = CoverImageStore.decodeKey(forFullPath: fullPath, rung: rung)
+        return CoverImageStore.downsampledImage(atPath: key.path, maxPixel: key.maxPixel)
+      }
+    }
+  }
+
+  /// The decoded lock screen cover by rung, so the system asking again costs nothing.
+  private final class ArtworkMemo: @unchecked Sendable {
+    private let lock = NSLock()
+    private var byRung = [Int: UIImage]()
+    private let fallback: UIImage
+
+    init(fallback: UIImage) { self.fallback = fallback }
+
+    func image(rung: Int, decode: () -> UIImage?) -> UIImage {
+      if let hit = lock.withLock({ byRung[rung] }) { return hit }
+      guard let image = decode() else { return fallback }
+      lock.withLock { byRung[rung] = image }
+      return image
+    }
   }
 
   private func makeNowPlayingArtwork(_ image: UIImage) -> MPMediaItemArtwork {
