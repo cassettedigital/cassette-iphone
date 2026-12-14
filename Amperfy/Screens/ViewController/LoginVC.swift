@@ -940,7 +940,7 @@ class LoginVC: UIViewController {
     closeButton.isHidden = !isModal
   }
 
-  #if DEBUG
+  #if DEBUG || PERF_PROBE
     /// Simulator check only: `-cassette.debug.signIn noComputer` signs in the way an account
     /// with no computer does (the stand-in login, no Cassette token), without the web sheet.
     override func viewDidAppear(_ animated: Bool) {

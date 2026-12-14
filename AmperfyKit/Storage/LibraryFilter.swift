@@ -47,7 +47,13 @@ public enum CassetteFeatureFlags {
   /// `CassetteLibraryFilterProvider.currentFilter` stays `.onDeviceOnly`
   /// regardless of the account's Server Mode value, which also hides the
   /// "Keep songs you stream" settings row (it only shows in Server Mode).
-  public static let isStreamingEnabled = false
+  #if PERF_PROBE
+    /// The speed check's build only (BuildTools/ios-speed): its first launch passes `-perf.streaming YES` so the
+    /// one-time sign-in reads the test music server's whole library; every measured launch runs as shipped.
+    public static let isStreamingEnabled = UserDefaults.standard.bool(forKey: "perf.streaming")
+  #else
+    public static let isStreamingEnabled = false
+  #endif
 }
 
 // MARK: - LibraryFilter

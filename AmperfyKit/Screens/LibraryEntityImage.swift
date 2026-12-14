@@ -21,6 +21,7 @@
 
 import CoreData
 import ImageIO
+import os.log
 import UIKit
 
 extension LibraryEntityImage {
@@ -497,6 +498,43 @@ public class LibraryEntityImage: RoundedImage {
   }
 }
 
+// MARK: - PictureDecodeGuard
+
+/// cassette (board #1499, 2026-12-14): every picture decoder calls `check` before it decodes
+/// (CoverImageStore.downsampledImage, CassetteImageLoader's decode). A decode on the main thread
+/// holds the frame a person is looking at, and a slower phone feels each one as a stutter. The
+/// speed check (BuildTools/ios-speed) counts them and fails on any; a Debug build logs a fault.
+public enum PictureDecodeGuard {
+  /// Set by the speed check's probe (PERF_PROBE builds only) to count main-thread decodes.
+  nonisolated(unsafe) public static var onMainThread: (@Sendable (String) -> ())?
+  /// Main-thread decodes seen so far. Read and written on the main thread only.
+  nonisolated(unsafe) private static var seen = 0
+
+  public static func check(_ what: @autoclosure () -> String) {
+    guard Thread.isMainThread else { return }
+    #if DEBUG
+      let reporting = true
+    #else
+      let reporting = onMainThread != nil
+    #endif
+    guard reporting else { return }  // a shipped build pays one thread check and nothing else
+    seen += 1
+    // Who asked: the few frames above the decoder, for the first few only (symbolicating a stack costs
+    // milliseconds, and a probe that pays it on every call measures itself; the 12-10 audit's trap).
+    let callers =
+      seen > 20
+      ? "(stack not taken past the first 20)"
+      : Thread.callStackSymbols.dropFirst(2).prefix(3)
+        .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() }
+        .joined(separator: " < ")
+    let site = "\(what()) from \(callers)"
+    onMainThread?(site)
+    #if DEBUG
+      os_log(.fault, "picture decoded on the main thread: %{public}@", site)
+    #endif
+  }
+}
+
 // MARK: - CoverImageStore
 
 /// cassette §art-collapse: the two-tier, square, off-main cover machinery shared
@@ -587,9 +625,10 @@ public enum CoverImageStore {
   }
 
   /// Off-disk ImageIO decode, downsampled so the longest side ≈ maxPixel.
-  /// Bounded cost regardless of the source's real dimensions; safe to call off
-  /// the main thread.
+  /// Bounded cost regardless of the source's real dimensions. Never on the main thread
+  /// (PictureDecodeGuard, board #1499).
   public static func downsampledImage(atPath path: String, maxPixel: Int) -> UIImage? {
+    PictureDecodeGuard.check("cover at \(maxPixel)px")
     guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil)
     else { return nil }
     let opts: [CFString: Any] = [

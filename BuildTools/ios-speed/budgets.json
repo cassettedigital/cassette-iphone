@@ -1,0 +1,15 @@
+{
+  "about": "ios-speed budgets. Simulator numbers on this Mac: a best case for ranking, not phone times. Raise a budget only with the founder's yes and a line in README.md saying why.",
+  "budgets": {
+    "firstFrameMs": 560,
+    "launchMainBlockedMs": 330,
+    "homeLatePictures": 0,
+    "relaunchCoverRequests": 0,
+    "bareHostCalls": 0,
+    "mainThreadDecodes": 0,
+    "scrollHitchMsPerS": 5,
+    "screenLatePicturesOnOpen": 1,
+    "memPeakMB": 150,
+    "picturesOffSize": 0
+  }
+}

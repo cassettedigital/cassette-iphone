@@ -920,7 +920,11 @@ public final class CassetteSyncAPI: @unchecked Sendable {
   /// The bearer token persisted at login, from the Keychain (SecureSettingsStore,
   /// BUG-878), which is safe to call off the main actor.
   public static var bearerToken: String? {
-    SecureSettingsStore
+    #if PERF_PROBE
+      // The speed check's stand-in token: every cloud call is answered by its stand-in cloud.
+      if let standIn = UserDefaults.standard.string(forKey: "perf.token") { return standIn }
+    #endif
+    return SecureSettingsStore
       .string(forKey: PersistentStorage.UserDefaultsKey.CassetteBearerToken.rawValue)
   }
 

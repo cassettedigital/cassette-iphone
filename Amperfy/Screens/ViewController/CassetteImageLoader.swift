@@ -216,6 +216,7 @@ final class CassetteImageLoader {
   }
 
   nonisolated private static func thumbnail(_ source: CGImageSource, maxPixel: Int) -> UIImage? {
+    PictureDecodeGuard.check("cloud picture at \(maxPixel)px")
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,

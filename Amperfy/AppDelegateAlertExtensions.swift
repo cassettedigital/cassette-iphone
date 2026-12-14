@@ -224,7 +224,7 @@ extension AppDelegate {
           !Self.computerCheckInFlight
     else { return }
     if let last = Self.lastComputerCheckAt, Date().timeIntervalSince(last) < 10 { return }
-    #if DEBUG
+    #if DEBUG || PERF_PROBE
       let debugComputer = Self.debugComputerCredentials()
     #else
       let debugComputer: LoginCredentials? = nil
@@ -291,7 +291,7 @@ extension AppDelegate {
     )
   }
 
-  #if DEBUG
+  #if DEBUG || PERF_PROBE
     /// Simulator check only: `-cassette.debug.computerAppears "<address>|<user>|<password>"`
     /// stands in for the cloud's answer once a computer has signed in.
     private static func debugComputerCredentials() -> LoginCredentials? {

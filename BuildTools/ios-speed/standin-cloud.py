@@ -1,0 +1,108 @@
+# standin-cloud.py <port> <log> <radio-catalog.json> : the speed check's stand-in for the Cassette cloud.
+# The probe build sends every call for cassette.digital, www.cassette.digital and media.cassette.digital here
+# (PerfCloudStandIn in Amperfy/PerfProbe.swift), with the host it was meant for in X-Speed-Host, so a speed run never
+# reaches the real cloud. Answers what a signed-in phone asks at launch with fixed, empty-ish answers, the radio
+# catalog from a fixture, and any picture with a generated one. Logs every call with its host, so the judge can count
+# calls to the bare cassette.digital (board #1493). Nothing here is anyone's data.
+import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse
+
+PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+catalog = open(CATALOG, "rb").read()
+pictures = {}
+
+
+def picture(path):
+    """A 480 px PNG, one colour per path with a few bands, so each address is its own picture."""
+    if path in pictures:
+        return pictures[path]
+    h = hashlib.sha1(path.encode()).digest()
+    side = 480
+    rows = []
+    for y in range(side):
+        band = (y // 60) % 2
+        r, g, b = (h[0] ^ (band * 40)) & 255, (h[1] ^ (band * 40)) & 255, (h[2] ^ (band * 40)) & 255
+        rows.append(b"\x00" + bytes((r, g, b)) * side)
+    raw = zlib.compress(b"".join(rows), 6)
+
+    def chunk(kind, data):
+        c = struct.pack(">I", len(data)) + kind + data
+        return c + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+    pictures[path] = png
+    return png
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _send(self, body, code=200, kind="application/json", cache=None):
+        if not isinstance(body, (bytes, bytearray)):
+            body = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        if cache:
+            self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _log(self):
+        host = self.headers.get("X-Speed-Host") or "-"
+        auth = "bearer" if self.headers.get("Authorization") else "anon"
+        with open(LOG, "a") as f:
+            f.write(f"{time.time():.3f} {host} {self.command} {self.path.split('?')[0]} {auth}\n")
+
+    def do_GET(self):
+        self._log()
+        p = urllib.parse.urlparse(self.path).path
+        if p.startswith("/i/") or p.startswith("/radio-art/") or p.startswith("/playlist-covers/") \
+                or p.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "webp"):
+            return self._send(picture(p), kind="image/png", cache="public, max-age=2592000, immutable")
+        if p == "/api/radio/catalog":
+            return self._send(catalog, cache="public, max-age=300")
+        if p == "/api/radio/on-now":
+            return self._send({"stations": [], "fetchedAt": now()})
+        if p == "/api/radio/now-playing":
+            return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
+                               "track": {"artist": "An artist", "title": "A song"}})
+        if p.startswith("/api/radio/station/"):
+            return self._send({"live": {"show": {"name": "A show"}}, "recent": [], "similar": []})
+        if p == "/api/sync/account":
+            return self._send({"serverMode": True})
+        if p.startswith("/api/player/devices/"):
+            return self._send({"mac": {"lanHostname": "speed-mac", "lastSeenAt": now(), "lastSyncAt": now()},
+                               "albums": 160, "tracks": 960})
+        if p == "/api/sync/intents":
+            return self._send({"intents": []})
+        if p in ("/api/saves",):
+            return self._send({"version": 2, "total": 0, "saves": []})
+        if p == "/api/sync/playlists":
+            return self._send({"playlists": []})
+        return self._send({})
+
+    def _write(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n:
+            self.rfile.read(n)
+        self._log()
+        return self._send({"ok": True})
+
+    do_POST = _write
+    do_PUT = _write
+    do_PATCH = _write
+    do_DELETE = _write
+
+    def log_message(self, *a):
+        pass
+
+
+class T(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+T(("127.0.0.1", PORT), H).serve_forever()

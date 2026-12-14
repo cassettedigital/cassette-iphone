@@ -37,6 +37,7 @@ private let ambientBlurContext = CIContext(options: nil)
 /// regardless of the source's real dimensions, so the cost is bounded.
 enum AmbientSourceDecoder {
   static func thumbnail(contentsOfFile path: String, maxPixelSize: Int) -> UIImage? {
+    PictureDecodeGuard.check("file picture at \(maxPixelSize)px")
     guard let source = CGImageSourceCreateWithURL(
       URL(fileURLWithPath: path) as CFURL, nil
     ) else { return nil }

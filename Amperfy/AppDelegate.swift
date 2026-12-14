@@ -272,6 +272,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   )
     -> Bool {
+    #if PERF_PROBE
+      // The speed check's probe (BuildTools/ios-speed); in no build that ships.
+      PerfProbe.start()
+    #endif
     if let options = launchOptions {
       os_log("application launch with options:", log: self.log, type: .info)
       options
