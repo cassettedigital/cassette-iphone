@@ -186,19 +186,46 @@ public class NowPlayingInfoCenterHandler {
     }
   }
 
-  /// The decoded lock screen cover by rung, so the system asking again costs nothing.
+  /// The decoded lock screen cover by rung, so the system asking again costs nothing. Emptied with
+  /// every other picture on a memory warning (PictureCaches): the cover at the top rung is 1200
+  /// pixels, about 5.8 MB, and the system holds the artwork for as long as the song plays.
   private final class ArtworkMemo: @unchecked Sendable {
     private let lock = NSLock()
     private var byRung = [Int: UIImage]()
     private let fallback: UIImage
 
-    init(fallback: UIImage) { self.fallback = fallback }
+    init(fallback: UIImage) {
+      self.fallback = fallback
+      Self.track(self)
+    }
 
     func image(rung: Int, decode: () -> UIImage?) -> UIImage {
       if let hit = lock.withLock({ byRung[rung] }) { return hit }
       guard let image = decode() else { return fallback }
       lock.withLock { byRung[rung] = image }
       return image
+    }
+
+    func empty() {
+      lock.withLock { byRung.removeAll() }
+    }
+
+    private static let liveLock = NSLock()
+    nonisolated(unsafe) private static let live = NSHashTable<ArtworkMemo>.weakObjects()
+    nonisolated(unsafe) private static var isRegistered = false
+
+    /// Every memo still held (by the artwork the system holds) empties on a memory warning.
+    private static func track(_ memo: ArtworkMemo) {
+      let register = liveLock.withLock { () -> Bool in
+        live.add(memo)
+        defer { isRegistered = true }
+        return !isRegistered
+      }
+      guard register else { return }
+      PictureCaches.register("lock screen cover") {
+        let memos = ArtworkMemo.liveLock.withLock { ArtworkMemo.live.allObjects }
+        for memo in memos { memo.empty() }
+      }
     }
   }
 

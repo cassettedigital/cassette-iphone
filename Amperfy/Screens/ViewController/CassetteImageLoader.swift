@@ -45,7 +45,20 @@ final class CassetteImageLoader {
   /// The rungs of each picture now in memory, so a frame can show a size it already has.
   private var rungsInMemory = [String: Set<Int>]()
 
-  private init() {}
+  private init() {
+    // A memory warning empties the pictures and what was kept beside them (where each was read
+    // from, which rungs are held), so neither names a picture that is gone nor grows on its own.
+    // Registered under the cache's own name, so it replaces the purge that emptied the cache alone.
+    PictureCaches.register("cloud pictures") {
+      MainActor.assumeIsolated { CassetteImageLoader.shared.purge() }
+    }
+  }
+
+  private func purge() {
+    cache.removeAllObjects()
+    sourceOf.removeAll()
+    rungsInMemory.removeAll()
+  }
 
   // MARK: Sizes
 

@@ -10,6 +10,7 @@
 //
 
 @testable import AmperfyKit
+import MediaPlayer
 import UIKit
 import XCTest
 
@@ -77,6 +78,74 @@ final class PictureCachesTest: XCTestCase {
   }
 
   // MARK: The hostile read (2026-12-14)
+
+  private final class Box<T>: @unchecked Sendable {
+    var value: T
+    init(_ value: T) { self.value = value }
+  }
+
+  /// The lock screen's cover, asked the way MediaPlayer asks it (off the main thread).
+  private func lockScreenCover(_ artwork: MPMediaItemArtwork) async -> UIImage? {
+    let box = Box(artwork)
+    return await Task.detached { box.value.image(at: CGSize(width: 400, height: 400)) }.value
+  }
+
+  /// The lock screen's cover (1200 pixels at its top rung, held as long as the song plays) empties on a
+  /// memory warning with every other picture, and is decoded again when next asked.
+  func testTheLockScreenCoverEmptiesOnAMemoryWarning() async throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("PictureCachesTest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appendingPathComponent("cover.png").path
+    try XCTUnwrap(Self.picture(64).pngData()).write(to: URL(fileURLWithPath: path))
+    let placeholder = Self.picture(8)
+    let artwork = NowPlayingInfoCenterHandler.coverArtwork(fullPath: path, placeholder: placeholder)
+
+    let asked = await lockScreenCover(artwork)
+    let first = try XCTUnwrap(asked)
+    let askedAgain = await lockScreenCover(artwork)
+    let again = try XCTUnwrap(askedAgain)
+    XCTAssertFalse(first === placeholder, "the cover decodes")
+    XCTAssertTrue(first === again, "asked again, the cover is kept")
+    XCTAssertTrue(
+      PictureCaches.names.contains("lock screen cover"),
+      "the lock screen's cover is not a picture cache"
+    )
+
+    NotificationCenter.default.post(
+      name: UIApplication.didReceiveMemoryWarningNotification,
+      object: nil
+    )
+    var after = await lockScreenCover(artwork)
+    for _ in 0 ..< 50 where after === first {
+      try await Task.sleep(nanoseconds: 10_000_000)
+      after = await lockScreenCover(artwork)
+    }
+    XCTAssertNotNil(after)
+    XCTAssertFalse(after === first, "a memory warning leaves the lock screen's cover held")
+    withExtendedLifetime(artwork) {}
+  }
+
+  /// The cloud pictures' purge forgets where each picture came from and which sizes are held, with the
+  /// pictures: kept, they named pictures no longer in memory.
+  func testTheCloudPicturesPurgeForgetsWhatItKeptBesideThem() throws {
+    let loader = try AppSource.text("Amperfy/Screens/ViewController/CassetteImageLoader.swift")
+    XCTAssertTrue(
+      loader.contains("PictureCaches.register(\"cloud pictures\")"),
+      "the cloud pictures empty alone"
+    )
+    let purge = try XCTUnwrap(
+      AppSource.body(of: "private func purge()", in: loader),
+      "no purge of its own"
+    )
+    for part in ["cache.removeAllObjects()", "sourceOf.removeAll()", "rungsInMemory.removeAll()"] {
+      XCTAssertTrue(
+        purge.contains(part),
+        "a memory warning leaves \(part.components(separatedBy: ".")[0]) full"
+      )
+    }
+  }
 
   /// A mix cover drawn after the launch (every memory hit from then on) does no file work on the main
   /// thread: the launch's note is asked first, and each address's file is worked out once.
