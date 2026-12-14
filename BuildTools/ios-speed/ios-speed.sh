@@ -32,7 +32,7 @@ SIM_NAME=${IOS_SPEED_SIM:-ios-speed iPhone 17}
 RUNTIME=${IOS_SPEED_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}
 NAVIDROME=${NAVIDROME:-/Applications/Cassette.app/Contents/Resources/navidrome}
 SCREENS=${IOS_SPEED_SCREENS:-albums songs artists radios}
-RELAUNCHES=${IOS_SPEED_RELAUNCHES:-3}
+RELAUNCHES=${IOS_SPEED_RELAUNCHES:-5}
 APP_ID=digital.cassette.player
 USER_PW=speed
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -112,6 +112,7 @@ fi
 (cd "$REPO" && git log -1 --format='%h %s') > "$RUN/commit.txt" 2>/dev/null
 
 # --- runs ------------------------------------------------------------------------------------------------------
+sysctl -n hw.ncpu > "$RUN/cores.txt" 2>/dev/null
 COMMON=(-perf.on YES -perf.port $CLOUD_PORT -perf.token ios-speed-standin)
 # launch <label> <timeout-s> [args…]: one launch of the app, to the probe's result.
 launch() {
@@ -120,6 +121,8 @@ launch() {
   sleep 1
   local data; data=$(xcrun simctl get_app_container "$UDID" $APP_ID data) || die "app not installed"
   rm -f "$data/tmp/perf-probe.log" "$data/tmp/perf-result.json"
+  # the Mac's load when the launch starts (one, five and fifteen minutes), read by the judge beside its time
+  sysctl -n vm.loadavg | tr -d '{}' > "$RUN/$label.load" 2>/dev/null
   local t0; t0=$(python3 -c 'import time;print(f"{time.time():.3f}")')
   xcrun simctl launch "$UDID" $APP_ID "${COMMON[@]}" "$@" >/dev/null || die "launch failed"
   local i
