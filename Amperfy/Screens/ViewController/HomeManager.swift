@@ -87,33 +87,59 @@ enum ResumePlay {
 
   /// The song on, when the card holds it: one of the mix's songs while the mix's queue plays (the
   /// mix's own page asks the same, MixDetailVC), a song of the record, the playlist or the artist,
-  /// or a song added to Up Next that joined the card's queue (ResumeSource.Additions). Nil for a
+  /// or a song added to Up Next that joined the card's queue (ResumeSource.holdsSongOn). Nil for a
   /// station, a podcast or nothing on.
   static func songOn(in card: Card, player: PlayerFacade, storage: PersistentStorage) -> Song? {
     guard player.playerMode == .music,
           let song = player.currentMusicItem?.asSong else { return nil }
-    let naming = player.queueAdditions.namingSong(for: song.id)
+    let songs: ResumeSource.CardSongs
     switch card {
     case let .mix(mix):
-      guard player.contextName == mix.title, let naming,
-            mix.songs.contains(where: { $0.id == naming })
-      else { return nil }
-      return song
+      songs = .mix(title: mix.title, songIDs: mix.songs.map(\.id))
     case let .container(container, _):
-      if HomeManager.song(song, belongsTo: container) { return song }
-      // a song added to Up Next while the card's record, playlist or artist played
-      guard let naming, naming != song.id, let account = song.account,
-            let started = storage.main.library.getSong(for: account, id: naming),
-            HomeManager.song(started, belongsTo: container)
-      else { return nil }
-      return song
+      songs = .container(holds: { id in
+        // a song added to Up Next is asked by the started song it joined through
+        guard let held = id == song.id ? song : startedSong(
+          id,
+          account: song.account,
+          storage: storage
+        )
+        else { return false }
+        return HomeManager.song(held, belongsTo: container)
+      })
     }
+    let holds = ResumeSource.holdsSongOn(
+      song.id,
+      card: songs,
+      queueName: player.contextName,
+      additions: player.queueAdditions
+    )
+    return holds ? song : nil
+  }
+
+  /// The started songs added songs joined through, looked up in the library once per song: the
+  /// phone's card asks about once a second.
+  private static let startedSongs = ResumeSource.LastLookup<Song>()
+
+  private static func startedSong(
+    _ id: String,
+    account: Account?,
+    storage: PersistentStorage
+  )
+    -> Song? {
+    guard let account else { return nil }
+    return startedSongs.value(
+      for: "\(account.ident)|\(id)",
+      isValid: { !$0.managedObject.isDeleted && $0.managedObject.managedObjectContext != nil },
+      lookUp: { storage.main.library.getSong(for: account, id: id) }
+    )
   }
 
   /// Plays the card: the song on picks up at its place when the card holds it (Patch 110: the player
   /// restores its queue at launch, and the saved place is sought explicitly, so only Resume resumes
-  /// mid-song), else the card starts with the songs on this phone. False when nothing of the card is
-  /// on the phone, so nothing plays. `haptic`: the light tap a start gives on the phone (not the car).
+  /// mid-song), else the card starts with the songs on this phone (ResumeSource.play). False when
+  /// nothing of the card is on the phone, so nothing plays. `haptic`: the light tap a start gives on
+  /// the phone (not the car).
   @discardableResult
   static func play(
     _ card: Card,
@@ -122,20 +148,26 @@ enum ResumePlay {
     haptic: Bool = true
   )
     -> Bool {
-    if let song = songOn(in: card, player: player, storage: storage) {
-      // already playing (a car tile tapped while it plays): carry on where it is
-      guard !player.isPlaying else { return true }
-      player.play()
-      if song.playProgress > 0 {
-        player.seek(toSecond: Double(song.playProgress))
-      }
+    let held = songOn(in: card, player: player, storage: storage)
+    switch ResumeSource.play(
+      holdsSongOn: held != nil,
+      isPlaying: player.isPlaying,
+      progressSeconds: held?.playProgress ?? 0
+    ) {
+    case .carryOn:
+      // already playing (a car tile tapped while it plays): it carries on where it is
       return true
-    }
-    switch card {
-    case let .mix(mix):
-      return MoodDoorRow.play(mix, haptic: haptic)
-    case let .container(container, start):
-      return OneTapPlay.play(container, startingAt: start, haptic: haptic)
+    case let .playOn(fromSecond):
+      player.play()
+      if let fromSecond { player.seek(toSecond: fromSecond) }
+      return true
+    case .start:
+      switch card {
+      case let .mix(mix):
+        return MoodDoorRow.play(mix, haptic: haptic)
+      case let .container(container, start):
+        return OneTapPlay.play(container, startingAt: start, haptic: haptic)
+      }
     }
   }
 }

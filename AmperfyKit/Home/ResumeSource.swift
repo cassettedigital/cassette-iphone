@@ -203,4 +203,82 @@ public enum ResumeSource: Equatable, Sendable {
     if case .mix = shown { return songAlbum }
     return shownHoldsSong() ? nil : songAlbum
   }
+
+  // MARK: Resume's play (ResumePlay)
+
+  /// What a Resume card holds, for its play: a mix by its title (its queue's name) and its songs,
+  /// or a record, a playlist or an artist by asking whether a song is one of its songs.
+  public enum CardSongs {
+    case mix(title: String, songIDs: [String])
+    case container(holds: (_ songID: String) -> Bool)
+  }
+
+  /// Whether the card holds the song on (`songOn`): one of the mix's songs while the mix's queue
+  /// plays, a song of the record, the playlist or the artist, or a song added to Up Next that joined
+  /// the card's queue (`additions`), which counts as the started song it joined through. A queue
+  /// that lost its name holds nothing added to it.
+  public static func holdsSongOn(
+    _ songOn: String,
+    card: CardSongs,
+    queueName: String,
+    additions: Additions
+  )
+    -> Bool {
+    let naming = additions.namingSong(for: songOn)
+    switch card {
+    case let .mix(title, songIDs):
+      guard queueName == title, let naming else { return false }
+      return songIDs.contains(naming)
+    case let .container(holds):
+      if holds(songOn) { return true }
+      guard let naming, naming != songOn else { return false }
+      return holds(naming)
+    }
+  }
+
+  /// What Resume's play does.
+  public enum Play: Equatable, Sendable {
+    /// The card holds the song on and it is playing: it carries on where it is.
+    case carryOn
+    /// The card holds the song on, paused: it plays on, from `fromSecond` when it had begun.
+    case playOn(fromSecond: Double?)
+    /// The card doesn't hold the song on: the card starts.
+    case start
+  }
+
+  /// Resume's play: the song on picks up at its place when the card holds it, anything else starts
+  /// the card (`progressSeconds`: how far into the song on the player is).
+  public static func play(holdsSongOn: Bool, isPlaying: Bool, progressSeconds: Int) -> Play {
+    guard holdsSongOn else { return .start }
+    if isPlaying { return .carryOn }
+    return .playOn(fromSecond: progressSeconds > 0 ? Double(progressSeconds) : nil)
+  }
+
+  /// The last thing looked up, kept while it is asked for again by the same key: Resume's card asks
+  /// about once a second whether it holds the song on, and a song added to Up Next is answered by
+  /// the started song it joined through, which is looked up in the library once per song, not on
+  /// every ask. A lookup that finds nothing is asked again next time.
+  @MainActor
+  public final class LastLookup<Value> {
+    private var last: (key: String, value: Value)?
+
+    public init() {}
+
+    /// The value for `key`: the one kept when the key is the same and `isValid` still says yes,
+    /// else `lookUp`'s.
+    public func value(
+      for key: String,
+      isValid: (Value) -> Bool = { _ in true },
+      lookUp: () -> Value?
+    )
+      -> Value? {
+      if let last, last.key == key, isValid(last.value) { return last.value }
+      guard let value = lookUp() else {
+        last = nil
+        return nil
+      }
+      last = (key, value)
+      return value
+    }
+  }
 }

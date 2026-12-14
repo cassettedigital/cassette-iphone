@@ -303,10 +303,12 @@ final class ResumeSourceTest: XCTestCase {
   /// over from its first song (and a record from the top) while the phone's card picked up mid-song.
   func testThePhoneAndTheCarResumeByOneRule() throws {
     let home = try source(of: "Amperfy/Screens/ViewController/HomeManager.swift")
+    // the decision itself is ResumeSource's, run by ResumePlayRuleTest; here, that both ask it
     let play = body(of: "_ card: Card,", in: home)
     XCTAssertTrue(play.contains("songOn(in: card"), "Resume's play doesn't ask for the song on")
+    XCTAssertTrue(play.contains("ResumeSource.play("), "Resume's play decides by a rule of its own")
     XCTAssertTrue(
-      play.contains("player.seek(toSecond:"),
+      play.contains("player.seek(toSecond: fromSecond)"),
       "Resume's play doesn't pick the song up where it was"
     )
     XCTAssertTrue(
@@ -315,13 +317,21 @@ final class ResumeSourceTest: XCTestCase {
     )
     let songOn = body(of: "static func songOn(in card: Card", in: home)
     XCTAssertTrue(
-      songOn.contains("player.contextName == mix.title"),
+      songOn.contains("ResumeSource.holdsSongOn("),
+      "the card's song is found by a rule of its own"
+    )
+    XCTAssertTrue(
+      songOn.contains("queueName: player.contextName"),
       "a mix's song is found outside its queue"
     )
     XCTAssertTrue(
-      songOn.contains("queueAdditions.namingSong("),
+      songOn.contains("additions: player.queueAdditions"),
       "a song added to the queue isn't the card's"
     )
+    // the started song an added song joined through: looked up once per song, not every second
+    XCTAssertFalse(songOn.contains("library.getSong("), "the card asks the library every second")
+    let started = body(of: "private static func startedSong(", in: home)
+    XCTAssertTrue(started.contains("startedSongs.value("))
 
     let vc = try source(of: "Amperfy/Screens/ViewController/HomeVC.swift")
     XCTAssertTrue(
