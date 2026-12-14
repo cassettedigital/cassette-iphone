@@ -486,8 +486,12 @@ final class MixHeroView: UIView {
       coverViews = [view]
       if let address, MixCoverCache.cached(address) == nil {
         Task { [weak self, weak view] in
-          guard let cover = await MixCoverCache.load(address), let self, let view else { return }
-          UIView.transition(with: view, duration: 0.3, options: .transitionCrossDissolve) {
+          guard let arrived = await MixCoverCache.arrive(address), let self, let view else { return }
+          let cover = arrived.image
+          // board #1496: only a cover fetched over the network fades in.
+          if arrived.fromNetwork {
+            UIView.transition(with: view, duration: 0.3, options: .transitionCrossDissolve) { view.image = cover }
+          } else {
             view.image = cover
           }
           moodArtImage = cover

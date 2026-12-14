@@ -493,6 +493,7 @@
 		50C9D717285075E3007F18D0 /* UtilitiesExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C9D716285075E3007F18D0 /* UtilitiesExtensions.swift */; };
 		50C9D71828508005007F18D0 /* CommonString.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5029E0382235A8EC0027F96F /* CommonString.swift */; };
 		50C9D71928508803007F18D0 /* LibraryEntityImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */; };
+		CA55F00C020000000001CAFE /* LaunchPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C020000000002CAFE /* LaunchPictures.swift */; };
 		CA55F00C030000000001CAFE /* PictureCaches.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C030000000002CAFE /* PictureCaches.swift */; };
 		50C9D71A28508803007F18D0 /* EntityImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504AE7B327BECFF300571BA5 /* EntityImageView.swift */; };
 		50C9D71D2850880A007F18D0 /* EntityImageView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 504AE7B127BECFDD00571BA5 /* EntityImageView.xib */; };
@@ -744,6 +745,7 @@
 		50048F9C275A4BA10087EDFB /* PodcastEpisodesExample2ParserTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastEpisodesExample2ParserTest.swift; sourceTree = "<group>"; };
 		50048F9E275A9AA10087EDFB /* Amperfy v17.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Amperfy v17.xcdatamodel"; sourceTree = "<group>"; };
 		50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntityImage.swift; sourceTree = "<group>"; };
+		CA55F00C020000000002CAFE /* LaunchPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchPictures.swift; sourceTree = "<group>"; };
 		CA55F00C030000000002CAFE /* PictureCaches.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureCaches.swift; sourceTree = "<group>"; };
 		5005938E28E2EDDB008C8DF6 /* BasicCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicCollectionViewController.swift; sourceTree = "<group>"; };
 		5005939028E42F66008C8DF6 /* BasicCollectionCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicCollectionCell.swift; sourceTree = "<group>"; };
@@ -2237,6 +2239,7 @@
 				504AE7B127BECFDD00571BA5 /* EntityImageView.xib */,
 				504AE7B327BECFF300571BA5 /* EntityImageView.swift */,
 				50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */,
+				CA55F00C020000000002CAFE /* LaunchPictures.swift */,
 				CA55F00C030000000002CAFE /* PictureCaches.swift */,
 			);
 			path = Screens;
@@ -3080,6 +3083,7 @@
 				50C9D6AB284FAA87007F18D0 /* Playlist.swift in Sources */,
 				50C9D71E285088DA007F18D0 /* RoundedImage.swift in Sources */,
 				50C9D71928508803007F18D0 /* LibraryEntityImage.swift in Sources */,
+				CA55F00C020000000001CAFE /* LaunchPictures.swift in Sources */,
 				CA55F00C030000000001CAFE /* PictureCaches.swift in Sources */,
 				50C9D652284FAA02007F18D0 /* SsAlbumParserDelegate.swift in Sources */,
 				50C9D68A284FAA6C007F18D0 /* EmbeddedArtworkMO+CoreDataProperties.swift in Sources */,

@@ -191,13 +191,19 @@ final class SavedItemView: UIView {
     cover.backgroundColor = UIColor.cassette(.surfaceSunken)
     let side = Self.rowCover
     if let ref = item.imageRef {
-      cover.image = nil
       // The read sends a ladder template (`{rung}` in its src, as every route does): ask the rung this
       // cover needs. Passed as it was, the phone asked for "{rung}" itself and drew an empty cover.
       // A plain address (an older read) is loaded as it is.
       let scale = UITraitCollection.current.displayScale
       let address = ref.url(side: Double(side), scale: Double(scale > 0 ? scale : 3))
         ?? SavedWords.address(ref.src) ?? ref.src
+      // board #1496: a cover already in memory draws in the same frame; a reload used to blank
+      // every row and draw them again a moment later.
+      if let ready = CassetteImageLoader.shared.cachedImage(for: address, maxPixel: CassetteImageLoader.rung(side: side)) {
+        cover.display(image: ready)
+        return
+      }
+      cover.image = nil
       Task { @MainActor in
         let image = await CassetteImageLoader.shared.image(for: address, side: side)
         guard self.loading == item.id else { return }

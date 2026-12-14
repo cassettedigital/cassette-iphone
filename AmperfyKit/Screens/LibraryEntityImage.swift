@@ -161,7 +161,13 @@ public final class CoverBitmapCache {
   }
 
   func image(for key: CoverDecodeKey) -> UIImage? {
-    cache.object(forKey: Self.name(key))
+    if let hit = cache.object(forKey: Self.name(key)) { return hit }
+    // board #1496: decoded ahead at launch, so the first screen draws it in its first frame.
+    if let ready = LaunchPictures.shared.take(LaunchPictures.entry(cover: key).key) {
+      set(ready.image, for: key)
+      return ready.image
+    }
+    return nil
   }
 
   func set(_ image: UIImage, for key: CoverDecodeKey) {
@@ -437,6 +443,9 @@ public class LibraryEntityImage: RoundedImage {
         ? CassetteKitTokens.Images.assumedPhotoAspect
         : CassetteKitTokens.Images.assumedCoverAspect
     )
+
+    // board #1496: what this launch draws first is decoded ahead at the next one.
+    if !awaitingLayout, points > 1 { LaunchPictures.shared.note(LaunchPictures.entry(cover: key)) }
 
     // Already showing that size — nothing to do (avoids redundant decodes on every
     // layout pass).

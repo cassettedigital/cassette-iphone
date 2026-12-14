@@ -766,12 +766,12 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
         let standIn = CassetteImageLoader.shared.anyCachedImage(for: src)
         picture.image = standIn
         Task { @MainActor [weak picture] in
-          let loaded = await CassetteImageLoader.shared.image(for: src, maxPixel: pixels)
+          let loaded = await CassetteImageLoader.shared.load(src, maxPixel: pixels)
           guard let picture, let loaded else { return }
           if standIn != nil {
-            picture.image = loaded
+            picture.image = loaded.image
           } else {
-            UIView.transition(with: picture, duration: 0.25, options: .transitionCrossDissolve) { picture.image = loaded }
+            loaded.reveal(in: picture, duration: 0.25) { picture.image = loaded.image }
           }
         }
       }

@@ -36,7 +36,10 @@ final class CassetteImageLoader {
 
   // BUG-818: by bytes too. Three searches of full-size covers once added about 90 MB.
   private let cache = PictureCaches.make("cloud pictures", megabytes: 24, countLimit: 200)
-  private var inFlight = [String: Task<UIImage?, Never>]()
+  private var inFlight = [String: Task<Loaded?, Never>]()
+  /// Where each picture in memory was read from (an address, or a kept file), so a launch can note
+  /// it and the next one decode it ahead (board #1496). By memory key.
+  private var sourceOf = [String: String]()
   /// The ladder reference the cloud sent beside each plain address, by that address.
   private var refs = [String: CassetteImageRef]()
   /// The rungs of each picture now in memory, so a frame can show a size it already has.
@@ -140,9 +143,26 @@ final class CassetteImageLoader {
   func cachedImage(for address: String, maxPixel: Int = CassetteImageLoader.maxPixel) -> UIImage? {
     let rung = Self.rung(forPixels: maxPixel)
     for held in (rungsInMemory[address] ?? []).sorted() where held >= rung {
-      if let hit = cache.object(forKey: Self.key(address, held)) { return hit }
+      if let hit = cache.object(forKey: Self.key(address, held)) {
+        noteShown(address, held)
+        return hit
+      }
+    }
+    // board #1496: decoded ahead at launch, from what the last launch drew first.
+    let ahead = LaunchPictures.Entry.key(kind: Self.launchKind, maxPixel: rung, id: address)
+    if let ready = LaunchPictures.shared.take(ahead) {
+      remember(ready.image, address, rung)
+      sourceOf[Self.key(address, rung) as String] = ready.source
+      noteShown(address, rung)
+      return ready.image
     }
     return nil
+  }
+
+  /// Notes a picture drawn while the launch is on its first screen (LaunchPictures).
+  private func noteShown(_ address: String, _ rung: Int) {
+    guard let source = sourceOf[Self.key(address, rung) as String] else { return }
+    LaunchPictures.shared.note(.init(kind: Self.launchKind, maxPixel: rung, id: address, source: source))
   }
 
   /// Any size of the picture in memory, the largest first: what a bigger frame shows while its
@@ -162,6 +182,23 @@ final class CassetteImageLoader {
 
   // MARK: Loading
 
+  /// One picture as it arrived: where it was read from (an address, or a kept file) and whether
+  /// the person waited on the network for it. Only a network arrival fades in (board #1496, the
+  /// website's #1459 rule): a picture the phone already had draws as soon as it is decoded.
+  struct Loaded {
+    let image: UIImage
+    let source: String
+    let fromNetwork: Bool
+
+    /// Puts the picture in: a short cross-fade when the person waited on the network for it, at once
+    /// when the phone already had it.
+    @MainActor
+    func reveal(in view: UIView, duration: TimeInterval = 0.2, _ change: @escaping @MainActor () -> ()) {
+      guard fromNetwork else { change(); return }
+      UIView.transition(with: view, duration: duration, options: .transitionCrossDissolve) { change() }
+    }
+  }
+
   /// The picture at `address` for a frame needing `maxPixel` pixels, at that rung; one fetch
   /// per picture and rung at a time. `keep` writes it to disk and reads it from there first.
   func image(
@@ -169,18 +206,36 @@ final class CassetteImageLoader {
     maxPixel: Int = CassetteImageLoader.maxPixel,
     keep: Bool = false
   ) async -> UIImage? {
+    await load(address, maxPixel: maxPixel, keep: keep)?.image
+  }
+
+  /// As `image(for:)`, saying where the picture came from.
+  func load(
+    _ address: String,
+    maxPixel: Int = CassetteImageLoader.maxPixel,
+    keep: Bool = false
+  ) async -> Loaded? {
     let rung = Self.rung(forPixels: maxPixel)
-    if let hit = cachedImage(for: address, maxPixel: rung) { return hit }
+    if let hit = cachedImage(for: address, maxPixel: rung) {
+      return Loaded(image: hit, source: "", fromNetwork: false)
+    }
     let key = Self.key(address, rung) as String
     if let running = inFlight[key] { return await running.value }
     let urls = sources(for: address, rung: rung)
     guard !urls.isEmpty else { return nil }
     let file = keep ? Self.keptFile(address, rung) : nil
-    let task = Task<UIImage?, Never> {
-      if let file, let kept = await Self.decode(file: file, rung: rung) { return kept }
+    let task = Task<Loaded?, Never> {
+      if let file, let kept = await Self.decode(file: file, rung: rung) {
+        return Loaded(image: kept, source: LaunchPictures.portable(file.path), fromNetwork: false)
+      }
       for url in urls {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
+        // The phone's own URL cache first, read off the main thread: a picture kept from an earlier
+        // visit (the ladder keeps for 30 days) draws without waiting on the network (board #1496).
+        if let kept = await Self.fromURLCache(request, rung: rung, file: file) {
+          return Loaded(image: kept, source: url.absoluteString, fromNetwork: false)
+        }
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
         let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -188,23 +243,89 @@ final class CassetteImageLoader {
           if let file { try? data.write(to: file, options: .atomic) }
           return image
         }.value
-        if let image { return image }
+        if let image { return Loaded(image: image, source: url.absoluteString, fromNetwork: true) }
       }
       // Offline with no copy of this size: any size kept earlier is better than nothing.
-      if keep, let other = Self.anyKeptFile(address) { return await Self.decode(file: other, rung: rung) }
+      if keep, let other = Self.anyKeptFile(address),
+         let image = await Self.decode(file: other, rung: rung) {
+        return Loaded(image: image, source: LaunchPictures.portable(other.path), fromNetwork: false)
+      }
       return nil
     }
     inFlight[key] = task
-    let image = await task.value
+    let loaded = await task.value
     inFlight[key] = nil
-    if let image { remember(image, address, rung) }
-    return image
+    if let loaded {
+      remember(loaded.image, address, rung)
+      sourceOf[key] = loaded.source
+      noteShown(address, rung)
+    }
+    return loaded
   }
 
   /// The picture for a square frame of `side` points.
   func image(for address: String, side: CGFloat, keep: Bool = false) async -> UIImage? {
     await image(for: address, maxPixel: Self.rung(side: side), keep: keep)
   }
+
+  // MARK: Ahead of the network
+
+  /// The kind the loader's pictures are noted under in LaunchPictures.
+  nonisolated static let launchKind = "cloud"
+
+  /// A launch picture decoded ahead (LaunchPictures, before the first frame, off the main thread):
+  /// from the kept file or the URL cache it was read from last launch. Never the network.
+  nonisolated static func decodeAhead(_ entry: LaunchPictures.Entry) -> UIImage? {
+    if entry.source.hasPrefix("~/") || entry.source.hasPrefix("/") {
+      let path = LaunchPictures.resolve(entry.source)
+      guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+      return thumbnail(source, maxPixel: entry.maxPixel)
+    }
+    guard let url = URL(string: entry.source), let data = freshCachedData(URLRequest(url: url)) else { return nil }
+    return downsampled(data, maxPixel: entry.maxPixel)
+  }
+
+  /// The picture from the phone's URL cache, decoded off the main thread, when the copy there is
+  /// whole and still fresh by its own headers. Written to `file` too when the picture is kept.
+  nonisolated private static func fromURLCache(_ request: URLRequest, rung: Int, file: URL?) async -> UIImage? {
+    await Task.detached(priority: .userInitiated) { () -> UIImage? in
+      guard let data = freshCachedData(request), let image = downsampled(data, maxPixel: rung) else { return nil }
+      if let file { try? data.write(to: file, options: .atomic) }
+      return image
+    }.value
+  }
+
+  /// The URL cache's copy of `request`'s answer, when it was a 200 that its own headers still call fresh.
+  /// A stale copy is left to URLSession, which asks again.
+  nonisolated static func freshCachedData(_ request: URLRequest, now: Date = Date()) -> Data? {
+    guard let cached = URLCache.shared.cachedResponse(for: request),
+          let response = cached.response as? HTTPURLResponse, response.statusCode == 200,
+          isFresh(response, now: now), !cached.data.isEmpty
+    else { return nil }
+    return cached.data
+  }
+
+  /// Fresh by HTTP's own rule: the answer's age (its Age header plus the time since its Date) is
+  /// under its max-age, and nothing told caches not to reuse it.
+  nonisolated static func isFresh(_ response: HTTPURLResponse, now: Date = Date()) -> Bool {
+    guard let control = response.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
+          !control.contains("no-cache"), !control.contains("no-store"),
+          let match = control.range(of: #"(^|[ ,])max-age=\d+"#, options: .regularExpression),
+          let maxAge = Double(control[match].split(separator: "=").last ?? ""),
+          let dated = response.value(forHTTPHeaderField: "Date").flatMap(httpDate.date(from:))
+    else { return false }
+    let age = Double(response.value(forHTTPHeaderField: "Age") ?? "") ?? 0
+    return age + now.timeIntervalSince(dated) < maxAge
+  }
+
+  /// HTTP's date ("Sun, 14 Dec 2026 15:00:00 GMT"). DateFormatter parses safely from any thread.
+  nonisolated(unsafe) private static let httpDate: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+    return formatter
+  }()
 
   /// Decoded now, not on the main thread at first draw, and never larger than it shows.
   nonisolated private static func downsampled(_ data: Data, maxPixel: Int) -> UIImage? {

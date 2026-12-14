@@ -276,6 +276,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       // The speed check's probe (BuildTools/ios-speed); in no build that ships.
       PerfProbe.start()
     #endif
+    // board #1496: the pictures the last launch drew first start decoding now, off the main thread,
+    // so Home's first frame has them instead of grey squares that fill in after it.
+    LaunchPictures.shared.register(kind: CassetteImageLoader.launchKind) { CassetteImageLoader.decodeAhead($0) }
+    LaunchPictures.shared.register(kind: MixCoverCache.launchKind) { MixCoverCache.decodeAhead($0) }
+    LaunchPictures.shared.warm()
     if let options = launchOptions {
       os_log("application launch with options:", log: self.log, type: .info)
       options

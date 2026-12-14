@@ -818,11 +818,11 @@ final class RadioStationCell: UITableViewCell {
         return
       }
       loadTask = Task { @MainActor [weak self] in
-        let loaded = await CassetteImageLoader.shared.image(for: image, maxPixel: pixels)
+        let loaded = await CassetteImageLoader.shared.load(image, maxPixel: pixels)
         guard let self, representedImage == image, let loaded,
-              CassetteImageLoader.isSharp(loaded) else { return }
-        UIView.transition(with: art, duration: 0.2, options: .transitionCrossDissolve) {
-          self.art.image = loaded
+              CassetteImageLoader.isSharp(loaded.image) else { return }
+        loaded.reveal(in: art) {
+          self.art.image = loaded.image
           self.art.backgroundColor = CassetteTheme.UIColors.bg3
         }
       }
@@ -1364,10 +1364,10 @@ final class RadioOnAirCard: UIControl {
       return
     }
     markTask = Task { @MainActor [weak self] in
-      let loaded = await CassetteImageLoader.shared.image(for: src, maxPixel: pixels)
-      guard let self, let loaded, CassetteImageLoader.isSharp(loaded) else { return }
-      UIView.transition(with: mark, duration: 0.2, options: .transitionCrossDissolve) {
-        self.mark.image = loaded
+      let loaded = await CassetteImageLoader.shared.load(src, maxPixel: pixels)
+      guard let self, let loaded, CassetteImageLoader.isSharp(loaded.image) else { return }
+      loaded.reveal(in: mark) {
+        self.mark.image = loaded.image
         self.mark.backgroundColor = .clear
       }
     }
@@ -2451,12 +2451,13 @@ final class RadioShelfCell: UICollectionViewCell {
         return
       }
       loadTask = Task { @MainActor [weak self] in
-        let loaded = await CassetteImageLoader.shared.image(for: image, maxPixel: pixels)
-        guard let self, representedImage == image, let loaded, CassetteImageLoader.isSharp(loaded)
+        let loaded = await CassetteImageLoader.shared.load(image, maxPixel: pixels)
+        guard let self, representedImage == image, let loaded, CassetteImageLoader.isSharp(loaded.image)
         else { return }
-        // A short fade, so the logo arrives rather than pops over the word picture.
-        UIView.transition(with: art, duration: 0.2, options: .transitionCrossDissolve) {
-          self.art.image = loaded
+        // A short fade when it came over the network, so the logo arrives rather than pops over the
+        // word picture; at once when the phone had it (board #1496).
+        loaded.reveal(in: art) {
+          self.art.image = loaded.image
           self.art.backgroundColor = CassetteTheme.UIColors.bg3
         }
       }

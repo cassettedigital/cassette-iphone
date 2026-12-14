@@ -248,8 +248,13 @@ struct MixCoverArt: View {
     .accessibilityHidden(true)
     .task(id: address) {
       guard image == nil, let address else { return }
-      if let loaded = await MixCoverCache.load(address) {
-        withAnimation(.easeIn(duration: 0.3)) { image = loaded }
+      // A cover fetched over the network fades in; one read from the phone draws as it lands (board #1496).
+      if let loaded = await MixCoverCache.arrive(address) {
+        if loaded.fromNetwork {
+          withAnimation(.easeIn(duration: 0.3)) { image = loaded.image }
+        } else {
+          image = loaded.image
+        }
       }
     }
   }
@@ -305,9 +310,36 @@ enum MixCoverCache {
       .first { $0.name == "s" }?.value.flatMap(Int.init) ?? CassetteImageLoader.rung(forPixels: .max)
   }
 
-  /// The cover already decoded in memory.
+  /// The cover already decoded in memory, or decoded ahead at launch (board #1496).
   static func cached(_ address: URL) -> UIImage? {
-    memory.object(forKey: address.absoluteString as NSString)
+    if let hit = memory.object(forKey: address.absoluteString as NSString) {
+      noteShown(address)
+      return hit
+    }
+    let ahead = LaunchPictures.Entry.key(kind: launchKind, maxPixel: pixels(of: address), id: address.absoluteString)
+    if let ready = LaunchPictures.shared.take(ahead) {
+      memory.keep(ready.image, forKey: address.absoluteString)
+      noteShown(address)
+      return ready.image
+    }
+    return nil
+  }
+
+  /// The kind mix covers are noted under in LaunchPictures.
+  nonisolated static let launchKind = "mix"
+
+  /// A mix cover decoded ahead at launch (LaunchPictures, off the main thread), from its file.
+  nonisolated static func decodeAhead(_ entry: LaunchPictures.Entry) -> UIImage? {
+    AmbientSourceDecoder.thumbnail(contentsOfFile: LaunchPictures.resolve(entry.source), maxPixelSize: entry.maxPixel)
+  }
+
+  /// Notes a cover drawn while the launch is on its first screen.
+  private static func noteShown(_ address: URL) {
+    guard let file = fileURL(for: address) else { return }
+    LaunchPictures.shared.note(.init(
+      kind: launchKind, maxPixel: pixels(of: address), id: address.absoluteString,
+      source: LaunchPictures.portable(file.path)
+    ))
   }
 
   /// Whether the cover is on disk (CarPlay draws only what is).
@@ -328,6 +360,17 @@ enum MixCoverCache {
   /// The cover: from memory, else from disk (a stale copy also fetches a fresh one behind
   /// it), else fetched. Nil while offline or after a failure.
   static func load(_ address: URL) async -> UIImage? {
+    await arrive(address)?.image
+  }
+
+  /// As `load`, saying whether the cover came over the network (only that fades in).
+  static func arrive(_ address: URL) async -> (image: UIImage, fromNetwork: Bool)? {
+    if let read = await read(address) { return (read, false) }
+    return await fetch(address).map { ($0, true) }
+  }
+
+  /// The cover from memory or this phone's disk; nil when it has to be fetched.
+  private static func read(_ address: URL) async -> UIImage? {
     if let hit = cached(address) { return hit }
     if let file = fileURL(for: address), FileManager.default.fileExists(atPath: file.path) {
       let path = file.path
@@ -337,11 +380,12 @@ enum MixCoverCache {
       }.value
       if let image {
         memory.keep(image, forKey: address.absoluteString)
+        noteShown(address)
         if isStale(file) { Task { _ = await fetch(address) } }
         return image
       }
     }
-    return await fetch(address)
+    return nil
   }
 
   /// Fetches every cover in `addresses` not on disk yet (or gone stale), and calls `landed`
