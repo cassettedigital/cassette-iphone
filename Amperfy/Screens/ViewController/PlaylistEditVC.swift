@@ -218,7 +218,7 @@ class PlaylistEditVC: SingleSnapshotFetchedResultsTableViewController<PlaylistIt
       self.detailOperationsView?.refresh()
       self.tableView.reloadData()
     }
-    let playlistAddNav = UINavigationController(rootViewController: playlistAddVC)
+    let playlistAddNav = CassetteNavigationController(rootViewController: playlistAddVC)
     present(playlistAddNav, animated: true, completion: nil)
   }
 

@@ -554,7 +554,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
       account: account,
       playlist: playlist
     )
-    let playlistDetailNav = UINavigationController(rootViewController: playlistDetailVC)
+    let playlistDetailNav = CassetteNavigationController(rootViewController: playlistDetailVC)
     playlistDetailVC.onDoneCB = {
       self.detailOperationsView?.refresh()
       self.tableView.reloadData()

@@ -369,7 +369,7 @@ class GenreDetailVC: MultiSourceTableViewController {
           withListedSongs { songs in
             let selectPlaylistVC = AppStoryboard.Main
               .segueToPlaylistSelector(account: self.account, itemsToAdd: songs.filterSongs())
-            self.present(UINavigationController(rootViewController: selectPlaylistVC), animated: true)
+            self.present(CassetteNavigationController(rootViewController: selectPlaylistVC), animated: true)
           }
         },
       ]))

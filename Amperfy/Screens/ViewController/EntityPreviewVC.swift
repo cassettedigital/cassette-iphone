@@ -667,7 +667,7 @@ class EntityPreviewActionBuilder {
             let account = self.entityContainer.account else { return }
       let selectPlaylistVC = AppStoryboard.Main
         .segueToPlaylistSelector(account: account, itemsToAdd: self.entityPlayables.filterSongs())
-      let selectPlaylistNav = UINavigationController(rootViewController: selectPlaylistVC)
+      let selectPlaylistNav = CassetteNavigationController(rootViewController: selectPlaylistVC)
       self.rootView.present(selectPlaylistNav, animated: true)
     }
   }

@@ -458,7 +458,7 @@ final class SavedActions {
     guard let song = Self.librarySong(for: item, account: account) else { return notOnThisPhone() }
     let picker = PlaylistSelectorVC(account: account, itemsToAdd: [song])
     picker.picksSeveral = true
-    host?.present(UINavigationController(rootViewController: picker), animated: true)
+    host?.present(CassetteNavigationController(rootViewController: picker), animated: true)
   }
 
   /// Your song the cloud knows but this phone's library hasn't read yet: a key says so rather than

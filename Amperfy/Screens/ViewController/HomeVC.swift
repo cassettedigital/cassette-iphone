@@ -1189,7 +1189,7 @@ final class HomeVC: UICollectionViewController {
       sharedHome.createFetchController()
       sharedHome.updateFromRemote()
     }
-    let nav = UINavigationController(rootViewController: editor)
+    let nav = CassetteNavigationController(rootViewController: editor)
     nav.modalPresentationStyle = .formSheet
     present(nav, animated: true)
   }

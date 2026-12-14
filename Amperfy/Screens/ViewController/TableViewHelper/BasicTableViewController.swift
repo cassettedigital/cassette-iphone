@@ -546,7 +546,7 @@ class BasicTableViewController: KeyCommandTableViewController, ListScreenChrome 
                 account: account,
                 itemsToAdd: filterSongs
               )
-            let selectPlaylistNav = UINavigationController(rootViewController: selectPlaylistVC)
+            let selectPlaylistNav = CassetteNavigationController(rootViewController: selectPlaylistVC)
             self.present(selectPlaylistNav, animated: true)
           }
         case .play:

@@ -149,7 +149,7 @@ class SplitVC: UISplitViewController {
   }
 
   func embeddInNavigation(vc: UIViewController) -> UINavigationController {
-    UINavigationController(rootViewController: vc)
+    CassetteNavigationController(rootViewController: vc)
   }
 
   var defaultSecondaryVC: UINavigationController {

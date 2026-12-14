@@ -47,7 +47,7 @@ class TabBarVC: UITabBarController {
     var fixTabs = [UITab]()
 
     searchTab = UISearchTab { _ in
-      UINavigationController(
+      CassetteNavigationController(
         rootViewController: TabNavigatorItem.search
           .getController(account: self.account)
       )
@@ -69,7 +69,7 @@ class TabBarVC: UITabBarController {
       image: TabNavigatorItem.home.outlineIcon,
       identifier: "Tabs.\(TabNavigatorItem.home.title)"
     ) { _ in
-      UINavigationController(
+      CassetteNavigationController(
         rootViewController: TabNavigatorItem.home
           .getController(account: self.account)
       )
@@ -122,7 +122,7 @@ class TabBarVC: UITabBarController {
       // `segueToLibrary` callers (pushLibraryCategory, Mac sidebar).
       AppStoryboard.Main.segueToLibraryContainer(account: self.account)
     }
-    libraryGroup!.managingNavigationController = UINavigationController()
+    libraryGroup!.managingNavigationController = CassetteNavigationController()
     libraryGroup!.allowsReordering = true
     fixTabs.append(libraryGroup!)
 

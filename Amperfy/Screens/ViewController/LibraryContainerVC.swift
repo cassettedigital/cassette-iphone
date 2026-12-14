@@ -239,6 +239,12 @@ final class LibraryContainerVC: UIViewController {
     navigationItem.hidesSearchBarWhenScrolling = true
     navigationItem.rightBarButtonItems = child.navigationItem.rightBarButtonItems
     definesPresentationContext = true
+    // cassette (BUG-1380): a kind picked from the dropdown arrives after the stack has held its bar to the paper.
+    // Give the new list its place and hold it too, or its covers set the clock's light or dark again.
+    if view.window != nil, let stack = navigationController as? CassetteNavigationController {
+      view.layoutIfNeeded()
+      stack.holdBarToPaper()
+    }
   }
 
   /// One top for every Library list (I-V16, the founder 2026-10-31: "why is there such a
