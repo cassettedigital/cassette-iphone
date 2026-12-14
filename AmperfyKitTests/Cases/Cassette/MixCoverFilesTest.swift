@@ -57,26 +57,81 @@ final class MixCoverFilesTest: XCTestCase {
     let caches = FileManager.default.temporaryDirectory
       .appendingPathComponent("MixCoverFilesTest-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: caches) }
-    let old = caches.appendingPathComponent(MixCoverFiles.legacyFolderName, isDirectory: true)
-    let new = caches.appendingPathComponent(MixCoverFiles.folderName, isDirectory: true)
-    let other = caches.appendingPathComponent("cassette-covers", isDirectory: true)
-    for dir in [old, new, other] {
+    // exactly <Caches>/cassette-mix-covers, the folder build 15 named (MixCoverCache, e17eb838)
+    XCTAssertEqual(MixCoverFiles.legacyFolderName, "cassette-mix-covers")
+    let old = caches.appendingPathComponent("cassette-mix-covers", isDirectory: true)
+    let new = MixCoverFiles.folder(inCaches: caches)
+    XCTAssertEqual(new.deletingLastPathComponent().standardizedFileURL, caches.standardizedFileURL)
+    // its neighbours, near names included, and the same name one folder down
+    let others = [
+      caches.appendingPathComponent("cassette-covers", isDirectory: true),
+      caches.appendingPathComponent("cassette-mix-covers-old", isDirectory: true),
+      caches.appendingPathComponent("cassette-mix-coverss", isDirectory: true),
+      caches.appendingPathComponent("elsewhere/cassette-mix-covers", isDirectory: true),
+    ]
+    for dir in [old, new] + others {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
       try Data([0xFF, 0xD8]).write(to: dir.appendingPathComponent("a.jpg"))
     }
-    XCTAssertNotEqual(MixCoverFiles.folderName, MixCoverFiles.legacyFolderName)
+    try Data([0x01]).write(to: caches.appendingPathComponent("cassette-mix-covers.jpg"))
+    XCTAssertNotEqual(new.lastPathComponent, "cassette-mix-covers")
     XCTAssertTrue(MixCoverFiles.removeLegacy(inCaches: caches))
     XCTAssertFalse(
       FileManager.default.fileExists(atPath: old.path),
       "build 15's covers stay on the phone unused"
     )
-    XCTAssertTrue(FileManager.default.fileExists(atPath: new.appendingPathComponent("a.jpg").path))
+    for dir in [new] + others {
+      XCTAssertTrue(
+        FileManager.default.fileExists(atPath: dir.appendingPathComponent("a.jpg").path),
+        "\(dir.path) was removed with build 15's covers"
+      )
+    }
     XCTAssertTrue(
       FileManager.default
-        .fileExists(atPath: other.appendingPathComponent("a.jpg").path)
+        .fileExists(atPath: caches.appendingPathComponent("cassette-mix-covers.jpg").path)
+    )
+    XCTAssertTrue(
+      FileManager.default.fileExists(atPath: caches.path),
+      "the caches folder went with it"
     )
     // once: nothing left to remove
     XCTAssertFalse(MixCoverFiles.removeLegacy(inCaches: caches))
+  }
+
+  /// A cover drawn from memory asks for its file (to note it for the next launch): its name, a hash,
+  /// is worked out once per address however often it is drawn, and capped.
+  @MainActor
+  func testACoversFileNameIsWorkedOutOncePerAddress() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "covers",
+      isDirectory: true
+    )
+    let files = MixCoverFiles.Files(folder: folder, cap: 8)
+    let addresses = try (1 ... 6).map {
+      try address("https://www.cassette.digital/api/covers/mix/m\($0)?variant=v3&s=480")
+    }
+    var drawn = [URL: URL]()
+    for _ in 0 ..< 50 {
+      for address in addresses {
+        let file = files.file(for: address)
+        if let earlier = drawn[address] { XCTAssertEqual(file, earlier) }
+        drawn[address] = file
+      }
+    }
+    XCTAssertEqual(files.namesWorkedOut, 6, "a cover's file name is worked out on every draw")
+    XCTAssertEqual(
+      files.file(for: addresses[0]).lastPathComponent,
+      MixCoverFiles.name(for: addresses[0])
+    )
+    XCTAssertEqual(
+      files.file(for: addresses[0]).deletingLastPathComponent().lastPathComponent,
+      "covers"
+    )
+    // past the cap it starts again rather than growing
+    for n in 0 ..< 20 {
+      _ = try files.file(for: address("https://www.cassette.digital/api/covers/mix/n\(n)"))
+    }
+    XCTAssertEqual(files.namesWorkedOut, 26)
   }
 
   func testTheLaunchSaysWhenItStopsNoting() throws {

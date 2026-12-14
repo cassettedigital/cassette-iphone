@@ -489,32 +489,23 @@ enum MixCoverCache {
     return Date().timeIntervalSince(modified) > freshFor
   }
 
-  /// The folder the covers are kept in, made once a process; the folder build 15 kept them in, under
+  /// The covers' files, in the folder made once a process; the folder build 15 kept them in, under
   /// names that carried the host, is removed then too, off the main thread (MixCoverFiles).
-  private static let folder: URL? = {
+  private static let files: MixCoverFiles.Files? = {
     guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
     else {
       return nil
     }
-    let dir = caches.appendingPathComponent(MixCoverFiles.folderName, isDirectory: true)
+    let dir = MixCoverFiles.folder(inCaches: caches)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     Task.detached(priority: .background) { MixCoverFiles.removeLegacy(inCaches: caches) }
-    return dir
+    return MixCoverFiles.Files(folder: dir)
   }()
 
-  /// Each address's file, worked out once (a hash per address, not per draw).
-  private static var files = [String: URL]()
-
   /// A cover's file, named by its path and query alone, so a move of the cloud's host finds the
-  /// covers already on the phone (MixCoverFiles).
+  /// covers already on the phone; worked out once per address, not per draw (MixCoverFiles.Files).
   private static func fileURL(for address: URL) -> URL? {
-    let key = address.absoluteString
-    if let known = files[key] { return known }
-    guard let folder else { return nil }
-    let file = folder.appendingPathComponent(MixCoverFiles.name(for: address))
-    if files.count > 256 { files.removeAll() }
-    files[key] = file
-    return file
+    files?.file(for: address)
   }
 }
 

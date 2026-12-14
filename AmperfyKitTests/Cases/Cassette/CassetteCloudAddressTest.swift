@@ -107,12 +107,26 @@ final class CassetteCloudAddressTest: XCTestCase {
       "a cover's file is named by its whole address, host and all"
     )
     XCTAssertTrue(
-      file.contains("MixCoverFiles.name(for: address)"),
-      "a cover's file isn't named by MixCoverFiles"
+      file.contains("files?.file(for: address)"),
+      "a cover's file isn't named by MixCoverFiles, once per address"
     )
+    // the old folder is <Caches>/cassette-mix-covers and nothing else: the app's Caches folder, the
+    // folder build 15 named, removed by the one call that touches nothing beside it
+    let files = try XCTUnwrap(
+      AppSource.body(of: "private static let files: MixCoverFiles.Files? = {", in: row),
+      "MixCoverCache keeps its files some other way"
+    )
+    XCTAssertTrue(files.contains("urls(for: .cachesDirectory, in: .userDomainMask).first"))
     XCTAssertTrue(
-      row.contains("MixCoverFiles.removeLegacy("),
+      files.contains("MixCoverFiles.removeLegacy(inCaches: caches)"),
       "build 15's covers are left on the phone, unused"
     )
+    XCTAssertEqual(
+      row.components(separatedBy: "removeLegacy(").count - 1,
+      1,
+      "the old covers are removed from somewhere else too"
+    )
+    XCTAssertEqual(MixCoverFiles.legacyFolderName, "cassette-mix-covers")
+    XCTAssertTrue(files.contains("MixCoverFiles.folder(inCaches: caches)"))
   }
 }

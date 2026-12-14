@@ -168,6 +168,11 @@ final class PictureCachesTest: XCTestCase {
     ))
     XCTAssertFalse(name.contains("createDirectory"), "the folder is made again on every ask")
     XCTAssertFalse(name.contains("SHA256"), "the address is hashed again on every ask")
+    // each address's name worked out once (MixCoverFilesTest counts it)
+    XCTAssertTrue(
+      name.contains("files?.file(for: address)"),
+      "the file name is worked out on every draw"
+    )
   }
 
   /// A mix's covers and a cover's light key are read from disk once, not on every configure.
