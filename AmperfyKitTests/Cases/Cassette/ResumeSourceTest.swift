@@ -4,9 +4,9 @@
 //
 //  BUG-1382 (the founder, 2026-12-13): Resume names what the queue was started from. A mix's
 //  queue names the mix, a playlist's the playlist, a record's the record, an artist's the artist;
-//  a queue with no honest name keeps the song's album. Both of Home's Resume paths ask the one rule,
-//  and the card's tap opens a mix's page, read from the files that do it (the test host doesn't
-//  draw Home).
+//  a queue with no honest name keeps the song's album. Both of Home's Resume paths and the car's
+//  Resume tile ask the one rule, and the card's tap opens a mix's page, read from the files that do
+//  it (the test host doesn't draw Home or the car).
 //
 //  This program is free software: you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License as published by
@@ -111,6 +111,60 @@ final class ResumeSourceTest: XCTestCase {
     }
   }
 
+  // MARK: The card
+
+  private typealias Card = ResumeSource.Card
+
+  private func card(
+    shown: Card,
+    named: Card?,
+    songAlbum: Card? = .container(id: "album-gold-leaf"),
+    holds: Bool = false
+  )
+    -> Card? {
+    ResumeSource.card(shown: shown, named: named, songAlbum: songAlbum, shownHoldsSong: holds)
+  }
+
+  /// The founder's fault on the card: the row holds the playing song's record (as the cloud's
+  /// Resume row and the car's tile do while a song plays), and a mix or a playlist is the queue:
+  /// the card names the mix or the playlist.
+  func testTheCardNamesTheMixOverTheSongsRecord() {
+    let record = Card.container(id: "album-gold-leaf")
+    XCTAssertEqual(card(shown: record, named: .mix(id: "lately"), holds: true), .mix(id: "lately"))
+    XCTAssertEqual(
+      card(shown: record, named: .container(id: "playlist-kitchen"), holds: true),
+      .container(id: "playlist-kitchen")
+    )
+  }
+
+  /// A card that already names the queue's source stays as it is.
+  func testTheCardKeepsWhatAlreadyNamesTheSource() {
+    XCTAssertNil(card(shown: .mix(id: "lately"), named: .mix(id: "lately")))
+    XCTAssertNil(card(
+      shown: .container(id: "playlist-kitchen"),
+      named: .container(id: "playlist-kitchen")
+    ))
+    // another mix is a change
+    XCTAssertEqual(
+      card(shown: .mix(id: "been-a-while"), named: .mix(id: "lately")),
+      .mix(id: "lately")
+    )
+  }
+
+  /// Nothing names the queue: the song's record, unless the card already holds the song; a mix on
+  /// the card gives way.
+  func testWithNoNameTheCardFallsToTheSongsRecord() {
+    let other = Card.container(id: "album-whiteout")
+    XCTAssertNil(card(shown: other, named: nil, holds: true))
+    XCTAssertEqual(card(shown: other, named: nil, holds: false), .container(id: "album-gold-leaf"))
+    XCTAssertEqual(
+      card(shown: .mix(id: "lately"), named: nil, holds: true),
+      .container(id: "album-gold-leaf")
+    )
+    // the record isn't on this phone: the card stays
+    XCTAssertNil(card(shown: other, named: nil, songAlbum: nil))
+  }
+
   // MARK: Callers
 
   /// The repo's root, from this file's place in it (AmperfyKitTests/Cases/Cassette/).
@@ -147,7 +201,23 @@ final class ResumeSourceTest: XCTestCase {
   /// own (updateRecent). Neither takes the song's album straight off the song on now.
   func testBothResumePathsAskTheQueuesSource() throws {
     let home = try source(of: "Amperfy/Screens/ViewController/HomeManager.swift")
-    XCTAssertTrue(body(of: "func queueSource(of song: Song)", in: home).contains("ResumeSource.of("))
+    XCTAssertTrue(body(of: "static func queueSource(", in: home).contains("ResumeSource.of("))
+    XCTAssertTrue(
+      body(of: "func queueSource(of song: Song)", in: home)
+        .contains("Self.queueSource(")
+    )
+    XCTAssertTrue(body(of: "static func resumeCard(", in: home).contains("ResumeSource.card("))
+    let cloudResume = body(of: "private func preferPlayerForResume(", in: home)
+    XCTAssertTrue(
+      cloudResume.contains("Self.resumeCard(") && cloudResume.contains("data[.resume] = [card]"),
+      "the cloud's Home decides its card by a rule of its own"
+    )
+    XCTAssertEqual(
+      cloudResume.components(separatedBy: "data[.resume] =").count,
+      2,
+      "the cloud's Home puts something other than the rule's card on Resume"
+    )
+    XCTAssertFalse(cloudResume.contains("HomeItem("), "the cloud's Home makes its own Resume card")
     for path in ["private func preferPlayerForResume(", "func updateRecent()"] {
       let code = body(of: path, in: home)
       XCTAssertTrue(code.contains("queueSource(of: song)"), "\(path) doesn't ask the queue's source")
@@ -161,6 +231,48 @@ final class ResumeSourceTest: XCTestCase {
     let mixes = try XCTUnwrap(cloud.range(of: "applyCloudMixes(mixes)"))
     let resume = try XCTUnwrap(cloud.range(of: "preferPlayerForResume("))
     XCTAssertLessThan(mixes.lowerBound, resume.lowerBound, "Resume is asked before the mixes are in")
+  }
+
+  /// The car's Resume tile (the first of On Repeat) asks the phone's rule too: the queue's source,
+  /// among every mix the cloud's Home holds, then the one card rule. Its tile and its tap find a
+  /// mix wherever Home draws it, not only on the reaching row, so a mix Resume names is drawn and
+  /// played as that mix.
+  func testTheCarsResumeTileAsksTheQueuesSource() throws {
+    let car = try source(of: "Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    let items = body(of: "private func carPlayItems(_ section: HomeSection)", in: car)
+    XCTAssertTrue(
+      items.contains("carResume(items(.resume)"),
+      "the car takes Resume's row as the cloud left it"
+    )
+    XCTAssertFalse(
+      items.contains("let resume = items(.resume)"),
+      "the car takes Resume's row as the cloud left it"
+    )
+    let resume = body(of: "private func carResume(", in: car)
+    XCTAssertTrue(
+      resume.contains("HomeManager.queueSource("),
+      "the car's Resume doesn't ask the queue's source"
+    )
+    XCTAssertTrue(
+      resume.contains("mixes: cloudHome.everyMix"),
+      "the car's Resume knows only some mixes"
+    )
+    XCTAssertTrue(
+      resume.contains("HomeManager.resumeCard("),
+      "the car's Resume decides its tile by a rule of its own"
+    )
+    XCTAssertTrue(
+      resume.contains("mixID: card.mixID"),
+      "the car's Resume tile drops the mix it names"
+    )
+    XCTAssertTrue(body(of: "private func carMix(", in: car).contains("everyMix"))
+    XCTAssertFalse(car.contains("carReachMix("), "a mix is looked up in the reaching row alone")
+    let home = try source(of: "Amperfy/Screens/ViewController/CloudHome.swift")
+    let every = body(of: "var everyMix: [HomeManager.MadeForYouMix]", in: home)
+    let parts = ["row(.moodDoors)?.mixes", "row(.reach)?.shelf?.mix", "shelves.compactMap(\\.mix)"]
+    for part in parts {
+      XCTAssertTrue(every.contains(part), "every mix leaves out \(part)")
+    }
   }
 
   /// Resume's card for a mix opens the mix's page, found among every made-for-you mix (not only

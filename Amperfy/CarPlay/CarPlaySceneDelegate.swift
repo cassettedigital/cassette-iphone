@@ -494,6 +494,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     /// early-out (Weekday Evenings becomes Weekday Nights with the same albums; the reaching
     /// row turns from one shelf to another).
     var homeLayout: String?
+    /// Resume's tile as last worked out, and what it was worked out from (Home's rows, the song on
+    /// now and the queue's name), so a redraw asks the queue's source once, not once per pass over
+    /// the rows (BUG-1382).
+    var resumeTile: (from: String, items: [HomeItem])?
     /// The door mix being fetched (one at a time), and whether something else played since
     /// the tap, in which case its result is dropped.
     var doorLoad: UUID?

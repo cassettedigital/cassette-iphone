@@ -97,6 +97,16 @@ final class CloudHome: NSObject {
     rows.first { $0.section == section }
   }
 
+  /// Every made-for-you mix the cloud's Home holds: the made-for-you row's, the reaching row's
+  /// Nostalgia mix and each shelf's on All shelves, once each. The car names and plays a mix from
+  /// here, as the phone's Home does from `HomeManager.everyMix` (BUG-1382).
+  var everyMix: [HomeManager.MadeForYouMix] {
+    var seen = Set<String>()
+    let reach = [row(.reach)?.shelf?.mix].compactMap { $0 }
+    return ((row(.moodDoors)?.mixes ?? []) + reach + shelves.compactMap(\.mix))
+      .filter { seen.insert($0.id).inserted }
+  }
+
   private let account: Account
   private let storage: PersistentStorage
   private let player: PlayerFacade

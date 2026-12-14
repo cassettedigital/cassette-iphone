@@ -83,9 +83,46 @@ extension CarPlaySceneDelegate {
       }
     }
     guard section == .onRepeat else { return items(section) }
-    let resume = items(.resume)
+    let resume = carResume(items(.resume), section: section)
     let shown = Set(resume.map(\.stableID))
     return resume + items(.onRepeat).filter { !shown.contains($0.stableID) }
+  }
+
+  /// Resume's tile names what the queue was started from while a song is on, by the phone's own
+  /// rule (`HomeManager.queueSource`, then `HomeManager.resumeCard`): a mix, a playlist, the record
+  /// or the artist, never the song's album while a mix or a playlist plays (BUG-1382). The cloud's
+  /// row holds the playing song's album, so it is only where the rule starts. Worked out once per
+  /// change of the rows, the song or the queue's name.
+  private func carResume(_ row: [HomeItem], section: HomeSection) -> [HomeItem] {
+    let player = appDelegate.player
+    guard let cloudHome, let shown = row.first, let account = activeAccount,
+          let playing = player.currentlyPlaying, !playing.isRadio, let song = playing.asSong
+    else { return row }
+    let from = "\(cloudHome.generation)|\(shown.stableID)|\(song.id)|\(player.contextName)"
+    if let tile = session.resumeTile, tile.from == from { return tile.items }
+    var items = row
+    if let source = HomeManager.queueSource(
+      of: song,
+      contextName: player.contextName,
+      mixes: cloudHome.everyMix,
+      storage: appDelegate.storage,
+      account: account
+    ),
+      let card = HomeManager.resumeCard(
+        shown: shown,
+        song: song,
+        source: source,
+        isOnPhone: HomeManager.makeOnPhoneCheck(storage: appDelegate.storage)
+      ) {
+      items = [HomeItem(
+        section: section,
+        stableID: card.stableID,
+        playableContainable: card.playableContainable,
+        mixID: card.mixID
+      )]
+    }
+    session.resumeTile = (from, items)
+    return items
   }
 
   /// A row's name as the car shows it: the cloud's two voices in one line, in title case
@@ -115,9 +152,11 @@ extension CarPlaySceneDelegate {
     cloudHome?.row(.moodDoors)?.mixes.filter { $0.kind != .lately } ?? []
   }
 
-  /// The reaching row's Nostalgia mix, by its id.
-  private func carReachMix(_ id: String) -> HomeManager.MadeForYouMix? {
-    cloudHome?.row(.reach)?.shelf?.mix.flatMap { $0.id == id ? $0 : nil }
+  /// A made-for-you mix drawn among a row's records, by its id: the reaching row's Nostalgia mix,
+  /// or the mix Resume names while its queue plays (BUG-1382), looked up among every mix the
+  /// cloud's Home holds.
+  private func carMix(_ id: String) -> HomeManager.MadeForYouMix? {
+    cloudHome?.everyMix.first { $0.id == id }
   }
 
   /// A Home tile plays straight away and shows Now Playing (founder, 2026-10-20: one tap
@@ -267,10 +306,11 @@ extension CarPlaySceneDelegate {
       let renderedItems = session.homeRowData[section] ?? []
       guard index >= 0, index < renderedItems.count else { completion(); return }
       let tappedID = renderedItems[index].stableID
-      // One Home: Nostalgia's mix among the reaching row's records plays as a playlist.
+      // One Home: Nostalgia's mix among the reaching row's records, or the mix Resume names, plays
+      // as a playlist.
       if let mixID = renderedItems[index].mixID {
         Task { @MainActor in
-          self.playReachMix(mixID, completion: completion)
+          self.playCarMix(mixID, completion: completion)
         }
         return
       }
@@ -298,9 +338,9 @@ extension CarPlaySceneDelegate {
     var imageRowElements = [CPListImageRowItemRowElement]()
     let items = requestedData ?? []
     for item in items {
-      // One Home: Nostalgia's mix, as the Made for You row draws a record playlist.
-      if let mixID = item.mixID, let mix = carReachMix(mixID) {
-        imageRowElements.append(makeReachMixElement(mix))
+      // One Home: Nostalgia's mix, or the mix Resume names, as the Made for You row draws it.
+      if let mixID = item.mixID, let mix = carMix(mixID) {
+        imageRowElements.append(makeMixElement(mix))
         continue
       }
       // phone-taste: a station is dressed from the radio catalog (its own name, its network
@@ -378,7 +418,7 @@ extension CarPlaySceneDelegate {
     for item in items {
       let containable = item.playableContainable
       if let mixID = item.mixID {
-        if let mix = carReachMix(mixID) { rows.append(makeReachMixRow(mix)) }
+        if let mix = carMix(mixID) { rows.append(makeMixRow(mix)) }
         continue
       }
       if let album = containable as? Album {
@@ -682,28 +722,42 @@ extension CarPlaySceneDelegate {
 // MARK: - The reaching row and All shelves (One Home)
 
 extension CarPlaySceneDelegate {
-  /// Nostalgia's mix as a tile: its records with its name across them (as the Made for You
-  /// row draws a record playlist).
-  fileprivate func makeReachMixElement(_ mix: HomeManager.MadeForYouMix) -> CPListImageRowItemRowElement {
-    CPListImageRowItemRowElement(image: reachMixArt(mix, slot: .shelf), title: mix.title, subtitle: "Playlist")
+  /// A mix among a row's records (Nostalgia's, or the one Resume names) as a tile, drawn as the
+  /// Made for You row draws it: a mood mix as its drawn cover (its colour and name until that is on
+  /// disk), the others as their records with the name across them.
+  fileprivate func makeMixElement(_ mix: HomeManager.MadeForYouMix)
+    -> CPListImageRowItemRowElement {
+    CPListImageRowItemRowElement(
+      image: mixArt(mix, slot: .shelf),
+      title: mix.title,
+      subtitle: "Playlist"
+    )
   }
 
-  fileprivate func makeReachMixRow(_ mix: HomeManager.MadeForYouMix) -> CPListItem {
+  fileprivate func makeMixRow(_ mix: HomeManager.MadeForYouMix) -> CPListItem {
     let item = CPListItem(
       text: mix.title,
       detailText: "Playlist",
-      image: reachMixArt(mix, slot: .row),
+      image: mixArt(mix, slot: .row),
       accessoryImage: nil,
       accessoryType: .none
     )
     item.handler = { [weak self] _, completion in
       guard let self else { completion(); return }
-      Task { @MainActor in self.playReachMix(mix.id, completion: completion) }
+      Task { @MainActor in self.playCarMix(mix.id, completion: completion) }
     }
     return item
   }
 
-  private func reachMixArt(_ mix: HomeManager.MadeForYouMix, slot: CarPlayStyle.Slot) -> UIImage {
+  private func mixArt(_ mix: HomeManager.MadeForYouMix, slot: CarPlayStyle.Slot) -> UIImage {
+    if case let .mood(_, hexColor) = mix.kind {
+      if let address = MixCoverCache.address(for: mix),
+         let cover = MixCoverCache.diskImage(address, maxPixelSize: Self.drawnCoverPixels) {
+        return style.drawnCover(cover, slot: slot)
+      }
+      let color = UIColor(cassetteHexString: hexColor) ?? UIColor.cassette(.surfaceElevated)
+      return style.wordArt(word: mix.title, color: color, slot: slot)
+    }
     let preference = getPreference(activeAccountInfo).artworkDisplayPreference
     let covers = mix.leadAlbums.compactMap {
       LibraryEntityImage.coverImage(libraryEntity: $0, artworkDisplayPreference: preference, useCache: false)
@@ -711,9 +765,9 @@ extension CarPlaySceneDelegate {
     return style.mosaicArt(covers: Array(covers.prefix(Self.latelyCoverCount)), word: mix.title, slot: slot)
   }
 
-  /// The reaching row's mix, played at once from the songs still on the phone.
-  fileprivate func playReachMix(_ id: String, completion: @escaping () -> ()) {
-    guard let mix = carReachMix(id) else { completion(); return }
+  /// A mix among a row's records, played at once from the songs still on the phone.
+  fileprivate func playCarMix(_ id: String, completion: @escaping () -> ()) {
+    guard let mix = carMix(id) else { completion(); return }
     let songs = OneTapPlay.playables(mix.songs)
     guard !songs.isEmpty else {
       presentCarAlert("\(mix.title) has nothing on this phone right now", completion: completion)
@@ -782,7 +836,7 @@ extension CarPlaySceneDelegate {
   private func makeShelfTemplate(id: String) -> CPListTemplate? {
     guard let shelf = cloudHome?.shelves.first(where: { $0.id == id }) else { return nil }
     var rows = [CPListItem]()
-    if let mix = shelf.mix { rows.append(makeReachMixRow(mix)) }
+    if let mix = shelf.mix { rows.append(makeMixRow(mix)) }
     for album in shelf.albums.prefix(max(0, carPlayBrowseItemBudget - rows.count)) {
       rows.append(createDetailTemplate(for: album, onlyCached: isOfflineMode))
     }

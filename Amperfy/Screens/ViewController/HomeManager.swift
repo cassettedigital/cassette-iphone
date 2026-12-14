@@ -754,23 +754,49 @@ class HomeManager: NSObject {
   private func preferPlayerForResume(sections: inout [HomeSection], isOnPhone: OnPhoneCheck) {
     guard let playing = player.currentlyPlaying, !playing.isRadio else { return }
     guard let song = playing.asSong, let shown = data[.resume]?.first,
-          let source = queueSource(of: song)
+          let source = queueSource(of: song),
+          let card = Self.resumeCard(shown: shown, song: song, source: source, isOnPhone: isOnPhone)
     else { return }
+    data[.resume] = [card]
+    resumeStartSong = nil
+  }
+
+  /// Resume's card for the song on now, or nil to keep `shown`, by the one rule
+  /// (`ResumeSource.card`): the queue's source when something names it and it is on the phone, else
+  /// the song's album unless the card already holds the song. The phone's cloud Home and the car's
+  /// Resume tile both ask it (BUG-1382).
+  static func resumeCard(
+    shown: HomeItem,
+    song: Song,
+    source: QueueSource,
+    isOnPhone: OnPhoneCheck
+  )
+    -> HomeItem? {
+    var named: (card: ResumeSource.Card, item: HomeItem)?
     switch source {
     case let .mix(mix, art):
-      guard shown.mixID != mix.id else { return }
-      data[.resume] = [Self.resumeItem(for: mix, art: art)]
+      named = (.mix(id: mix.id), resumeItem(for: mix, art: art))
     case let .container(live, isNamed) where isNamed && isOnPhone(live):
-      guard shown.mixID != nil || Self.stableID(for: live) != shown.stableID else { return }
-      data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
+      let id = stableID(for: live)
+      named = (
+        .container(id: id),
+        HomeItem(section: .resume, stableID: id, playableContainable: live)
+      )
     case .container:
-      // The card's record, playlist or artist already holds the song on now: nothing to change.
-      guard let live = song.album, isOnPhone(live),
-            shown.mixID != nil || !Self.song(song, belongsTo: shown.playableContainable)
-      else { return }
-      data[.resume] = [HomeItem(section: .resume, stableID: Self.stableID(for: live), playableContainable: live)]
+      named = nil
     }
-    resumeStartSong = nil
+    let album = song.album.flatMap { isOnPhone($0) ? $0 : nil }
+    let albumCard = album.map { ResumeSource.Card.container(id: stableID(for: $0)) }
+    let picked = ResumeSource.card(
+      shown: shown.mixID.map { .mix(id: $0) } ?? .container(id: shown.stableID),
+      named: named?.card,
+      songAlbum: albumCard,
+      shownHoldsSong: shown.mixID == nil && Self.song(song, belongsTo: shown.playableContainable)
+    )
+    guard let picked else { return nil }
+    if let named, picked == named.card { return named.item }
+    guard let album, picked == albumCard else { return nil }
+    return HomeItem(section: .resume, stableID: stableID(for: album), playableContainable: album)
   }
 
   // MARK: - The queue's source (BUG-1382)
@@ -802,9 +828,27 @@ class HomeManager: NSObject {
   /// mix, a playlist, the record or the artist; else the song's album. Nil when the song has
   /// no album and nothing names the queue.
   func queueSource(of song: Song) -> QueueSource? {
-    let mixes = everyMix
-    let source = ResumeSource.of(
+    Self.queueSource(
+      of: song,
       contextName: player.contextName,
+      mixes: everyMix,
+      storage: storage,
+      account: account
+    )
+  }
+
+  /// The same, for a host that holds no Home of its own (the car): the player's name for the queue
+  /// and the made-for-you mixes it can name.
+  static func queueSource(
+    of song: Song,
+    contextName: String,
+    mixes: [MadeForYouMix],
+    storage: PersistentStorage,
+    account: Account
+  )
+    -> QueueSource? {
+    let source = ResumeSource.of(
+      contextName: contextName,
       song: ResumeSource.Song(
         id: song.id,
         albumName: song.album?.name,

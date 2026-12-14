@@ -17,7 +17,8 @@
 //      over), the song's album, as Resume always did.
 //
 //  A station is not asked: the card stays on the last record (the founder, 2026-10-31).
-//  Pure, so it is tested without Core Data or the player.
+//  Pure, so it is tested without Core Data or the player. `card` then decides what the card shows
+//  against what the row already holds; the car's Resume tile asks it too.
 //
 //  This program is free software: you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License as published by
@@ -115,5 +116,39 @@ public enum ResumeSource: Equatable, Sendable {
       return .artist(id: id)
     }
     return .songAlbum
+  }
+
+  // MARK: The card
+
+  /// What a Resume card or tile shows: a made-for-you mix by its id, or a record, playlist or
+  /// artist by its Home id.
+  public enum Card: Equatable, Sendable {
+    case mix(id: String)
+    case container(id: String)
+  }
+
+  /// The card for the song on now, or nil to keep the one the row already holds (`shown`). The
+  /// phone's Home and the car's Resume tile ask this one rule, so neither names the song's album
+  /// while a mix or a playlist plays.
+  ///
+  /// - `named`: the queue's source when something names it and the phone holds it (a mix, or a
+  ///   playlist, the record or the artist), else nil.
+  /// - `songAlbum`: the song's album when the phone holds it, else nil.
+  /// - `shownHoldsSong`: whether the row's record, playlist or artist holds the song on now (asked
+  ///   only when needed).
+  public static func card(
+    shown: Card,
+    named: Card?,
+    songAlbum: Card?,
+    shownHoldsSong: @autoclosure () -> Bool
+  )
+    -> Card? {
+    if let named {
+      return named == shown ? nil : named
+    }
+    // Nothing names the queue: the song's album, unless the row's own card already holds the song.
+    guard let songAlbum else { return nil }
+    if case .mix = shown { return songAlbum }
+    return shownHoldsSong() ? nil : songAlbum
   }
 }
