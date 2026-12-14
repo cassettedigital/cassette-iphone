@@ -27,6 +27,20 @@ xcodebuild -project Amperfy.xcodeproj -scheme Amperfy -destination 'generic/plat
 
 The app works with Cassette's service at cassette.digital and the Cassette app on your computer.
 
+## Before every TestFlight upload
+
+Run the speed check on the commit you are about to upload. Upload only if it passes:
+
+```sh
+BuildTools/ios-speed/ios-speed.sh
+```
+
+It takes about 15 minutes and needs Cassette for Mac installed, for its music server. It checks the
+first frame, pictures that pop in, covers fetched again, calls to the bare domain, main-thread decodes,
+scroll stutter, memory and picture sizes on a simulator, against `BuildTools/ios-speed/budgets.json`.
+What each check means and how to change a budget is in
+[BuildTools/ios-speed/README.md](BuildTools/ios-speed/README.md).
+
 ## Tagging a shipped build
 
 ```sh

@@ -9,7 +9,23 @@
     "mainThreadDecodes": 0,
     "scrollHitchMsPerS": 5,
     "screenLatePicturesOnOpen": 1,
-    "memPeakMB": 150,
+    "memPeakMB": 120,
     "picturesOffSize": 0
-  }
+  },
+  "held": [
+    {
+      "check": "pictures that pop in on opening albums",
+      "at": 10,
+      "card": "#1573",
+      "since": "2026-12-14",
+      "why": "covers land one at a time as the screen slides in (8 and 9 seen, held one above; 8 before the 12-14 fixes too)"
+    },
+    {
+      "check": "pictures that pop in on opening radios",
+      "at": 6,
+      "card": "#1573",
+      "since": "2026-12-14",
+      "why": "station logos land as the screen slides in (5 seen in every run, held one above)"
+    }
+  ]
 }

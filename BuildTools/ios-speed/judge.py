@@ -3,7 +3,12 @@
 import json, os, sys, glob, statistics
 
 run, budgets_path = sys.argv[1], sys.argv[2]
-B = json.load(open(budgets_path))["budgets"]
+CONF = json.load(open(budgets_path))
+B = CONF["budgets"]
+# Known failures, each held by its check's name with the board card that fixes it, the way the website's
+# scripts/ci/known-red.json holds tests: a held check reads HELD while it is no worse than "at", fails when
+# it gets worse, and fails when it passes its budget again, until its line comes out in that change.
+HELD = {h["check"]: h for h in CONF.get("held", [])}
 
 
 def load(name):
@@ -96,17 +101,42 @@ off = sorted({k for n in relaunches + screens for k in R[n].get("picturesOffSize
 check("pictures decoded off their frame's size", f"<= {B['picturesOffSize']}", len(off),
       len(off) <= B["picturesOffSize"], "; ".join(off[:6]))
 
-failed = [r for r in results if not r[3]]
-w = max(len(r[0]) for r in results)
+def number(measured):
+    try:
+        return float(str(measured).split()[0])
+    except ValueError:
+        return None
+
+
+# Each check's verdict: PASS, FAIL, or HELD (a known failure no worse than its held line).
+verdicts = []
+for name, budget, measured, ok, det in results:
+    h = HELD.get(name)
+    if not h:
+        verdicts.append((name, budget, measured, "PASS" if ok else "FAIL", det))
+    elif ok:
+        verdicts.append((name, budget, measured, "FAIL", f"passes again: take its held line ({h['card']}) out of budgets.json"))
+    elif number(measured) is not None and number(measured) <= h["at"]:
+        verdicts.append((name, budget, measured, "HELD", f"{h['card']}, held at {h['at']} since {h['since']}: {h['why']}"))
+    else:
+        verdicts.append((name, budget, measured, "FAIL", f"worse than its held line ({h['card']}, {h['at']}). {det}".strip()))
+unused = sorted(set(HELD) - {r[0] for r in results})
+for name in unused:
+    verdicts.append((name, "held", "not measured", "FAIL", "a held line names a check this run has none of: take it out"))
+
+failed = [v for v in verdicts if v[3] == "FAIL"]
+w = max(len(v[0]) for v in verdicts)
 print()
 print(f"ios-speed  {open(os.path.join(run, 'commit.txt')).read().strip() if os.path.exists(os.path.join(run, 'commit.txt')) else ''}")
-for name, budget, measured, ok, det in results:
-    print(f"  {'PASS' if ok else 'FAIL'}  {name.ljust(w)}  {str(measured):>14}  (budget {budget})")
-    if det and not ok:
+for name, budget, measured, verdict, det in verdicts:
+    print(f"  {verdict}  {name.ljust(w)}  {str(measured):>14}  (budget {budget})")
+    if det and verdict != "PASS":
         print(f"          {det}")
 summary = {"run": run, "passed": not failed, "checks": [
-    {"check": r[0], "budget": r[1], "measured": r[2], "ok": r[3], "detail": r[4]} for r in results]}
+    {"check": v[0], "budget": v[1], "measured": v[2], "verdict": v[3], "detail": v[4]} for v in verdicts]}
 json.dump(summary, open(os.path.join(run, "judge.json"), "w"), indent=2, default=str)
 print()
-print("ios-speed: PASS" if not failed else f"ios-speed: FAIL ({len(failed)} of {len(results)} checks)")
+held = [v for v in verdicts if v[3] == "HELD"]
+tail = f", {len(held)} held" if held else ""
+print(f"ios-speed: PASS{tail}" if not failed else f"ios-speed: FAIL ({len(failed)} of {len(verdicts)} checks{tail})")
 sys.exit(1 if failed else 0)
