@@ -201,4 +201,30 @@ final class PictureCachesTest: XCTestCase {
     )
     XCTAssertTrue(car.contains("MixCoverCache.fromDisk("), "the car never draws a mix's cover")
   }
+
+  /// The car's Made for You row reads each missing mix cover once at a time and is drawn again once
+  /// for a burst of them (CoverLandings, which CoverLandingsTest runs): it started a read for every
+  /// missing cover on every rebuild and rebuilt itself on every landing, once per rebuild that asked,
+  /// so a cold connect could rebuild it dozens of times (the second hostile read, 2026-12-14).
+  func testTheCarDrawsItsMixRowOncePerBurstOfCovers() throws {
+    let car = try AppSource.text("Amperfy/CarPlay/CarPlayHomeTabExtension.swift")
+    let rebuild = try XCTUnwrap(AppSource.body(of: "private func rebuildMoodTiles()", in: car))
+    XCTAssertTrue(
+      rebuild.contains("session.moodLandings.read("),
+      "the row reads a cover already on its way again"
+    )
+    XCTAssertFalse(rebuild.contains("Task {"), "the row reads its covers by a rule of its own")
+    XCTAssertEqual(
+      car.components(separatedBy: "redrawMoodRowForArrivedCovers()").count - 1,
+      2,
+      "the row is drawn again outside its once-per-burst rule"
+    )
+    let scene = try AppSource.text("Amperfy/CarPlay/CarPlaySceneDelegate.swift")
+    XCTAssertFalse(scene.contains("moodRedrawPending"), "two rules draw the row once per burst")
+    XCTAssertTrue(
+      scene.contains("session.moodLandings.landed {"),
+      "the record covers draw the row by a rule of their own"
+    )
+    XCTAssertTrue(scene.contains("session.moodLandings.reset()"))
+  }
 }

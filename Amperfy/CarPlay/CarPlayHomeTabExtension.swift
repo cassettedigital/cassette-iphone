@@ -623,12 +623,18 @@ extension CarPlaySceneDelegate {
       if case let .mood(_, hexColor) = mix.kind {
         tiles.append(.mix(id: mix.id, title: mix.title, hexColor: hexColor))
         // Its drawn cover once it is in memory; its colour and name until then, while it is read
-        // from the phone's disk off the main thread (board #1574), never fetched here.
+        // from the phone's disk off the main thread (board #1574), never fetched here. A cover
+        // already being read is not read again, and the row is drawn again once for a burst of
+        // covers (CoverLandings), not once per cover for every rebuild that asked.
         if let address = MixCoverCache.address(for: mix) {
           if let cover = MixCoverCache.cached(address) {
             coversByTile[mix.id] = [cover]
           } else {
-            readMoodCover(address)
+            session.moodLandings.read(
+              address.absoluteString,
+              { await MixCoverCache.fromDisk(address) != nil },
+              redraw: { [weak self] in self?.redrawMoodRowForArrivedCovers() }
+            )
           }
         }
       } else if let covers = fourCovers(mix.leadAlbums) {
@@ -639,15 +645,6 @@ extension CarPlaySceneDelegate {
     session.moodTiles = tiles
     session.moodCovers = coversByTile
     session.moodAwaitedArtworkIDs = awaited
-  }
-
-  /// A mood mix's drawn cover read from the phone's disk off the main thread; once it is in memory
-  /// the row is drawn again in place, and draws it. Nothing is fetched (MixCoverCache.fromDisk).
-  private func readMoodCover(_ address: URL) {
-    Task { @MainActor [weak self] in
-      guard await MixCoverCache.fromDisk(address) != nil, let self else { return }
-      redrawMoodRowForArrivedCovers()
-    }
   }
 
   /// A tile's picture and title. Lately and the other record playlists: their records in a

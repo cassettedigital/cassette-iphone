@@ -495,6 +495,7 @@
 		50C9D71928508803007F18D0 /* LibraryEntityImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */; };
 		CA55F00C020000000001CAFE /* LaunchPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C020000000002CAFE /* LaunchPictures.swift */; };
 		CA55F00C040000000001CAFE /* MixCoverFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C040000000002CAFE /* MixCoverFiles.swift */; };
+		CA55F00C050000000001CAFE /* CoverLandings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C050000000002CAFE /* CoverLandings.swift */; };
 		CA55F00C030000000001CAFE /* PictureCaches.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55F00C030000000002CAFE /* PictureCaches.swift */; };
 		50C9D71A28508803007F18D0 /* EntityImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504AE7B327BECFF300571BA5 /* EntityImageView.swift */; };
 		50C9D71D2850880A007F18D0 /* EntityImageView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 504AE7B127BECFDD00571BA5 /* EntityImageView.xib */; };
@@ -626,6 +627,7 @@
 		CA5E13820000000000000202 /* ResumeSourceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000102 /* ResumeSourceTest.swift */; };
 		CA5E13820000000000000401 /* QueueAdditionsTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000301 /* QueueAdditionsTest.swift */; };
 		CA5E13820000000000000402 /* MixCoverFilesTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000302 /* MixCoverFilesTest.swift */; };
+		CA5E13820000000000000403 /* CoverLandingsTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000303 /* CoverLandingsTest.swift */; };
 		CA5E13820000000000000205 /* ResumeCardNameTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000105 /* ResumeCardNameTest.swift */; };
 		CA5E13820000000000000207 /* CassettePaperBarTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E13820000000000000107 /* CassettePaperBarTest.swift */; };
 		CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */; };
@@ -752,6 +754,7 @@
 		50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntityImage.swift; sourceTree = "<group>"; };
 		CA55F00C020000000002CAFE /* LaunchPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchPictures.swift; sourceTree = "<group>"; };
 		CA55F00C040000000002CAFE /* MixCoverFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixCoverFiles.swift; sourceTree = "<group>"; };
+		CA55F00C050000000002CAFE /* CoverLandings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverLandings.swift; sourceTree = "<group>"; };
 		CA55F00C030000000002CAFE /* PictureCaches.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureCaches.swift; sourceTree = "<group>"; };
 		5005938E28E2EDDB008C8DF6 /* BasicCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicCollectionViewController.swift; sourceTree = "<group>"; };
 		5005939028E42F66008C8DF6 /* BasicCollectionCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicCollectionCell.swift; sourceTree = "<group>"; };
@@ -1368,6 +1371,7 @@
 		CA5E13820000000000000102 /* ResumeSourceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/ResumeSourceTest.swift; sourceTree = "<group>"; };
 		CA5E13820000000000000301 /* QueueAdditionsTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/QueueAdditionsTest.swift; sourceTree = "<group>"; };
 		CA5E13820000000000000302 /* MixCoverFilesTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/MixCoverFilesTest.swift; sourceTree = "<group>"; };
+		CA5E13820000000000000303 /* CoverLandingsTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CoverLandingsTest.swift; sourceTree = "<group>"; };
 		CA5E13820000000000000105 /* ResumeCardNameTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/ResumeCardNameTest.swift; sourceTree = "<group>"; };
 		CA5E13820000000000000107 /* CassettePaperBarTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CassettePaperBarTest.swift; sourceTree = "<group>"; };
 		CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cases/Cassette/CloudPlaylistPlaceTest.swift; sourceTree = "<group>"; };
@@ -2229,6 +2233,7 @@
 				CA5E13820000000000000102 /* ResumeSourceTest.swift */,
 				CA5E13820000000000000301 /* QueueAdditionsTest.swift */,
 				CA5E13820000000000000302 /* MixCoverFilesTest.swift */,
+				CA5E13820000000000000303 /* CoverLandingsTest.swift */,
 				CA5E13820000000000000105 /* ResumeCardNameTest.swift */,
 				CA5E13820000000000000107 /* CassettePaperBarTest.swift */,
 				CA55E0ED0000000A0000CAFE /* CloudPlaylistPlaceTest.swift */,
@@ -2255,6 +2260,7 @@
 				50048FFE2671EFBD00064433 /* LibraryEntityImage.swift */,
 				CA55F00C020000000002CAFE /* LaunchPictures.swift */,
 				CA55F00C040000000002CAFE /* MixCoverFiles.swift */,
+				CA55F00C050000000002CAFE /* CoverLandings.swift */,
 				CA55F00C030000000002CAFE /* PictureCaches.swift */,
 			);
 			path = Screens;
@@ -3100,6 +3106,7 @@
 				50C9D71928508803007F18D0 /* LibraryEntityImage.swift in Sources */,
 				CA55F00C020000000001CAFE /* LaunchPictures.swift in Sources */,
 				CA55F00C040000000001CAFE /* MixCoverFiles.swift in Sources */,
+				CA55F00C050000000001CAFE /* CoverLandings.swift in Sources */,
 				CA55F00C030000000001CAFE /* PictureCaches.swift in Sources */,
 				50C9D652284FAA02007F18D0 /* SsAlbumParserDelegate.swift in Sources */,
 				50C9D68A284FAA6C007F18D0 /* EmbeddedArtworkMO+CoreDataProperties.swift in Sources */,
@@ -3384,6 +3391,7 @@
 				CA5E13820000000000000202 /* ResumeSourceTest.swift in Sources */,
 				CA5E13820000000000000401 /* QueueAdditionsTest.swift in Sources */,
 				CA5E13820000000000000402 /* MixCoverFilesTest.swift in Sources */,
+				CA5E13820000000000000403 /* CoverLandingsTest.swift in Sources */,
 				CA5E13820000000000000205 /* ResumeCardNameTest.swift in Sources */,
 				CA5E13820000000000000207 /* CassettePaperBarTest.swift in Sources */,
 				CA55E0ED0000001A0000CAFE /* CloudPlaylistPlaceTest.swift in Sources */,

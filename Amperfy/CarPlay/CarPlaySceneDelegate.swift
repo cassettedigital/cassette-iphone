@@ -402,6 +402,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   private func endSession() {
     appDelegate.notificationHandler.remove(self, name: CloudHome.didChange, object: nil)
     cloudHome = nil
+    // a redraw or a cover read still on its way belongs to the session just ended
+    session.moodLandings.reset()
     session = SessionState()
     // The rows on the Home tab belong to the session just ended; an empty Home in the next
     // one would otherwise early-out and leave them on screen.
@@ -489,7 +491,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     /// when the row was drawn. When one of them lands, the row is drawn again, so the Lately
     /// tile shows as its covers arrive instead of at Home's next recompute (BUG-460).
     var moodAwaitedArtworkIDs: Set<String> = []
-    var moodRedrawPending = false
+    /// What the Made for You row waits for (its record covers downloading, its mood mixes' drawn
+    /// covers read from disk): each is read once at a time, and the row is drawn again once for a
+    /// burst of them (BUG-460, and the second hostile read of 2026-12-14).
+    var moodLandings = CoverLandings()
     /// The rows' order and names as last rendered, so a change of name alone gets through the
     /// early-out (Weekday Evenings becomes Weekday Nights with the same albums; the reaching
     /// row turns from one shelf to another).
@@ -579,13 +584,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
 
     // BUG-460: a cover a record tile was waiting for; draw the Made for You row again,
     // once for a burst of covers (redrawMoodRowForArrivedCovers).
-    if session.moodAwaitedArtworkIDs.contains(downloadNotification.id), !session.moodRedrawPending {
-      session.moodRedrawPending = true
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-        guard let self else { return }
-        session.moodRedrawPending = false
-        redrawMoodRowForArrivedCovers()
-      }
+    if session.moodAwaitedArtworkIDs.contains(downloadNotification.id) {
+      session.moodLandings.landed { [weak self] in self?.redrawMoodRowForArrivedCovers() }
     }
 
     // refresh Home image rows
