@@ -123,6 +123,12 @@ actor DownloadManager: NSObject, DownloadManageable {
   private var nothingThere = Set<String>()
   private var asks = 0
   private var newestAskFirst = false
+  /// cassette (board #1378, BUG-1278): true once `initialize` has installed the session and the
+  /// "only once" check. Home's first covers ask the moment the downloader is made, before the
+  /// task that installs the check had run, so every cover on screen skipped the check and was
+  /// fetched again on every launch. Every way in waits for this first.
+  private var isInitialized = false
+  private var initializedWaiters = [CheckedContinuation<(), Never>]()
 
   init(
     name: String,
@@ -197,9 +203,20 @@ actor DownloadManager: NSObject, DownloadManageable {
     self.urlSession = urlSession
     let ident = self.urlSession?.configuration.identifier
     preDownloadIsValidCheck = validationCB
+    isInitialized = true
+    let waiters = initializedWaiters
+    initializedWaiters = []
+    for waiter in waiters { waiter.resume() }
     Task { @MainActor in
       _urlSessionIdentifier = ident
     }
+  }
+
+  /// Returns once `initialize` has run (board #1378): no request is checked against a missing
+  /// "only once" rule or sent through a missing session.
+  private func untilInitialized() async {
+    guard !isInitialized else { return }
+    await withCheckedContinuation { initializedWaiters.append($0) }
   }
 
   nonisolated func getBackgroundFetchCompletionHandler() async -> CompleteHandlerBlock? {
@@ -226,6 +243,7 @@ actor DownloadManager: NSObject, DownloadManageable {
     let id = object.uniqueID
 
     Task.detached {
+      await self.untilInitialized()
       // cassette (#1337): an id already waiting, on its way or being written only moves up.
       guard await self.claim([id], fresh: true).contains(id) else { return }
       let isStorageExceeded = await self.storageExceedsCacheLimit()
@@ -253,6 +271,7 @@ actor DownloadManager: NSObject, DownloadManageable {
     guard !asked.isEmpty else { return }
 
     Task.detached {
+      await self.untilInitialized()
       // cassette (#1337): a batch (a backfill, a whole record) is never an ask from the screen,
       // so it keeps its order behind fresh asks; ids already in line are left where they are.
       let claimedIds = await self.claim(asked.map(\.0), fresh: false)
@@ -330,6 +349,7 @@ actor DownloadManager: NSObject, DownloadManageable {
   }
 
   func _start() async {
+    await untilInitialized()
     isRunning = true
     await setupDownloadQueue()
   }
@@ -413,6 +433,7 @@ actor DownloadManager: NSObject, DownloadManageable {
   }
 
   func _resetFailedDownloads() async {
+    await untilInitialized()
     let failedRequests = await requestManager.getAndResetFailedDownloads()
     guard isAllowedToTriggerDownload else { return }
     for failedRequest in await validated(failedRequests, context: "failed") {
