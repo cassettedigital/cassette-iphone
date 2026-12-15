@@ -79,6 +79,15 @@ class H(http.server.BaseHTTPRequestHandler):
                                "albums": 160, "tracks": 960})
         if p == "/api/sync/intents":
             return self._send({"intents": []})
+        if p.startswith("/api/sync/devices/") and p.endswith("/artwork"):
+            # The artwork manifest. The real cloud lists every album the phone owns; one entry that matches none of
+            # the test library's albums is enough for the phone to count the manifest as read, and only then does
+            # its owned-album cover backfill run (IntentExecutor.backfillOwnedAlbumCovers) and fetch every owned
+            # album's cover from the music server, as on a person's phone. Answered with nothing, the backfill never
+            # ran, and the check opened Albums with only Home's dozen covers on the phone: it measured first-ever
+            # downloads from the computer, not the decode a used phone does (board #1573, 2026-12-15).
+            return self._send({"albums": [{"artist_name": "ios-speed", "album_name": "ios-speed stand-in",
+                                           "content_version": "0"}]})
         if p in ("/api/saves",):
             return self._send({"version": 2, "total": 0, "saves": []})
         if p == "/api/sync/playlists":
