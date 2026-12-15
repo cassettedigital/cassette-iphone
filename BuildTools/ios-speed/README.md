@@ -189,7 +189,9 @@ Every check has failed on purpose at least once, and that is how you know it isn
   to stop a second read while one was out, and in Offline Mode. On a slow network five Home visits made 12 reads.
   Every read of what's on now goes through one reader that joins a read already out; Home's read-ahead asks each
   station at most once a minute whatever came of it, never offline or in Offline Mode, and is cancelled when Home
-  goes. The check counts the reads over five visits (at most 6) and in Offline Mode (none).
+  goes. The check counts the reads over five visits (at most 6) and in Offline Mode (none). Cassette clears Offline
+  Mode at launch and offers no way to turn it on, so the probe turns it on once Home is up, as the app icon's old
+  quick action did. Having no network is guarded the same way but not checked: the simulator shares the Mac's.
 - 2026-12-15, card #1573, the same read: an On now card could go from a song back to its description. A failed read
   counted as "the station says nothing", so the card traded the song it opened on for the description; it now keeps
   what it shows (a station that really says nothing still goes back to its description). A card opens on what the

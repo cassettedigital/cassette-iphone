@@ -25,7 +25,9 @@
 //  - every picture decoded on the main thread (PictureDecodeGuard, inside the decoders);
 //  - with `-perf.homeVisits <n>`: leaves Home and comes back n times (a screen pushed over it and taken
 //    off), for the cloud calls Home makes each time it appears; `-perf.offlineMode YES` turns Offline
-//    Mode on first.
+//    Mode on once Home is up, as the app icon's quick action did (Cassette clears it at launch);
+//  - with `-perf.slowAhead <seconds>`: the mix page's cover decodes ahead that much slower;
+//  - with `-perf.refsFlood YES`: 5,000 more pictures' ladder references, and how many the loader keeps.
 //
 
 #if PERF_PROBE
@@ -250,10 +252,6 @@
         PerfLog.shared.log("MAIN-THREAD DECODE \(site)")
       }
       LaunchPictures.onScreenWait = { line in PerfLog.shared.log("AHEAD \(line)") }
-      if UserDefaults.standard.bool(forKey: "perf.offlineMode") {
-        AmperKit.shared.storage.settings.user.isOfflineMode = true
-        PerfLog.shared.log("Offline Mode on")
-      }
       let p = PerfProbe()
       shared = p
       p.didFinishLaunchingMs = PerfLog.shared.ms()
@@ -715,6 +713,12 @@
       let visits = UserDefaults.standard.integer(forKey: "perf.homeVisits")
       guard visits > 0, let nav = homeVC()?.navigationController else { return false }
       phase = "visits"
+      // `-perf.offlineMode YES`: Offline Mode on once Home is up, as the app icon's quick action turned it on
+      // (Cassette clears it at every launch, and no longer offers the action or a toggle).
+      if UserDefaults.standard.bool(forKey: "perf.offlineMode") {
+        AmperKit.shared.storage.settings.user.isOfflineMode = true
+        PerfLog.shared.log("Offline Mode on: online \(AmperKit.shared.storage.settings.user.isOnlineMode)")
+      }
       Task { @MainActor in
         try? await Task.sleep(for: .milliseconds(200))
         for visit in 1 ... visits {
