@@ -274,6 +274,10 @@
     var seen: [String: (ObjectIdentifier?, Bool)] = [:]
     var lateSwaps = 0
     var lateDetail = [String]()
+    // words tracking while a screen opens (board #1573): (label, place in its list) -> (its words, was visible)
+    var seenWords: [String: (String, Bool)] = [:]
+    var lateWords = 0
+    var lateWordsDetail = [String]()
     var phase = "launch"
     var screenName: String? { UserDefaults.standard.string(forKey: "perf.screen") }
     var pushed: UIViewController?
@@ -397,6 +401,31 @@
       for (k, v) in seen where v.1 && !nowVisible.contains(k) { seen[k] = (v.0, false) }
     }
 
+    /// Counts words that change while staying on screen as a screen opens: a line that says one thing as
+    /// the screen slides in and another a moment later (board #1573, On now's song lines). Words that
+    /// first appear are not counted, only words that change in place.
+    func trackWords(root: UIView, window: UIWindow, label: String) {
+      var labels: [UILabel] = []
+      find(UILabel.self, in: root, into: &labels)
+      let wb = window.bounds
+      var nowVisible = Set<String>()
+      for l in labels {
+        guard l.window != nil, l.bounds.width >= 1, l.bounds.height >= 1,
+              l.convert(l.bounds, to: window).intersects(wb) else { continue }
+        let id = "\(ObjectIdentifier(l).hashValue)@\(place(of: l))"
+        nowVisible.insert(id)
+        let words = l.attributedText?.string ?? l.text ?? ""
+        if let prev = seenWords[id], prev.1, prev.0 != words {
+          lateWords += 1
+          let what = "\"\(prev.0.prefix(40))\" became \"\(words.prefix(40))\""
+          lateWordsDetail.append(what)
+          PerfLog.shared.log("\(label) words changed while visible: \(what)")
+        }
+        seenWords[id] = (words, true)
+      }
+      for (k, v) in seenWords where v.1 && !nowVisible.contains(k) { seenWords[k] = (v.0, false) }
+    }
+
     func isGlow(_ view: UIView) -> Bool {
       var parent = view.superview
       while let p = parent {
@@ -466,6 +495,7 @@
         PerfLog.shared.log("\(type(of: vc)) appeared \(appearedMs!)ms after push")
       }
       trackPictures(root: vc.view, window: window, label: screenName ?? "screen")
+      if phase == "push" { trackWords(root: vc.view, window: window, label: screenName ?? "screen") }
 
       if phase == "push", appearedMs != nil, now - pushAt > 4.0 {
         var svs: [UIScrollView] = []
@@ -481,9 +511,11 @@
         result["screen"] = screenName
         result["screenAppearedMs"] = appearedMs
         result["screenLatePicturesOnOpen"] = lateSwaps
+        result["screenLateWordsOnOpen"] = lateWords
+        result["screenLateWordsDetail"] = Array(lateWordsDetail.prefix(12))
         result["screenListHeight"] = Int(sv.contentSize.height)
         PerfLog.shared.log(
-          "settled: late pictures after push \(lateSwaps); list content \(Int(sv.contentSize.height))pt"
+          "settled: late pictures after push \(lateSwaps), words changed \(lateWords); list content \(Int(sv.contentSize.height))pt"
         )
         logSizes()
         lateSwaps = 0

@@ -624,6 +624,8 @@ final class RadioOnNow {
   private var watchers = 0
   private var timer: Timer?
   private var lastRead: Date?
+  /// When the route last answered (changed or not).
+  private var heardAt: Date?
 
   private init() {}
 
@@ -635,6 +637,26 @@ final class RadioOnNow {
     }
     if let show = entry.show, !show.isEmpty { return show }
     return nil
+  }
+
+  /// What's on at `slug` in On now's own words ("An artist · A song", else the show), when the route answered
+  /// within `within` seconds: the On now card opens saying it (board #1573). Names only: no cover, no end time.
+  func onAir(for slug: String, within: TimeInterval) -> RadioOnAir? {
+    guard let heardAt, Date().timeIntervalSince(heardAt) < within, let entry = entries[slug] else { return nil }
+    func filled(_ s: String?) -> String? {
+      guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+      return s
+    }
+    let song = [filled(entry.artist), filled(entry.title)].compactMap { $0 }
+    guard let now = song.isEmpty ? filled(entry.show) : song.joined(separator: " · ") else { return nil }
+    return RadioOnAir(
+      now: now,
+      until: nil,
+      cover: nil,
+      artist: filled(entry.artist),
+      title: filled(entry.title),
+      show: filled(entry.show)
+    )
   }
 
   func begin() {
@@ -664,9 +686,10 @@ final class RadioOnNow {
       request.cachePolicy = .reloadIgnoringLocalCacheData
       guard let (data, response) = try? await URLSession.shared.data(for: request),
             (response as? HTTPURLResponse)?.statusCode == 200,
-            let payload = try? JSONDecoder().decode(Payload.self, from: data),
-            payload.stations != entries
+            let payload = try? JSONDecoder().decode(Payload.self, from: data)
       else { return }
+      heardAt = Date()
+      guard payload.stations != entries else { return }
       entries = payload.stations
       NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
@@ -1494,7 +1517,7 @@ final class RadioOnNowBoard: UIView {
     for view in stack.arrangedSubviews { view.removeFromSuperview() }
     for slug in slugs { if let card = kept[slug] { stack.addArrangedSubview(card) } }
     for station in next where states[station.slug] == nil {
-      states[station.slug] = CardState()
+      states[station.slug] = known(station) ?? CardState()
       ask(station)
     }
     turnAt = order.firstIndex { !(states[$0]?.shown ?? false) } ?? order.count
@@ -1550,6 +1573,16 @@ final class RadioOnNowBoard: UIView {
     }
   }
 
+  /// board #1573: what's on at today's On now stations, read while Home is up (a couple of seconds after it
+  /// settles, each time it appears), so the Radio page opens with each card saying it. A station heard from
+  /// in the last minute is not asked again.
+  static func prefetchOnAir() {
+    for station in stations() where station.hasNowPlaying {
+      if let last = RadioOnAir.latest[station.slug], Date().timeIntervalSince(last.at) < 60 { continue }
+      Task { @MainActor in _ = await RadioOnAir.read(slug: station.slug) }
+    }
+  }
+
   /// Every card still showing its word picture takes its logo, when it was decoded ahead: called just
   /// before the page's first layout, so the first frame has them.
   func takeReadyMarks() {
@@ -1575,6 +1608,48 @@ final class RadioOnNowBoard: UIView {
   }
 
   // MARK: Reading what's on
+
+  /// How old an answer heard before the page opened may be for a card to open saying it: the station
+  /// page's own window (RadioStationVC.knownFor).
+  static let knownFor: TimeInterval = 150
+  /// How old the on-now route's names may be for the same.
+  static let namesKnownFor: TimeInterval = 60
+
+  /// What's on at `station` as the phone already heard it: this card's last read (or Home's, ahead), else
+  /// the names Home reads for its Radio row. Nil when nothing recent is known.
+  static func lastAnswer(for station: RadioCatalogStation) -> RadioOnAir? {
+    guard station.hasNowPlaying else { return nil }
+    if let last = RadioOnAir.latest[station.slug], Date().timeIntervalSince(last.at) < knownFor {
+      return last.answer
+    }
+    return RadioOnNow.shared.onAir(for: station.slug, within: namesKnownFor)
+  }
+
+  /// board #1573: a card whose song the phone already knows opens saying it, settled, instead of opening
+  /// on the station's description and trading it for the song as the page slides in. Its read still goes
+  /// out; a song that changed since comes in as a new song does (the fade), and a song cover not in
+  /// memory yet arrives as covers do (the rise).
+  private func known(_ station: RadioCatalogStation) -> CardState? {
+    let slug = station.slug
+    guard let card = cards[slug], let answer = Self.lastAnswer(for: station) else { return nil }
+    var state = CardState(answered: true, answer: answer)
+    state.shown = true
+    card.showWords(now: answer.now ?? station.description, meta: meta(station, answer), animated: false)
+    if let src = wear(answer, slug) {
+      let pixels = CassetteImageLoader.markPixel(side: RadioOnAirCard.side)
+      if let image = CassetteImageLoader.shared.cachedImage(for: src, maxPixel: pixels) {
+        state.coverImage = image
+        state.coverSettled = true
+        card.wear(image, animated: false)
+      } else {
+        states[slug] = state
+        loadCover(src, slug)
+      }
+    } else {
+      state.coverSettled = true
+    }
+    return state
+  }
 
   private func ask(_ station: RadioCatalogStation) {
     let slug = station.slug

@@ -9,6 +9,7 @@
     "mainThreadDecodes": 0,
     "scrollHitchMsPerS": 5,
     "screenLatePicturesOnOpen": 1,
+    "screenLateWordsOnOpen": 0,
     "memPeakMB": 120,
     "picturesOffSize": 0
   },

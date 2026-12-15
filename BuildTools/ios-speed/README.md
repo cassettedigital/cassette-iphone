@@ -65,6 +65,7 @@ below.
 | Pictures decoded on the main thread | any: the probe counts them inside the decoders (PictureDecodeGuard), on every screen, the mix page's included | #1499, #1574 |
 | Scroll stutter, per list | frames held past their time, in ms per second of scrolling | |
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
+| Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
 | Pictures decoded off their frame's size | a picture smaller than its frame, or more than one ladder step bigger | #1498 |
 
@@ -166,3 +167,7 @@ Every check has failed on purpose at least once, and that is how you know it isn
     after the music landed had 9 covers pop in (run 20261215-091129). The check now opens Albums on that
     launch (`screen-albums-new`), and the backfill fetches in the Albums list's order, so the top of the
     list comes first. Fetching the covers along with the music itself is on the board as its own card.
+  - Radio's On now cards opened on each station's description and traded it for the song a moment later,
+    as the page slid in. The probe now counts words that change in place while a screen opens, with a
+    budget of 0. A card whose song the phone heard in the last minutes (Home reads them, a couple of seconds
+    after it settles) opens saying it.

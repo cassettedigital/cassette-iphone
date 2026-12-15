@@ -125,6 +125,12 @@ for n in screens:
         v = r["screenLatePicturesOnOpen"]
         check(f"pictures that pop in on opening {n[7:]}", f"<= {B['screenLatePicturesOnOpen']}", v,
               v <= B["screenLatePicturesOnOpen"])
+    # Words that change in place as a screen opens (board #1573): a line saying one thing as the screen slides in
+    # and another a moment later, the way On now traded each station's description for its song.
+    if "screenLateWordsOnOpen" in r:
+        v = r["screenLateWordsOnOpen"]
+        check(f"words that change on opening {n[7:]}", f"<= {B['screenLateWordsOnOpen']}", v,
+              v <= B["screenLateWordsOnOpen"], "; ".join(r.get("screenLateWordsDetail", [])[:4]))
 
 # Memory, the highest of any measured run.
 peaks = {n: R[n].get("memPeakMB", 0) for n in relaunches + screens}
