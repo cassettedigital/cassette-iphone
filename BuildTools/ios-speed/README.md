@@ -46,6 +46,8 @@ below.
      with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
      before it (setup-mix) puts the cover on the phone;
    - one that opens Search, whose start page draws a cover for each genre on the phone;
+   - one that opens the mix page with its cover's decode ahead 100 ms slower, as on a busy phone
+     (`screen-mix-slow`);
    - one that opens Radio twenty seconds after Home has read what's on, with every later read failing
      (`screen-radios-failread`): the cards open on the songs Home heard and keep them;
    - one that leaves Home and comes back five times in a quarter of a minute, with the stand-in answering
@@ -70,6 +72,7 @@ below.
 | Scroll stutter, per list | frames held past their time, in ms per second of scrolling | |
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
 | What's-on reads over Home visits | more than one read per On now station (6 in the test catalog) over five visits on a slow network, or any in Offline Mode | #1573 |
+| Pictures empty as a list slides in | any picture an empty square as the screen slides in that fills a moment later | #1574 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
 | Pictures decoded off their frame's size | a picture smaller than its frame, or more than one ladder step bigger | #1498 |
@@ -190,3 +193,9 @@ Every check has failed on purpose at least once, and that is how you know it isn
   out, and never open a card on their own: they carry no end time, so "until 3:00 PM" would arrive after the card
   had settled. A line that changes on a settled card rises in as the song line does. Radio opened when every read
   after Home's fails (`screen-radios-failread`) must change no words as it opens.
+- 2026-12-15, card #1574, the same read: the mix page waited two frames for its cover's decode ahead, and when that
+  ran late it slid in with an empty square, lit neutral, then took the cover without a fade and lit again. Build
+  16 decoded the cover on the main thread and was never empty. The page now waits for the decode already under way,
+  0.15 s more at most, and past that decodes it as build 16 did. The probe counts pictures that are an empty square
+  as a screen slides in, with a budget of 0, and opens the mix page with its decode 100 ms slower
+  (`screen-mix-slow`).

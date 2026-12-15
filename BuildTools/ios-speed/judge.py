@@ -139,6 +139,12 @@ for n in screens:
         v = r["screenLatePicturesOnOpen"]
         check(f"pictures that pop in on opening {n[7:]}", f"<= {B['screenLatePicturesOnOpen']}", v,
               v <= B["screenLatePicturesOnOpen"])
+    # Pictures that are an empty square as a screen slides in and fill a moment later (board #1574: the mix page's
+    # cover, when its decode ahead ran late, slid in empty and the page lit neutral, then re-lit).
+    if "screenBlankPicturesOnOpen" in r:
+        v = r["screenBlankPicturesOnOpen"]
+        check(f"pictures empty as {n[7:]} slides in", f"<= {B['screenBlankPicturesOnOpen']}", v,
+              v <= B["screenBlankPicturesOnOpen"])
     # Words that change in place as a screen opens (board #1573): a line saying one thing as the screen slides in
     # and another a moment later, the way On now traded each station's description for its song.
     if "screenLateWordsOnOpen" in r:

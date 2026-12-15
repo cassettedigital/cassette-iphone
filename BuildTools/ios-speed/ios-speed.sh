@@ -194,6 +194,9 @@ done
 # radio_mode <mode>: how the stand-in cloud answers the radio routes for the next launch (standin-cloud.py); none to
 # go back to answering at once.
 radio_mode() { if [ "$1" = none ]; then rm -f "$H/work/radio-mode"; else echo "$*" > "$H/work/radio-mode"; fi; }
+# The mix page when its cover's decode ahead runs late, as on a busy phone (board #1574): it still slides in with its
+# cover, never an empty square.
+case " $SCREENS " in *" mix "*) open_screen screen-mix-slow mix -perf.slowAhead 0.1 ;; esac
 # Radio opened twenty seconds after Home read what's on, when every later read fails (board #1573): each On now card
 # opens saying the song Home heard and keeps saying it. A failed read says nothing about what's on.
 case " $SCREENS " in *" radios "*)

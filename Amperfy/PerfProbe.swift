@@ -281,6 +281,8 @@
     var seen: [String: (ObjectIdentifier?, Bool)] = [:]
     var lateSwaps = 0
     var lateDetail = [String]()
+    /// Of those, pictures that were an empty square first (board #1574: the mix page's cover).
+    var blankSwaps = 0
     // words tracking while a screen opens (board #1573): (label, place in its list) -> (its words, was visible)
     var seenWords: [String: (String, Bool)] = [:]
     var lateWords = 0
@@ -384,6 +386,7 @@
         let img = iv.image.map { ObjectIdentifier($0) }
         if let prev = seen[id], prev.1, prev.0 != img, img != nil {
           lateSwaps += 1
+          if prev.0 == nil { blankSwaps += 1 }
           let px = iv.image
             .map { "\(Int($0.size.width * $0.scale))x\(Int($0.size.height * $0.scale))" } ?? "-"
           let what =
@@ -518,6 +521,7 @@
         result["screen"] = screenName
         result["screenAppearedMs"] = appearedMs
         result["screenLatePicturesOnOpen"] = lateSwaps
+        result["screenBlankPicturesOnOpen"] = blankSwaps
         result["screenLateWordsOnOpen"] = lateWords
         result["screenLateWordsDetail"] = Array(lateWordsDetail.prefix(12))
         result["screenListHeight"] = Int(sv.contentSize.height)
@@ -612,6 +616,7 @@
       )
       logSizes()
       lateSwaps = 0
+      blankSwaps = 0
       lateDetail = []
       seen = [:]
     }
@@ -789,6 +794,15 @@
         )
         if UserDefaults.standard.bool(forKey: "perf.mixSetup"), let tile = MixCoverCache.address(for: mix) {
           MixCoverCache.prefetch([tile]) {}
+        }
+        // `-perf.slowAhead <seconds>`: the cover's decode ahead takes that much longer, as on a busy phone.
+        let slow = UserDefaults.standard.double(forKey: "perf.slowAhead")
+        if slow > 0 {
+          LaunchPictures.shared.register(kind: MixCoverCache.launchKind) { entry in
+            Thread.sleep(forTimeInterval: slow)
+            return MixCoverCache.decodeAhead(entry)
+          }
+          PerfLog.shared.log("mix covers decode ahead \(Int(slow * 1000)) ms slower")
         }
         vc = MixDetailVC(account: account, mix: mix)
       default: break

@@ -479,7 +479,7 @@ final class MixHeroView: UIView {
         showMoodArt(cover, key: "made-for-you-cover:\(tile.absoluteString)")
       } else if let from = [address, tile].compactMap({ $0 }).first(where: { MixCoverCache.aheadEntry($0) != nil }),
                 let entry = MixCoverCache.aheadEntry(from) {
-        firstArt = FirstArt(batch: LaunchPictures.shared.ahead([entry], screen: "mix"), address: from)
+        firstArt = FirstArt(batch: LaunchPictures.shared.ahead([entry], screen: "mix"), address: from, entry: entry)
         // The page's own rung is on the phone: nothing to fetch (`putFirstArt` refreshes a stale copy).
         if from == address { return }
       } else {
@@ -557,24 +557,35 @@ final class MixHeroView: UIView {
   private struct FirstArt {
     let batch: LaunchPictures.Batch
     let address: URL
+    let entry: LaunchPictures.Entry
     var asked = false
   }
 
   /// The mix's cover decoding from the phone since the page was made, and the address it is for.
   private var firstArt: FirstArt?
 
-  /// Puts in the cover decoded ahead, waiting two frames at most: called just before the page is lit
-  /// and first laid out, so it slides in with it as it did when the cover was decoded here. A cover
-  /// that takes longer lands as soon as it is decoded; one that can't be read is the mood's own art.
+  /// How much longer than every screen's two frames the page waits for its cover's decode, already under
+  /// way, before decoding it here as build 16 did.
+  static let coverWaitMore: TimeInterval = 0.15
+
+  /// Puts in the cover decoded ahead: called just before the page is lit and first laid out, so it slides
+  /// in with it as it did when the cover was decoded here. The square is never empty as the page slides in
+  /// (it never was): two frames, as every screen waits; then the rest of the decode already under way,
+  /// `coverWaitMore` at most; past that, the cover decoded here on the main thread, as build 16 did. One
+  /// that can't be read is the mood's own art.
   func takeFirstArt() {
     guard var first = firstArt, !first.asked else { return }
     first.asked = true
     firstArt = first
-    let address = first.address
-    if first.batch.wait() {
-      putFirstArt(address)
-    } else {
-      first.batch.whenDone { [weak self] in self?.putFirstArt(address) }
+    if first.batch.wait() || first.batch.wait(upTo: Self.coverWaitMore) {
+      putFirstArt(first.address)
+      return
+    }
+    firstArt = nil
+    if let cover = MixCoverCache.decodeAhead(first.entry) {
+      showMoodArt(cover, key: "made-for-you-cover:\(first.address.absoluteString)")
+    } else if case let .mood(key, hexColor) = mix.kind {
+      showMoodArt(Self.moodArt(key: key, hexColor: hexColor), key: "made-for-you-art:\(key)")
     }
   }
 
