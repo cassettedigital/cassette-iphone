@@ -159,6 +159,22 @@ launch setup-signin 300 -perf.homeSeconds 10 -perf.streaming YES -cassette.serve
   -cassette.debug.computerAppears "http://127.0.0.1:$FRONT_PORT|$USER_PW|$USER_PW"
 # Every song recorded as on this phone, as if the computer had sent them (the files themselves are not needed).
 launch setup-own 90 -perf.homeSeconds 10 -perf.ownAll YES
+# open <label> <screen> [args…]: one launch that opens a screen and scrolls it. IOS_SPEED_RECORD=1 keeps a recording
+# of it (<label>.mov), for the before and after pictures a visible change goes to the founder with. Off by default:
+# recording costs the Mac a little.
+open_screen() {
+  local label=$1 screen=$2; shift 2
+  local rec=
+  if [ -n "${IOS_SPEED_RECORD:-}" ]; then
+    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUN/$label.mov" >/dev/null 2>&1 &
+    rec=$!
+  fi
+  launch "$label" 90 -perf.homeSeconds 3 -perf.screen "$screen" "$@"
+  if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null; fi
+}
+# Albums the first time it opens after the music lands (board #1573): the covers are still on their way from the
+# computer, as after a first sync, or after albums arrived while the phone was in a pocket and the app was closed.
+case " $SCREENS " in *" albums "*) open_screen screen-albums-new albums ;; esac
 # Two launches that fetch Home's covers once and settle, like a phone used yesterday.
 launch setup-warm1 60 -perf.homeSeconds 20
 launch setup-warm2 60 -perf.homeSeconds 12
@@ -170,15 +186,7 @@ done
 # The mix page opens a mix whose covers are on the phone but not in memory: one launch first puts them there.
 case " $SCREENS " in *" mix "*) launch setup-mix 60 -perf.homeSeconds 3 -perf.screen mix -perf.mixSetup YES ;; esac
 for s in $SCREENS; do
-  # IOS_SPEED_RECORD=1 keeps a recording of each screen's launch (screen-<name>.mov), for the before and after
-  # pictures a visible change goes to the founder with. Off by default: recording costs the Mac a little.
-  rec=
-  if [ -n "${IOS_SPEED_RECORD:-}" ]; then
-    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUN/screen-$s.mov" >/dev/null 2>&1 &
-    rec=$!
-  fi
-  launch "screen-$s" 90 -perf.homeSeconds 3 -perf.screen "$s"
-  if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null; fi
+  open_screen "screen-$s" "$s"
 done
 xcrun simctl terminate "$UDID" $APP_ID >/dev/null 2>&1
 

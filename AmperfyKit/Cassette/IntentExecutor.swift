@@ -671,7 +671,10 @@ public final class IntentExecutor {
         let albumIds = DeviceOwnershipManager(context: context).fetchOwnedAlbumIds()
         guard !albumIds.isEmpty else { return [NSManagedObjectID]() }
 
-        let request: NSFetchRequest<AlbumMO> = AlbumMO.fetchRequest()
+        // In the order the Albums list draws them (board #1573): the download queue takes a batch in the
+        // order it is given, so the first fill after music lands (a first sync, or albums that arrived while
+        // the app was in the background) reaches the top of Albums first instead of in the store's order.
+        let request = AlbumMO.alphabeticSortedFetchRequest
         request.predicate = NSPredicate(format: "id IN %@", Array(albumIds))
         request.returnsObjectsAsFaults = false
         let albumMOs = (try? context.fetch(request)) ?? []

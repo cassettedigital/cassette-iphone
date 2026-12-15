@@ -34,6 +34,9 @@ below.
 4. **Setup launches:**
    - The first launch signs in to the test server and reads the whole library.
    - The second keeps every album on the phone, the way a person's carried albums are.
+   - The third opens Albums straight away, while its covers are still on their way from the computer
+     (`screen-albums-new`, judged like the other screens): what a person sees the first time they open
+     Albums after a first sync, or after albums arrived while the app was closed.
    - Two more let the covers land.
 5. **Measured launches:**
    - five relaunches, each judged on what happens to Home after it, and the median one judged on its first frame
@@ -156,3 +159,10 @@ Every check has failed on purpose at least once, and that is how you know it isn
   puts it in before the page slides in. Without the fix the check fails on it (a main-thread decode).
 - 2026-12-15, Search joins the default screens. Its start page decoded each genre's cover on the main thread
   as it slid in (5 in the test library); it now decodes them off the main thread before drawing the genres.
+- 2026-12-15, card #1573 again, after the navigator's read of the before and after strips:
+  - The Albums line above was half right. The stand-in did starve the backfill, but a person's phone does not
+    have every cover already either: album covers come to the phone in that backfill, which runs when the app
+    is open (it polls while active, never in the background), two at a time. Albums opened on the first launch
+    after the music landed had 9 covers pop in (run 20261215-091129). The check now opens Albums on that
+    launch (`screen-albums-new`), and the backfill fetches in the Albums list's order, so the top of the
+    list comes first. Fetching the covers along with the music itself is on the board as its own card.
