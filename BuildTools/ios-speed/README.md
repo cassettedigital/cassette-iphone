@@ -49,7 +49,7 @@ below.
      with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
      before it (setup-mix) puts the cover on the phone;
    - one that opens Search, whose start page draws a cover for each genre on the phone;
-   - one that opens the mix page with its cover's decode ahead 100 ms slower, as on a busy phone
+   - one that opens the mix page with its cover's decode ahead 400 ms slower, as on a busy phone
      (`screen-mix-slow`);
    - one that opens Radio twenty seconds after Home has read what's on, with every later read failing
      (`screen-radios-failread`): the cards open on the songs Home heard and keep them;
@@ -207,8 +207,9 @@ Every check has failed on purpose at least once, and that is how you know it isn
   ran late it slid in with an empty square, lit neutral, then took the cover without a fade and lit again. Build
   16 decoded the cover on the main thread and was never empty. A decode not done after the two frames is now done
   there, as build 16 did. The probe counts pictures that are an empty square as a screen slides in, with a budget of
-  0, and opens the mix page with its decode 100 ms slower (`screen-mix-slow`), where the one main-thread decode is
-  allowed.
+  0, and opens the mix page with its decode 400 ms slower (`screen-mix-slow`), where the one main-thread decode is
+  allowed. At 100 ms slower the page's own setup outlasts the decode on the simulator, and build 16's ahead code
+  slides in with the cover too.
 - 2026-12-15, card #1573, the same read: Home's fetch of the On now logos ahead paid off only on the rig. A phone that
   has never opened Radio has only the bundled catalog, with no ladder references, so it fetched the plain addresses
   on www.cassette.digital, which the site serves fresh for no time (max-age=0): the copy could never be read ahead,
