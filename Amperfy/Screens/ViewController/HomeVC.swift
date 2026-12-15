@@ -393,6 +393,9 @@ final class HomeVC: UICollectionViewController {
       watchingOnNow = true
       RadioOnNow.shared.begin()
     }
+    // board #1573: today's On now logos onto the phone a moment after Home settles (once a launch),
+    // so the Radio page opens with them rather than fetching each as it slides in.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { RadioOnNowBoard.prefetchMarks() }
   }
 
   override func viewWillDisappear(_ animated: Bool) {

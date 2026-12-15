@@ -74,8 +74,8 @@ under `held`. This works the way the website's `scripts/ci/known-red.json` holds
 - It fails if it gets worse.
 - It also fails once it passes its budget again, until the change that fixed it takes the line out.
 
-Held on 2026-12-14, card #1573: covers and logos landing as Albums and Radio slide in. Home no longer
-does this (#1496); a newly opened list still starts each picture only when its cell is laid out.
+Nothing is held now. Albums and Radio were held from 2026-12-14 to 2026-12-15 for card #1573; see the
+budget history.
 
 ## Proving a check works
 
@@ -99,6 +99,8 @@ Every check has failed on purpose at least once, and that is how you know it isn
   - `IOS_SPEED_ND_PORT` is the first of the three ports (default 4751).
   - `IOS_SPEED_SIM` is the simulator's name.
   - `IOS_SPEED_RELAUNCHES` is how many relaunches are measured.
+  - `IOS_SPEED_RECORD=1` keeps a screen recording of each list's launch beside its numbers (`screen-<name>.mov`),
+    for the before and after pictures a visible change goes to the founder with.
   - `NAVIDROME` is the server binary.
   - `IOS_SPEED_SPM` is where Swift packages are fetched to (default inside `IOS_SPEED_HOME`).
 
@@ -129,3 +131,11 @@ Every check has failed on purpose at least once, and that is how you know it isn
   - Each launch's time and the Mac's load when it started are printed beside the verdict. When the
     median launch fails and its load was over the Mac's core count, the verdict says the Mac was busy:
     rerun on a quiet Mac. It still fails.
+- 2026-12-15, card #1573, the held lines for Albums and Radio come out:
+  - Albums was the rig, not the app. The stand-in cloud answered the artwork manifest with nothing, so the
+    phone never ran its owned-album cover backfill, and opening Albums fetched its covers from the computer
+    for the first time (11 pop-ins). A person's phone has them already. The stand-in now answers the manifest,
+    the backfill fetches every owned cover during setup, and Albums reads 0 on today's code.
+  - Radio was the app. The six On now logos were fetched as the screen slid in (6 pop-ins on 16's code with
+    the rig fixed). Home now puts them on the phone a moment after it settles, and Radio decodes them while it
+    is pushed and takes them before its first layout, waiting two frames at most. Radio reads 0.

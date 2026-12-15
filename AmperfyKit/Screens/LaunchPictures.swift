@@ -176,7 +176,86 @@ public final class LaunchPictures: @unchecked Sendable {
     lock.withLock {
       readyOpen = false
       ready.removeAll()
+      pendingAhead.removeAll()
     }
+  }
+
+  // MARK: Screens
+
+  /// The most a screen waits for its first pictures before its first layout: two frames at 60 Hz.
+  /// Past it, a picture still decoding lands as it always has (board #1573).
+  public static let screenWait: TimeInterval = 1.0 / 30
+  /// A screen's pictures decoded ahead and never asked for are let go after this.
+  static let holdAhead: TimeInterval = 5
+  /// Set by the speed check's probe (PERF_PROBE builds only): each screen's wait, as a line for its log.
+  nonisolated(unsafe) public static var onScreenWait: (@Sendable (String) -> ())?
+
+  /// One screen's first pictures, decoding on this store's threads.
+  public final class Batch: @unchecked Sendable {
+    public let screen: String
+    /// The pictures this batch started (the rest were in memory, or already on their way).
+    public let count: Int
+    let group: DispatchGroup
+
+    init(screen: String, count: Int, group: DispatchGroup) {
+      self.screen = screen
+      self.count = count
+      self.group = group
+    }
+
+    /// Waits until every picture is decoded, `seconds` at most. True when they all are.
+    @discardableResult
+    public func wait(upTo seconds: TimeInterval = LaunchPictures.screenWait) -> Bool {
+      let start = Date()
+      let done = group.wait(timeout: .now() + seconds) == .success
+      let ms = Date().timeIntervalSince(start) * 1000
+      LaunchPictures.onScreenWait?(
+        "\(screen): \(count) pictures decoded ahead, \(done ? "all ready" : "not all ready") after \(String(format: "%.1f", ms)) ms"
+      )
+      return done
+    }
+  }
+
+  /// Keys decoding for a screen now, so a second ask for the same picture doesn't decode it twice.
+  private var pendingAhead = Set<String>()
+
+  /// board #1573: a screen about to slide in decodes its first screenful the way a launch does
+  /// (`warm`), so it arrives with its pictures instead of filling them in one at a time as it slides.
+  /// The screen names its first pictures as it is made (`entries`, in reading order); they decode here,
+  /// off the main thread, while it builds; it `wait`s on the batch just before its first layout, and
+  /// each loader finds them through `take`. Nothing is decoded on the main thread, nothing is drawn
+  /// smaller and nothing is drawn differently: the same pictures at the same sizes, only in time.
+  public func ahead(_ entries: [Entry], screen: String) -> Batch {
+    let group = DispatchGroup()
+    var started = [Entry]()
+    lock.withLock {
+      for entry in entries where ready[entry.key] == nil && decoders[entry.kind] != nil {
+        if pendingAhead.insert(entry.key).inserted { started.append(entry) }
+      }
+    }
+    for entry in started {
+      guard let decode = lock.withLock({ decoders[entry.kind] }) else { continue }
+      group.enter()
+      queue.addOperation { [weak self] in
+        defer { group.leave() }
+        let image = decode(entry)
+        guard let self else { return }
+        lock.withLock {
+          // Not if a memory warning dropped the batch while it decoded.
+          guard pendingAhead.remove(entry.key) != nil, let image else { return }
+          ready[entry.key] = (image, entry.source)
+        }
+      }
+    }
+    if !started.isEmpty {
+      let keys = started.map(\.key)
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.holdAhead) { [weak self] in
+        self?.lock.withLock {
+          for key in keys { self?.ready.removeValue(forKey: key) }
+        }
+      }
+    }
+    return Batch(screen: screen, count: started.count, group: group)
   }
 
   // MARK: Covers

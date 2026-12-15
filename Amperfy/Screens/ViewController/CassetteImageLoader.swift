@@ -289,6 +289,34 @@ final class CassetteImageLoader {
   /// The kind the loader's pictures are noted under in LaunchPictures.
   nonisolated static let launchKind = "cloud"
 
+  /// board #1573: the picture at `address` for a frame needing `maxPixel`, as one a screen decodes before
+  /// it slides in (LaunchPictures.ahead), from the copy the phone keeps of the address `load` asks first
+  /// (decodeAhead: its URL cache). Nil when it is in memory already.
+  func aheadEntry(for address: String, maxPixel: Int) -> LaunchPictures.Entry? {
+    let rung = Self.rung(forPixels: maxPixel)
+    if let held = rungsInMemory[address], held.contains(where: { $0 >= rung }),
+       cachedImage(for: address, maxPixel: rung) != nil { return nil }
+    guard let url = sources(for: address, rung: rung).first else { return nil }
+    return LaunchPictures.Entry(kind: Self.launchKind, maxPixel: rung, id: address, source: url.absoluteString)
+  }
+
+  /// board #1573: the picture's bytes put on the phone (its URL cache, where `load` and `decodeAhead`
+  /// read first) without decoding it or holding it in memory, for a screen opened later. Nothing when it
+  /// is in memory or on the phone already, offline, or in Low Data Mode.
+  func prefetch(_ address: String, maxPixel: Int) {
+    let rung = Self.rung(forPixels: maxPixel)
+    guard AmperKit.shared.storage.settings.user.isOnlineMode,
+          (rungsInMemory[address] ?? []).allSatisfy({ $0 < rung }),
+          let url = sources(for: address, rung: rung).first else { return }
+    Task.detached(priority: .utility) {
+      var request = URLRequest(url: url)
+      request.timeoutInterval = 12
+      request.allowsConstrainedNetworkAccess = false
+      guard Self.freshCachedData(request) == nil else { return }
+      _ = try? await URLSession.shared.data(for: request)
+    }
+  }
+
   /// A launch picture decoded ahead (LaunchPictures, before the first frame, off the main thread):
   /// from the kept file or the URL cache it was read from last launch. Never the network.
   nonisolated static func decodeAhead(_ entry: LaunchPictures.Entry) -> UIImage? {

@@ -165,7 +165,15 @@ for n in $(seq 1 "$RELAUNCHES"); do
   launch "relaunch$n" 60 -perf.homeSeconds 6
 done
 for s in $SCREENS; do
+  # IOS_SPEED_RECORD=1 keeps a recording of each screen's launch (screen-<name>.mov), for the before and after
+  # pictures a visible change goes to the founder with. Off by default: recording costs the Mac a little.
+  rec=
+  if [ -n "${IOS_SPEED_RECORD:-}" ]; then
+    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUN/screen-$s.mov" >/dev/null 2>&1 &
+    rec=$!
+  fi
   launch "screen-$s" 90 -perf.homeSeconds 3 -perf.screen "$s"
+  if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null; fi
 done
 xcrun simctl terminate "$UDID" $APP_ID >/dev/null 2>&1
 

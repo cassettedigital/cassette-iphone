@@ -246,6 +246,7 @@
         PerfCounters.shared.mainThreadDecode(site)
         PerfLog.shared.log("MAIN-THREAD DECODE \(site)")
       }
+      LaunchPictures.onScreenWait = { line in PerfLog.shared.log("AHEAD \(line)") }
       let p = PerfProbe()
       shared = p
       p.didFinishLaunchingMs = PerfLog.shared.ms()

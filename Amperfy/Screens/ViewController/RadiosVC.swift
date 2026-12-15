@@ -1359,20 +1359,40 @@ final class RadioOnAirCard: UIControl {
     let pixels = CassetteImageLoader.markPixel(side: Self.side)
     // a logo's own transparent corners show the card through them, as on the web, not the word art's fill
     if let cached = CassetteImageLoader.shared.cachedImage(for: src, maxPixel: pixels) {
-      if CassetteImageLoader.isSharp(cached) {
-        mark.image = cached
-        mark.backgroundColor = .clear
-      }
+      if CassetteImageLoader.isSharp(cached) { showMark(cached) }
       return
     }
     markTask = Task { @MainActor [weak self] in
       let loaded = await CassetteImageLoader.shared.load(src, maxPixel: pixels)
-      guard let self, let loaded, CassetteImageLoader.isSharp(loaded.image) else { return }
-      loaded.reveal(in: mark) {
-        self.mark.image = loaded.image
-        self.mark.backgroundColor = .clear
-      }
+      // Not when the logo was put in already, decoded ahead (takeReadyMark).
+      guard !Task.isCancelled, let self, !hasMark, let loaded, CassetteImageLoader.isSharp(loaded.image)
+      else { return }
+      loaded.reveal(in: mark) { self.showMark(loaded.image) }
     }
+  }
+
+  /// The logo is in the mark's square.
+  private var hasMark = false
+
+  private func showMark(_ image: UIImage) {
+    hasMark = true
+    mark.image = image
+    mark.backgroundColor = .clear
+  }
+
+  /// board #1573: the logo, when it was decoded ahead (RadioOnNowBoard.marksAhead) and the card still
+  /// shows its word picture. Called before the page's first layout, so the card slides in with it.
+  func takeReadyMark() {
+    guard !hasMark, let src = station.image, !src.isEmpty,
+          let ready = CassetteImageLoader.shared.cachedImage(
+            for: src,
+            maxPixel: CassetteImageLoader.markPixel(side: Self.side)
+          ),
+          CassetteImageLoader.isSharp(ready)
+    else { return }
+    markTask?.cancel()
+    markTask = nil
+    showMark(ready)
   }
 }
 
@@ -1481,6 +1501,59 @@ final class RadioOnNowBoard: UIView {
     startTurn()
     update()
     onResize?()
+  }
+
+  /// On now's stations: the saved ones, newest saved first, then the live stations that publish what's
+  /// on and have a mark of their own, in today's turn; six at most.
+  static func stations() -> [RadioCatalogStation] {
+    let catalog = RadioCatalog.shared
+    let saved = RadioSaved.shared.slugs
+    let mine = saved.compactMap { catalog.station(slug: $0) }
+    let day = RadioDailyTurn.today()
+    let live = catalog.stations
+      .filter { !saved.contains($0.slug) && $0.hasNowPlaying && $0.isLive && !($0.image ?? "").isEmpty }
+      .map { (turn: RadioDailyTurn.rank(day: day, slug: $0.slug), station: $0) }
+      .sorted { $0.turn < $1.turn }
+      .map(\.station)
+    return Array((mine + live).prefix(6))
+  }
+
+  // MARK: Marks ahead (board #1573)
+
+  /// The cards' marks, decoding from the phone (LaunchPictures.ahead) while the Radio page is built, so
+  /// it slides in with its logos instead of trading each word picture for its logo as it slides.
+  static func marksAhead(_ stations: [RadioCatalogStation]) -> LaunchPictures.Batch {
+    let pixels = CassetteImageLoader.markPixel(side: RadioOnAirCard.side)
+    let entries = stations.compactMap { station -> LaunchPictures.Entry? in
+      guard let src = station.image, !src.isEmpty else { return nil }
+      return CassetteImageLoader.shared.aheadEntry(for: src, maxPixel: pixels)
+    }
+    return LaunchPictures.shared.ahead(entries, screen: "radios")
+  }
+
+  private static var prefetchedMarks = false
+
+  /// Today's On now marks fetched onto the phone (its URL cache) while Home is up, once a launch, so
+  /// the Radio page finds them there and decodes them before it slides in, rather than waiting on the
+  /// network for each as it opens. Bytes only: nothing is decoded or held in memory, and a mark
+  /// already on the phone is not fetched again.
+  static func prefetchMarks() {
+    guard !prefetchedMarks else { return }
+    // Asked again on Home's next appearance while the catalog hasn't arrived yet.
+    let onNow = stations()
+    guard !onNow.isEmpty else { return }
+    prefetchedMarks = true
+    let pixels = CassetteImageLoader.markPixel(side: RadioOnAirCard.side)
+    for station in onNow {
+      guard let src = station.image, !src.isEmpty else { continue }
+      CassetteImageLoader.shared.prefetch(src, maxPixel: pixels)
+    }
+  }
+
+  /// Every card still showing its word picture takes its logo, when it was decoded ahead: called just
+  /// before the page's first layout, so the first frame has them.
+  func takeReadyMarks() {
+    for card in cards.values { card.takeReadyMark() }
   }
 
   /// Ask every card what's on again (pull to refresh, or the page back after a while).
@@ -1658,6 +1731,8 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
   private let board = RadioOnNowBoard()
   private let chips = RadioDialChips()
   private var boardWidth: CGFloat = 0
+  /// On now's logos, decoding off the main thread since the page was made (board #1573).
+  private var firstPictures: LaunchPictures.Batch?
 
   init(account: Account) {
     self.account = account
@@ -1673,6 +1748,8 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    // board #1573: On now's logos start decoding first, while the rest of the page is built.
+    firstPictures = RadioOnNowBoard.marksAhead(RadioOnNowBoard.stations())
     appDelegate.userStatistics.visited(.radios)
     setNavBarTitle(title: sceneTitle ?? "")
 
@@ -1741,6 +1818,17 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
     playingTimer = nil
   }
 
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    // board #1573: the logos decoding since the page was made are waited on (two frames at most) and
+    // put in before its first layout, so On now slides in with them.
+    if let batch = firstPictures {
+      firstPictures = nil
+      batch.wait()
+      board.takeReadyMarks()
+    }
+  }
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     sizeBoard()
@@ -1802,19 +1890,9 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
     updateContentUnavailable()
   }
 
-  /// On now's stations: the saved ones, newest saved first, then the live stations that publish what's
-  /// on and have a mark of their own, in today's turn; six at most.
+  /// On now's stations (RadioOnNowBoard.stations).
   private func onNowStations() -> [RadioCatalogStation] {
-    let catalog = RadioCatalog.shared
-    let saved = RadioSaved.shared.slugs
-    let mine = saved.compactMap { catalog.station(slug: $0) }
-    let day = RadioDailyTurn.today()
-    let live = catalog.stations
-      .filter { !saved.contains($0.slug) && $0.hasNowPlaying && $0.isLive && !($0.image ?? "").isEmpty }
-      .map { (turn: RadioDailyTurn.rank(day: day, slug: $0.slug), station: $0) }
-      .sorted { $0.turn < $1.turn }
-      .map(\.station)
-    return Array((mine + live).prefix(6))
+    RadioOnNowBoard.stations()
   }
 
   /// On now leads the page except while searching.
