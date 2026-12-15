@@ -46,6 +46,8 @@ below.
      with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
      before it (setup-mix) puts the cover on the phone;
    - one that opens Search, whose start page draws a cover for each genre on the phone;
+   - one that opens Radio twenty seconds after Home has read what's on, with every later read failing
+     (`screen-radios-failread`): the cards open on the songs Home heard and keep them;
    - one that leaves Home and comes back five times in a quarter of a minute, with the stand-in answering
      what's on four seconds late (`setup-homevisits`), and, last, the same in Offline Mode (`setup-offline`).
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
@@ -180,3 +182,11 @@ Every check has failed on purpose at least once, and that is how you know it isn
   Every read of what's on now goes through one reader that joins a read already out; Home's read-ahead asks each
   station at most once a minute whatever came of it, never offline or in Offline Mode, and is cancelled when Home
   goes. The check counts the reads over five visits (at most 6) and in Offline Mode (none).
+- 2026-12-15, card #1573, the same read: an On now card could go from a song back to its description. A failed read
+  counted as "the station says nothing", so the card traded the song it opened on for the description; it now keeps
+  what it shows (a station that really says nothing still goes back to its description). A card opens on what the
+  phone already heard only while it is still on: a song heard in the last 45 seconds, or a show that has not said
+  it ended, heard in the last 150. The on-now names Home reads every 30 seconds, when newer, confirm it or rule it
+  out, and never open a card on their own: they carry no end time, so "until 3:00 PM" would arrive after the card
+  had settled. A line that changes on a settled card rises in as the song line does. Radio opened when every read
+  after Home's fails (`screen-radios-failread`) must change no words as it opens.

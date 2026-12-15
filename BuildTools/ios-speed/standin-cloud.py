@@ -5,13 +5,15 @@
 # catalog from a fixture, and any picture with a generated one. Logs every call with its host, so the judge can count
 # calls to the bare cassette.digital (board #1493). Nothing here is anyone's data.
 # The mode file, when the speed check writes one, changes how the radio routes answer for one launch (ios-speed.sh
-# `radio_mode`): "slow" answers what's on four seconds late, like a slow network.
+# `radio_mode`): "slow" answers what's on four seconds late, like a slow network; "fail-after-first <n>" answers the
+# first read of each station, then fails every later one, as a phone that drops off the network would see.
 import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 MODE_FILE = sys.argv[4] if len(sys.argv) > 4 else None
 catalog = open(CATALOG, "rb").read()
 pictures = {}
+answered = set()
 
 
 def mode():
@@ -83,8 +85,14 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/api/radio/on-now":
             return self._send({"stations": [], "fetchedAt": now()})
         if p == "/api/radio/now-playing":
-            if mode()[:1] == ["slow"]:
+            m = mode()
+            if m[:1] == ["slow"]:
                 time.sleep(4)
+            if m[:1] == ["fail-after-first"]:
+                station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
+                if (tuple(m), station) in answered:
+                    return self._send({"error": "stand-in: down"}, code=503)
+                answered.add((tuple(m), station))
             return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
                                "track": {"artist": "An artist", "title": "A song"}})
         if p.startswith("/api/radio/station/"):

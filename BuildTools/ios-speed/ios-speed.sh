@@ -161,7 +161,8 @@ launch setup-signin 300 -perf.homeSeconds 10 -perf.streaming YES -cassette.serve
   -cassette.debug.computerAppears "http://127.0.0.1:$FRONT_PORT|$USER_PW|$USER_PW"
 # Every song recorded as on this phone, as if the computer had sent them (the files themselves are not needed).
 launch setup-own 90 -perf.homeSeconds 10 -perf.ownAll YES
-# open <label> <screen> [args…]: one launch that opens a screen and scrolls it. IOS_SPEED_RECORD=1 keeps a recording
+# open_screen <label> <screen> [args…]: one launch that opens a screen (OPEN_AFTER seconds after Home, 3 unless set)
+# and scrolls it. IOS_SPEED_RECORD=1 keeps a recording
 # of it (<label>.mov), for the before and after pictures a visible change goes to the founder with. Off by default:
 # recording costs the Mac a little.
 open_screen() {
@@ -171,7 +172,7 @@ open_screen() {
     xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUN/$label.mov" >/dev/null 2>&1 &
     rec=$!
   fi
-  launch "$label" 90 -perf.homeSeconds 3 -perf.screen "$screen" "$@"
+  launch "$label" 90 -perf.homeSeconds "${OPEN_AFTER:-3}" -perf.screen "$screen" "$@"
   if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null; fi
 }
 # Albums the first time it opens after the music lands (board #1573): the covers are still on their way from the
@@ -193,6 +194,13 @@ done
 # radio_mode <mode>: how the stand-in cloud answers the radio routes for the next launch (standin-cloud.py); none to
 # go back to answering at once.
 radio_mode() { if [ "$1" = none ]; then rm -f "$H/work/radio-mode"; else echo "$*" > "$H/work/radio-mode"; fi; }
+# Radio opened twenty seconds after Home read what's on, when every later read fails (board #1573): each On now card
+# opens saying the song Home heard and keeps saying it. A failed read says nothing about what's on.
+case " $SCREENS " in *" radios "*)
+  radio_mode fail-after-first "$RANDOM"
+  OPEN_AFTER=20 open_screen screen-radios-failread radios
+  radio_mode none ;;
+esac
 # Home visited five times in a quarter of a minute on a slow network (board #1573): Home reads ahead what's on at the
 # On now stations, and it must ask each at most once however often Home appears, and nothing after Home has gone.
 radio_mode slow

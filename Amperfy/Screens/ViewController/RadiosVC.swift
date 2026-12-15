@@ -639,24 +639,17 @@ final class RadioOnNow {
     return nil
   }
 
-  /// What's on at `slug` in On now's own words ("An artist · A song", else the show), when the route answered
-  /// within `within` seconds: the On now card opens saying it (board #1573). Names only: no cover, no end time.
-  func onAir(for slug: String, within: TimeInterval) -> RadioOnAir? {
-    guard let heardAt, Date().timeIntervalSince(heardAt) < within, let entry = entries[slug] else { return nil }
+  /// What's on at `slug` in an On now card's own words ("An artist · A song", else the show), and when the
+  /// route said it (board #1573). Nil when the route has not answered, or said nothing of the station.
+  func words(for slug: String) -> (now: String, at: Date)? {
+    guard let heardAt, let entry = entries[slug] else { return nil }
     func filled(_ s: String?) -> String? {
       guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
       return s
     }
     let song = [filled(entry.artist), filled(entry.title)].compactMap { $0 }
     guard let now = song.isEmpty ? filled(entry.show) : song.joined(separator: " · ") else { return nil }
-    return RadioOnAir(
-      now: now,
-      until: nil,
-      cover: nil,
-      artist: filled(entry.artist),
-      title: filled(entry.title),
-      show: filled(entry.show)
-    )
+    return (now, heardAt)
   }
 
   func begin() {
@@ -1308,18 +1301,29 @@ final class RadioOnAirCard: UIControl {
   /// The words beside the picture. New words on what's playing fade up into place (the web's
   /// onAirFresh); the station's own description is there from the start.
   func showWords(now: String, meta: String, animated: Bool) {
-    metaLabel.text = meta
-    metaLabel.isHidden = meta.isEmpty
+    let motion = animated && !UIAccessibility.isReduceMotionEnabled
+    if meta != (metaLabel.text ?? "") {
+      metaLabel.text = meta
+      metaLabel.isHidden = meta.isEmpty
+      // board #1573: a line that changes once the card has settled (the show's end time, a new show)
+      // rises in as the song line does, never appearing at once.
+      if motion, !meta.isEmpty { rise(metaLabel) }
+    }
     guard now != shownNow else { return }
     shownNow = now
     nowLabel.text = now
     accessibilityLabel = [station.name, now, meta].filter { !$0.isEmpty }.joined(separator: ", ")
-    guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
-    nowLabel.alpha = 0
-    nowLabel.transform = CGAffineTransform(translationX: 0, y: 3)
+    guard motion else { return }
+    rise(nowLabel)
+  }
+
+  /// A line of words coming in: from nothing, three points low, over 0.7 s.
+  private func rise(_ label: UILabel) {
+    label.alpha = 0
+    label.transform = CGAffineTransform(translationX: 0, y: 3)
     UIView.animate(withDuration: 0.7, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
-      self.nowLabel.alpha = 1
-      self.nowLabel.transform = .identity
+      label.alpha = 1
+      label.transform = .identity
     }
   }
 
@@ -1660,20 +1664,30 @@ final class RadioOnNowBoard: UIView {
 
   // MARK: Reading what's on
 
-  /// How old an answer heard before the page opened may be for a card to open saying it: the station
-  /// page's own window (RadioStationVC.knownFor).
-  static let knownFor: TimeInterval = 150
-  /// How old the on-now route's names may be for the same.
-  static let namesKnownFor: TimeInterval = 60
+  /// How long a song heard before the page opened is taken as still playing: a song runs about three
+  /// minutes, and the route answers the same for 15 seconds.
+  static let songKnownFor: TimeInterval = 45
+  /// How long a show heard with no song is taken as still on, when it hasn't said it has ended: the
+  /// station page's own window (RadioStationVC.knownFor).
+  static let showKnownFor: TimeInterval = 150
 
-  /// What's on at `station` as the phone already heard it: this card's last read (or Home's, ahead), else
-  /// the names Home reads for its Radio row. Nil when nothing recent is known.
-  static func lastAnswer(for station: RadioCatalogStation) -> RadioOnAir? {
-    guard station.hasNowPlaying else { return nil }
-    if let last = RadioOnAir.latest[station.slug], Date().timeIntervalSince(last.at) < knownFor {
-      return last.answer
+  /// What's on at `station` as the phone already heard it, when it is still on (board #1573): the last
+  /// whole answer (the card's own read, or Home's ahead), never one whose show has ended, a song heard more
+  /// than `songKnownFor` ago, or a show more than `showKnownFor`. The names Home reads every 30 seconds for
+  /// its Radio row, when heard since, either confirm it (the same words: it is still on as of then) or say
+  /// it is over. Names alone never open a card: they carry no end time and no picture, which would arrive
+  /// after the card had settled.
+  static func lastAnswer(for station: RadioCatalogStation, now: Date = Date()) -> RadioOnAir? {
+    guard station.hasNowPlaying, let last = RadioOnAir.latest[station.slug] else { return nil }
+    let answer = last.answer
+    var confirmed = last.at
+    if let names = RadioOnNow.shared.words(for: station.slug), names.at > last.at {
+      guard names.now == answer.now else { return nil }
+      confirmed = names.at
     }
-    return RadioOnNow.shared.onAir(for: station.slug, within: namesKnownFor)
+    if let until = answer.until, until <= now { return nil }
+    let isSong = answer.artist != nil || answer.title != nil
+    return now.timeIntervalSince(confirmed) < (isSong ? songKnownFor : showKnownFor) ? answer : nil
   }
 
   /// board #1573: a card whose song the phone already knows opens saying it, settled, instead of opening
@@ -1717,7 +1731,11 @@ final class RadioOnNowBoard: UIView {
       reads[slug] = nil
       switch heard {
       case let .answer(answer): answered(slug, answer)
-      case .silent, .failed: answered(slug, nil)
+      case .silent: answered(slug, nil)
+      case .failed:
+        // A read that failed says nothing about what's on: a card that knows keeps saying it (board #1573).
+        if states[slug]?.answer != nil { return }
+        answered(slug, nil)
       }
     }
   }
