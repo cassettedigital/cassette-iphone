@@ -564,38 +564,25 @@ final class MixHeroView: UIView {
   /// The mix's cover decoding from the phone since the page was made, and the address it is for.
   private var firstArt: FirstArt?
 
-  /// How much longer than every screen's two frames the page waits for its cover's decode, already under
-  /// way, before decoding it here as build 16 did.
-  static let coverWaitMore: TimeInterval = 0.15
-
   /// Puts in the cover decoded ahead: called just before the page is lit and first laid out, so it slides
   /// in with it as it did when the cover was decoded here. The square is never empty as the page slides in
-  /// (it never was): two frames, as every screen waits; then the rest of the decode already under way,
-  /// `coverWaitMore` at most; past that, the cover decoded here on the main thread, as build 16 did. One
-  /// that can't be read is the mood's own art.
+  /// (it never was): the page waits two frames, as every screen does, and a decode not done by then is
+  /// done here on the main thread, as build 16 did every time. One that can't be read is the mood's own art.
   func takeFirstArt() {
     guard var first = firstArt, !first.asked else { return }
     first.asked = true
     firstArt = first
-    if first.batch.wait() || first.batch.wait(upTo: Self.coverWaitMore) {
-      putFirstArt(first.address)
-      return
-    }
-    firstArt = nil
-    if let cover = MixCoverCache.decodeAhead(first.entry) {
-      showMoodArt(cover, key: "made-for-you-cover:\(first.address.absoluteString)")
-    } else if case let .mood(key, hexColor) = mix.kind {
-      showMoodArt(Self.moodArt(key: key, hexColor: hexColor), key: "made-for-you-art:\(key)")
-    }
+    let cover = first.batch.wait() ? MixCoverCache.cached(first.address) : MixCoverCache.decodeAhead(first.entry)
+    putFirstArt(first.address, cover: cover)
   }
 
-  private func putFirstArt(_ address: URL) {
+  private func putFirstArt(_ address: URL, cover: UIImage?) {
     guard firstArt?.address == address else { return }
     firstArt = nil
     // The page's own rung, fetched while this decoded, is in already.
     if moodArtImage != nil { return }
     let page = MixCoverCache.address(for: mix, side: Self.artSide)
-    if let cover = MixCoverCache.cached(address) {
+    if let cover {
       showMoodArt(cover, key: "made-for-you-cover:\(address.absoluteString)")
       // As before, a copy a week old is fetched fresh behind the one shown, for next time.
       if address == page { MixCoverCache.prefetch([address]) {} }

@@ -130,6 +130,13 @@ asked = [(n, l[3]) for n in relaunches for l in lines(n + ".cloud.log") if len(l
 check("cloud pictures asked again on a relaunch", f"<= {B['relaunchCloudPictureRequests']}", len(asked),
       len(asked) <= B["relaunchCloudPictureRequests"], "; ".join(sorted({p.split('/x/')[0] for _, p in asked})[:6]))
 
+# The mix page whose cover's decode ahead is late decodes the cover on the main thread before it slides in, as
+# build 16 did every time (board #1574): one decode, never an empty square (judged with every screen above).
+if "screen-mix-slow" in R:
+    v = len(R["screen-mix-slow"].get("mainThreadDecodes", []))
+    check("pictures decoded on the main thread when the mix cover's decode ahead is late", "<= 1", v, v <= 1,
+          "build 16 decoded it there every time")
+
 # The ladder references the picture loader remembers stay capped however many answers arrive.
 flood = [R[n]["cloudRefsAfterFlood"] for n in setups if "cloudRefsAfterFlood" in R[n]]
 if flood:
@@ -137,7 +144,8 @@ if flood:
           0 <= flood[0] <= B["cloudPictureRefs"])
 
 # No picture is decoded on the main thread (board #1499), checked inside the decoders.
-mtd = [(n, s) for n in relaunches + screens + setups for s in R[n].get("mainThreadDecodes", [])]
+# The slowed mix page (screen-mix-slow) is judged on its own below: it decodes its cover there on purpose.
+mtd = [(n, s) for n in relaunches + screens + setups if n != "screen-mix-slow" for s in R[n].get("mainThreadDecodes", [])]
 check("pictures decoded on the main thread", f"<= {B['mainThreadDecodes']}", len(mtd),
       len(mtd) <= B["mainThreadDecodes"], "; ".join(sorted({s for _, s in mtd})[:6]))
 

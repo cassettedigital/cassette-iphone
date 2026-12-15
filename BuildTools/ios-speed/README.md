@@ -76,6 +76,7 @@ below.
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
 | What's-on reads over Home visits | more than one read per On now station (6 in the test catalog) over five visits on a slow network, or any in Offline Mode | #1573 |
 | Pictures empty as a list slides in | any picture an empty square as the screen slides in that fills a moment later | #1574 |
+| Main-thread decodes on the slowed mix page | more than the one cover build 16 decoded there (`screen-mix-slow`) | #1574 |
 | Cloud pictures asked again on a relaunch | any picture from the cloud (a station logo, a ladder picture, a mix cover) asked again on a relaunch | #1573 |
 | Picture references kept | the loader keeping more than 2,000 ladder references after 5,000 more arrive | #1573 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
@@ -202,10 +203,10 @@ Every check has failed on purpose at least once, and that is how you know it isn
   after Home's fails (`screen-radios-failread`) must change no words as it opens.
 - 2026-12-15, card #1574, the same read: the mix page waited two frames for its cover's decode ahead, and when that
   ran late it slid in with an empty square, lit neutral, then took the cover without a fade and lit again. Build
-  16 decoded the cover on the main thread and was never empty. The page now waits for the decode already under way,
-  0.15 s more at most, and past that decodes it as build 16 did. The probe counts pictures that are an empty square
-  as a screen slides in, with a budget of 0, and opens the mix page with its decode 100 ms slower
-  (`screen-mix-slow`).
+  16 decoded the cover on the main thread and was never empty. A decode not done after the two frames is now done
+  there, as build 16 did. The probe counts pictures that are an empty square as a screen slides in, with a budget of
+  0, and opens the mix page with its decode 100 ms slower (`screen-mix-slow`), where the one main-thread decode is
+  allowed.
 - 2026-12-15, card #1573, the same read: Home's fetch of the On now logos ahead paid off only on the rig. A phone that
   has never opened Radio has only the bundled catalog, with no ladder references, so it fetched the plain addresses
   on www.cassette.digital, which the site serves fresh for no time (max-age=0): the copy could never be read ahead,
