@@ -1344,8 +1344,8 @@ class SearchVC: BasicTableViewController {
   }
 
   /// The GENRES grid: the genres of the music on this phone, biggest first (up to six),
-  /// each lit by one of its records. Counted off the main thread; the covers are picked
-  /// on the main thread, where a cover can be read.
+  /// each lit by one of its records. Counted off the main thread, and each genre's cover
+  /// decoded off it too (`decodeGenreCovers`) before the covers are picked on the main thread.
   private func refreshGenres() {
     Task { @MainActor in
       let summary: [DeviceOwnershipManager.OnPhoneGenre]
@@ -1358,8 +1358,32 @@ class SearchVC: BasicTableViewController {
         self.appDelegate.eventLogger.report(topic: "Search Genres", error: error, isBackground: true)
         return
       }
+      await self.decodeGenreCovers(summary)
       self.applyGenres(summary)
     }
+  }
+
+  /// Each genre's cover, decoded off the main thread into the shared cover cache, so `applyGenres` picks
+  /// the same covers from it and decodes nothing on the main thread as Search opens (it decoded up to six,
+  /// one per genre, while the page slid in). The same pick as `applyGenres`: a genre's first sample
+  /// record with a cover on the phone. The genres decode side by side.
+  private func decodeGenreCovers(_ summary: [DeviceOwnershipManager.OnPhoneGenre]) async {
+    let jobs = summary.map(\.sampleAlbumObjectIDs).map { albumIDs in
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        let context = appDelegate.storage.main.context
+        let setting = appDelegate.storage.settings.accounts.getSetting(account.info).read
+          .artworkDisplayPreference
+        for albumID in albumIDs {
+          guard let albumMO = (try? context.existingObject(with: albumID)) as? AlbumMO else { continue }
+          let album = Album(managedObject: albumMO)
+          if await LibraryEntityImage.coverOffMain(libraryEntity: album, artworkDisplayPreference: setting) != nil {
+            return
+          }
+        }
+      }
+    }
+    for job in jobs { await job.value }
   }
 
   private func applyGenres(_ summary: [DeviceOwnershipManager.OnPhoneGenre]) {

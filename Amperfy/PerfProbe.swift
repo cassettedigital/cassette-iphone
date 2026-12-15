@@ -684,6 +684,7 @@
       case "songs": vc = AppStoryboard.Main.segueToSongs(account: account)
       case "playlists": vc = AppStoryboard.Main.segueToPlaylists(account: account)
       case "radios": vc = AppStoryboard.Main.segueToRadios(account: account)
+      case "search": vc = AppStoryboard.Main.segueToSearch(account: account)
       case "album":
         if let a = lib.getAlbums(for: account).max(by: { $0.songCount < $1.songCount }) {
           vc = AppStoryboard.Main.segueToAlbumDetail(account: account, album: a)

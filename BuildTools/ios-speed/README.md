@@ -41,7 +41,8 @@ below.
    - one launch each that opens Albums, Songs, Artists and Radio and scrolls them;
    - one that opens a mood mix's page with its cover on the phone but not in memory, as after a relaunch
      with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
-     before it (setup-mix) puts the cover on the phone.
+     before it (setup-mix) puts the cover on the phone;
+   - one that opens Search, whose start page draws a cover for each genre on the phone.
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
    `~/Library/Caches/cassette-ios-speed/runs/<time>/`:
    - the probe's log;
@@ -150,3 +151,5 @@ Every check has failed on purpose at least once, and that is how you know it isn
 - 2026-12-15, the mix page joins the default screens (card #1574). It decoded its cover on the main thread when
   the cover was on the phone but not in memory; it now decodes it off the main thread while the page is built and
   puts it in before the page slides in. Without the fix the check fails on it (a main-thread decode).
+- 2026-12-15, Search joins the default screens. Its start page decoded each genre's cover on the main thread
+  as it slid in (5 in the test library); it now decodes them off the main thread before drawing the genres.
