@@ -130,11 +130,14 @@ final class RadioCatalog {
   /// Section titles in display order: Live radio, the moods, the eras.
   private(set) var sectionOrder: [String] = []
   private var refreshedThisLaunch = false
+  /// The copy bundled with the app, never yet the cloud's: its marks have no ladder copies.
+  private(set) var isBundled = false
 
   private init() {
     if let cached = UserDefaults.standard.data(forKey: Self.cacheKey),
        adopt(data: cached) { return }
     _ = adopt(data: Data(Self.bundledJSON.utf8))
+    isBundled = true
   }
 
   static func normalize(_ url: String?) -> String {
@@ -192,6 +195,7 @@ final class RadioCatalog {
     guard let (data, response) = try? await URLSession.shared.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           adopt(data: data) else { return }
+    isBundled = false
     UserDefaults.standard.set(data, forKey: Self.cacheKey)
   }
 
@@ -1621,11 +1625,21 @@ final class RadioOnNowBoard: UIView {
   static func prefetchMarks() {
     guard !prefetchedMarks else { return }
     // Asked again on Home's next appearance while the catalog hasn't arrived yet.
-    let onNow = stations()
-    guard !onNow.isEmpty else { return }
+    guard !stations().isEmpty else { return }
     prefetchedMarks = true
+    guard RadioCatalog.shared.isBundled else { return fetchMarks() }
+    // A phone that has never opened Radio has only the bundled catalog, whose marks have no ladder copies
+    // (only those keep on the phone): the cloud's catalog first, once, as the Radio page would read it.
+    guard AmperKit.shared.storage.settings.user.isOnlineMode else { return }
+    Task { @MainActor in
+      await RadioCatalog.shared.refreshFromCloud()
+      if !RadioCatalog.shared.isBundled { fetchMarks() }
+    }
+  }
+
+  private static func fetchMarks() {
     let pixels = CassetteImageLoader.markPixel(side: RadioOnAirCard.side)
-    for station in onNow {
+    for station in stations() {
       guard let src = station.image, !src.isEmpty else { continue }
       CassetteImageLoader.shared.prefetch(src, maxPixel: pixels)
     }

@@ -40,8 +40,12 @@ final class CassetteImageLoader {
   /// Where each picture in memory was read from (an address, or a kept file), so a launch can note
   /// it and the next one decode it ahead (board #1496). By memory key.
   private var sourceOf = [String: String]()
-  /// The ladder reference the cloud sent beside each plain address, by that address.
+  /// The ladder reference the cloud sent beside each plain address, by that address: `refCap` at most,
+  /// the oldest forgotten first (a picture whose reference is forgotten loads from its plain address).
   private var refs = [String: CassetteImageRef]()
+  /// The addresses in `refs`, oldest first.
+  private var refOrder = [String]()
+  static let refCap = 2000
   /// The rungs of each picture now in memory, so a frame can show a size it already has.
   private var rungsInMemory = [String: Set<Int>]()
 
@@ -104,7 +108,14 @@ final class CassetteImageLoader {
   /// Remembers `ref` as the ladder copy of the picture at `address`.
   func register(_ address: String?, _ ref: CassetteImageRef?) {
     guard let address, !address.isEmpty, let ref, ref.url(rung: Self.rungs[0]) != nil else { return }
-    refs[address] = ref
+    guard refs.updateValue(ref, forKey: address) == nil else { return }
+    refOrder.append(address)
+    // A quarter of the oldest at once, so a long session's answers never grow the list without end.
+    if refOrder.count > Self.refCap {
+      let drop = refOrder.count - Self.refCap * 3 / 4
+      for old in refOrder.prefix(drop) { refs[old] = nil }
+      refOrder.removeFirst(drop)
+    }
   }
 
   /// The plain-address field and the reference field the cloud sends beside it
@@ -301,11 +312,14 @@ final class CassetteImageLoader {
   }
 
   /// board #1573: the picture's bytes put on the phone (its URL cache, where `load` and `decodeAhead`
-  /// read first) without decoding it or holding it in memory, for a screen opened later. Nothing when it
-  /// is in memory or on the phone already, offline, or in Low Data Mode.
+  /// read first) without decoding it or holding it in memory, for a screen opened later. Ladder copies
+  /// only: they keep for 30 days, and a plain address on the website is fresh for no time at all (its
+  /// headers say max-age=0), so a copy of it fetched ahead could never be read ahead. Nothing when it is
+  /// in memory or on the phone already, offline, or in Low Data Mode.
   func prefetch(_ address: String, maxPixel: Int) {
     let rung = Self.rung(forPixels: maxPixel)
     guard AmperKit.shared.storage.settings.user.isOnlineMode,
+          refs[address] != nil,
           (rungsInMemory[address] ?? []).allSatisfy({ $0 < rung }),
           let url = sources(for: address, rung: rung).first else { return }
     Task.detached(priority: .utility) {

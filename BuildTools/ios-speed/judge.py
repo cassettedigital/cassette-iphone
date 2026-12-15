@@ -123,6 +123,19 @@ for n, name, budget in (("setup-homevisits", "what's-on reads over five Home vis
         check(name, f"<= {B[budget]}", v, visited and v <= B[budget],
               "one read per On now station at most" if visited else f"{n}: the visits did not run ({R[n].get('error')})")
 
+# Pictures from the cloud already on the phone are never asked again on a relaunch (board #1573: the On now logos,
+# fetched ahead by Home, which the website serves fresh for no time unless they come from the image ladder).
+PICTURE_PATHS = ("/i/", "/radio-art/", "/playlist-covers/", "/api/covers/")
+asked = [(n, l[3]) for n in relaunches for l in lines(n + ".cloud.log") if len(l) > 3 and l[3].startswith(PICTURE_PATHS)]
+check("cloud pictures asked again on a relaunch", f"<= {B['relaunchCloudPictureRequests']}", len(asked),
+      len(asked) <= B["relaunchCloudPictureRequests"], "; ".join(sorted({p.split('/x/')[0] for _, p in asked})[:6]))
+
+# The ladder references the picture loader remembers stay capped however many answers arrive.
+flood = [R[n]["cloudRefsAfterFlood"] for n in setups if "cloudRefsAfterFlood" in R[n]]
+if flood:
+    check("picture references kept after 5,000 more", f"<= {B['cloudPictureRefs']}", flood[0],
+          0 <= flood[0] <= B["cloudPictureRefs"])
+
 # No picture is decoded on the main thread (board #1499), checked inside the decoders.
 mtd = [(n, s) for n in relaunches + screens + setups for s in R[n].get("mainThreadDecodes", [])]
 check("pictures decoded on the main thread", f"<= {B['mainThreadDecodes']}", len(mtd),

@@ -29,6 +29,9 @@ below.
    - a small front for that server that logs every call;
    - a stand-in cloud that answers the cloud calls the app makes and logs them.
 
+   The stand-in serves the radio catalog with each station's ladder reference and the stations' plain logo
+   addresses fresh for no time (max-age=0), as the cloud and www.cassette.digital do.
+
    **Nothing reaches the real cloud or the real database.** The probe sends every cassette.digital,
    www and media call to the stand-in.
 4. **Setup launches:**
@@ -73,6 +76,8 @@ below.
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
 | What's-on reads over Home visits | more than one read per On now station (6 in the test catalog) over five visits on a slow network, or any in Offline Mode | #1573 |
 | Pictures empty as a list slides in | any picture an empty square as the screen slides in that fills a moment later | #1574 |
+| Cloud pictures asked again on a relaunch | any picture from the cloud (a station logo, a ladder picture, a mix cover) asked again on a relaunch | #1573 |
+| Picture references kept | the loader keeping more than 2,000 ladder references after 5,000 more arrive | #1573 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
 | Pictures decoded off their frame's size | a picture smaller than its frame, or more than one ladder step bigger | #1498 |
@@ -199,3 +204,11 @@ Every check has failed on purpose at least once, and that is how you know it isn
   0.15 s more at most, and past that decodes it as build 16 did. The probe counts pictures that are an empty square
   as a screen slides in, with a budget of 0, and opens the mix page with its decode 100 ms slower
   (`screen-mix-slow`).
+- 2026-12-15, card #1573, the same read: Home's fetch of the On now logos ahead paid off only on the rig. A phone that
+  has never opened Radio has only the bundled catalog, with no ladder references, so it fetched the plain addresses
+  on www.cassette.digital, which the site serves fresh for no time (max-age=0): the copy could never be read ahead,
+  and every launch fetched it again. The rig served those addresses for 30 days and its catalog had no references,
+  so it saw neither. The stand-in now serves both as the cloud does. Home fetches the cloud's catalog first (once,
+  only while the phone has never had it) and fetches only ladder copies (30 days, 6 KB at the card's size). The
+  check counts cloud pictures asked again on a relaunch, and Radio's pop-ins on opening catch a logo not read
+  ahead. The loader's ladder references are capped at 2,000, the oldest quarter forgotten at once.

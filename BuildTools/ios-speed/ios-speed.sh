@@ -207,7 +207,7 @@ esac
 # Home visited five times in a quarter of a minute on a slow network (board #1573): Home reads ahead what's on at the
 # On now stations, and it must ask each at most once however often Home appears, and nothing after Home has gone.
 radio_mode slow
-launch setup-homevisits 60 -perf.homeSeconds 1 -perf.homeVisits 5
+launch setup-homevisits 60 -perf.homeSeconds 1 -perf.homeVisits 5 -perf.refsFlood YES
 radio_mode none
 # The same visits in Offline Mode: nothing at all. Last, because the probe turns Offline Mode on in the phone's settings.
 launch setup-offline 60 -perf.homeSeconds 1 -perf.homeVisits 3 -perf.offlineMode YES

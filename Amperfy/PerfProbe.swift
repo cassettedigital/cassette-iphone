@@ -727,9 +727,26 @@
           try? await Task.sleep(for: .seconds(3))
         }
         result["homeVisits"] = visits
+        floodRefsIfAsked()
         finish()
       }
       return true
+    }
+
+    /// `-perf.refsFlood YES`: five thousand pictures' ladder references, as a long session of Search and
+    /// Radio would send, and how many the loader keeps after them (it keeps a capped number).
+    func floodRefsIfAsked() {
+      guard UserDefaults.standard.bool(forKey: "perf.refsFlood") else { return }
+      for i in 0 ..< 5000 {
+        CassetteImageLoader.shared.register(
+          "https://www.cassette.digital/perf-flood/\(i).png",
+          CassetteImageRef(src: "https://media.cassette.digital/i/{rung}/x/perf-flood-\(i)", w: 600, h: 600, kind: "cover")
+        )
+      }
+      let kept = Mirror(reflecting: CassetteImageLoader.shared).children
+        .first { $0.label == "refs" }.map { ($0.value as? [String: CassetteImageRef])?.count ?? -1 } ?? -1
+      result["cloudRefsAfterFlood"] = kept
+      PerfLog.shared.log("references kept after 5000 more: \(kept)")
     }
 
     func push(_ name: String) {

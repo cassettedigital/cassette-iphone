@@ -7,11 +7,18 @@
 # The mode file, when the speed check writes one, changes how the radio routes answer for one launch (ios-speed.sh
 # `radio_mode`): "slow" answers what's on four seconds late, like a slow network; "fail-after-first <n>" answers the
 # first read of each station, then fails every later one, as a phone that drops off the network would see.
-import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os
+import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os, base64
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 MODE_FILE = sys.argv[4] if len(sys.argv) > 4 else None
-catalog = open(CATALOG, "rb").read()
+# The catalog as the cloud sends it: each station's mark with its ladder reference beside its plain address
+# (apps/cassette/src/lib/radio/picture-refs.ts), which the fixture, a copy of the app's bundled catalog, lacks.
+_catalog = json.load(open(CATALOG))
+for _s in _catalog.get("stations", []):
+    if _s.get("image"):
+        _b64 = base64.urlsafe_b64encode(_s["image"].encode()).decode().rstrip("=")
+        _s["imageRef"] = {"src": f"https://media.cassette.digital/i/{{rung}}/x/{_b64}", "kind": "station"}
+catalog = json.dumps(_catalog).encode()
 pictures = {}
 answered = set()
 
@@ -72,7 +79,10 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self._log()
         p = urllib.parse.urlparse(self.path).path
-        if p.startswith("/i/") or p.startswith("/radio-art/") or p.startswith("/playlist-covers/") \
+        if p.startswith("/radio-art/"):
+            # As www.cassette.digital serves them: fresh for no time, so a phone asks again every time.
+            return self._send(picture(p), kind="image/png", cache="public, max-age=0, must-revalidate")
+        if p.startswith("/i/") or p.startswith("/playlist-covers/") \
                 or p.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "webp"):
             return self._send(picture(p), kind="image/png", cache="public, max-age=2592000, immutable")
         if p.startswith("/api/covers/mix/"):

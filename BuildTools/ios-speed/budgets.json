@@ -13,6 +13,8 @@
     "screenBlankPicturesOnOpen": 0,
     "homeVisitReads": 6,
     "offlineReads": 0,
+    "relaunchCloudPictureRequests": 0,
+    "cloudPictureRefs": 2000,
     "memPeakMB": 120,
     "picturesOffSize": 0
   },
