@@ -395,8 +395,11 @@ final class HomeVC: UICollectionViewController {
     }
     // board #1573: today's On now logos onto the phone a moment after Home settles (once a launch),
     // so the Radio page opens with them rather than fetching each as it slides in.
-    // board #1573: and what's on at them, so each card opens saying it.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+    // board #1573: and what's on at them, so each card opens saying it. Nothing goes once Home has gone.
+    radioAhead?.cancel()
+    radioAhead = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled else { return }
       RadioOnNowBoard.prefetchMarks()
       RadioOnNowBoard.prefetchOnAir()
     }
@@ -404,6 +407,8 @@ final class HomeVC: UICollectionViewController {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    radioAhead?.cancel()
+    radioAhead = nil
     computerCard.homeDisappeared()
     if watchingOnNow {
       watchingOnNow = false
@@ -412,6 +417,8 @@ final class HomeVC: UICollectionViewController {
   }
 
   private var watchingOnNow = false
+  /// The Radio page's logos and songs, read ahead a moment after Home appears (board #1573).
+  private var radioAhead: Task<Void, Never>?
 
   /// cassette (Forgotten Albums): stamp `lastSurfacedOnHomeDate` + write a hot-log
   /// "surfaced" row for the albums currently on the shelf. Only when actually on

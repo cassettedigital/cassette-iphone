@@ -22,7 +22,10 @@
 //  - every cloud call. The probe answers every call to cassette.digital's hosts itself, from the
 //    stand-in cloud on 127.0.0.1 (`-perf.port`), so nothing reaches the real cloud; a call to the
 //    bare cassette.digital is counted (each one costs a person a redirect, board #1493);
-//  - every picture decoded on the main thread (PictureDecodeGuard, inside the decoders).
+//  - every picture decoded on the main thread (PictureDecodeGuard, inside the decoders);
+//  - with `-perf.homeVisits <n>`: leaves Home and comes back n times (a screen pushed over it and taken
+//    off), for the cloud calls Home makes each time it appears; `-perf.offlineMode YES` turns Offline
+//    Mode on first.
 //
 
 #if PERF_PROBE
@@ -247,6 +250,10 @@
         PerfLog.shared.log("MAIN-THREAD DECODE \(site)")
       }
       LaunchPictures.onScreenWait = { line in PerfLog.shared.log("AHEAD \(line)") }
+      if UserDefaults.standard.bool(forKey: "perf.offlineMode") {
+        AmperKit.shared.storage.settings.user.isOfflineMode = true
+        PerfLog.shared.log("Offline Mode on")
+      }
       let p = PerfProbe()
       shared = p
       p.didFinishLaunchingMs = PerfLog.shared.ms()
@@ -481,7 +488,7 @@
           if let name = screenName {
             phase = "push"
             push(name)
-          } else {
+          } else if !homeVisitsIfAsked() {
             finish()
           }
         }
@@ -694,6 +701,30 @@
       try? mgr.recordBatch(entries)
       result["ownedSongs"] = entries.count
       PerfLog.shared.log("ownAll: recorded \(entries.count) songs as owned")
+    }
+
+    /// `-perf.homeVisits <n>` (board #1573): n times, a blank screen pushed over Home and taken off half a
+    /// second later, then three seconds on Home. The first push comes a moment after Home first appears, so
+    /// anything Home queued for a couple of seconds later should not go out while it is gone.
+    func homeVisitsIfAsked() -> Bool {
+      let visits = UserDefaults.standard.integer(forKey: "perf.homeVisits")
+      guard visits > 0, let nav = homeVC()?.navigationController else { return false }
+      phase = "visits"
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(200))
+        for visit in 1 ... visits {
+          let away = UIViewController()
+          away.view.backgroundColor = .systemBackground
+          nav.pushViewController(away, animated: false)
+          try? await Task.sleep(for: .milliseconds(500))
+          nav.popViewController(animated: false)
+          PerfLog.shared.log("back on Home (visit \(visit))")
+          try? await Task.sleep(for: .seconds(3))
+        }
+        result["homeVisits"] = visits
+        finish()
+      }
+      return true
     }
 
     func push(_ name: String) {

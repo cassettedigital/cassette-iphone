@@ -45,7 +45,9 @@ below.
    - one that opens a mood mix's page with its cover on the phone but not in memory, as after a relaunch
      with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
      before it (setup-mix) puts the cover on the phone;
-   - one that opens Search, whose start page draws a cover for each genre on the phone.
+   - one that opens Search, whose start page draws a cover for each genre on the phone;
+   - one that leaves Home and comes back five times in a quarter of a minute, with the stand-in answering
+     what's on four seconds late (`setup-homevisits`), and, last, the same in Offline Mode (`setup-offline`).
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
    `~/Library/Caches/cassette-ios-speed/runs/<time>/`:
    - the probe's log;
@@ -65,6 +67,7 @@ below.
 | Pictures decoded on the main thread | any: the probe counts them inside the decoders (PictureDecodeGuard), on every screen, the mix page's included | #1499, #1574 |
 | Scroll stutter, per list | frames held past their time, in ms per second of scrolling | |
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
+| What's-on reads over Home visits | more than one read per On now station (6 in the test catalog) over five visits on a slow network, or any in Offline Mode | #1573 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
 | Pictures decoded off their frame's size | a picture smaller than its frame, or more than one ladder step bigger | #1498 |
@@ -171,3 +174,9 @@ Every check has failed on purpose at least once, and that is how you know it isn
     as the page slid in. The probe now counts words that change in place while a screen opens, with a
     budget of 0. A card whose song the phone heard in the last minutes (Home reads them, a couple of seconds
     after it settles) opens saying it.
+- 2026-12-15, card #1573, after the navigator's hostile read of the branch: Home's read-ahead of what's on (the
+  On now cards' songs) went out two seconds after every appearance of Home, even once Home had gone, with nothing
+  to stop a second read while one was out, and in Offline Mode. On a slow network five Home visits made 12 reads.
+  Every read of what's on now goes through one reader that joins a read already out; Home's read-ahead asks each
+  station at most once a minute whatever came of it, never offline or in Offline Mode, and is cancelled when Home
+  goes. The check counts the reads over five visits (at most 6) and in Offline Mode (none).

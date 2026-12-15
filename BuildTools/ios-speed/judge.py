@@ -109,6 +109,20 @@ count = max(len(bare), probe_bare)
 check("cloud calls to the bare cassette.digital", f"<= {B['bareHostCalls']}", count, count <= B["bareHostCalls"],
       "; ".join(sorted({p for _, p in bare})[:8]))
 
+# What's on, read ahead by Home (board #1573): at most once per On now station however often Home appears, nothing
+# once Home has gone, and nothing in Offline Mode. Counted at the stand-in, which answers slowly for the visits launch.
+def now_playing_reads(n):
+    return sum(1 for l in lines(n + ".cloud.log") if len(l) > 3 and l[3] == "/api/radio/now-playing")
+
+
+for n, name, budget in (("setup-homevisits", "what's-on reads over five Home visits on a slow network", "homeVisitReads"),
+                        ("setup-offline", "what's-on reads over Home visits in Offline Mode", "offlineReads")):
+    if n in R:
+        v = now_playing_reads(n)
+        visited = "homeVisits" in R[n]
+        check(name, f"<= {B[budget]}", v, visited and v <= B[budget],
+              "one read per On now station at most" if visited else f"{n}: the visits did not run ({R[n].get('error')})")
+
 # No picture is decoded on the main thread (board #1499), checked inside the decoders.
 mtd = [(n, s) for n in relaunches + screens + setups for s in R[n].get("mainThreadDecodes", [])]
 check("pictures decoded on the main thread", f"<= {B['mainThreadDecodes']}", len(mtd),

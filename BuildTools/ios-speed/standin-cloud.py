@@ -1,14 +1,24 @@
-# standin-cloud.py <port> <log> <radio-catalog.json> : the speed check's stand-in for the Cassette cloud.
+# standin-cloud.py <port> <log> <radio-catalog.json> [mode file] : the speed check's stand-in for the Cassette cloud.
 # The probe build sends every call for cassette.digital, www.cassette.digital and media.cassette.digital here
 # (PerfCloudStandIn in Amperfy/PerfProbe.swift), with the host it was meant for in X-Speed-Host, so a speed run never
 # reaches the real cloud. Answers what a signed-in phone asks at launch with fixed, empty-ish answers, the radio
 # catalog from a fixture, and any picture with a generated one. Logs every call with its host, so the judge can count
 # calls to the bare cassette.digital (board #1493). Nothing here is anyone's data.
-import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse
+# The mode file, when the speed check writes one, changes how the radio routes answer for one launch (ios-speed.sh
+# `radio_mode`): "slow" answers what's on four seconds late, like a slow network.
+import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+MODE_FILE = sys.argv[4] if len(sys.argv) > 4 else None
 catalog = open(CATALOG, "rb").read()
 pictures = {}
+
+
+def mode():
+    try:
+        return open(MODE_FILE).read().split() if MODE_FILE else []
+    except OSError:
+        return []
 
 
 def picture(path, side=480):
@@ -73,6 +83,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/api/radio/on-now":
             return self._send({"stations": [], "fetchedAt": now()})
         if p == "/api/radio/now-playing":
+            if mode()[:1] == ["slow"]:
+                time.sleep(4)
             return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
                                "track": {"artist": "An artist", "title": "A song"}})
         if p.startswith("/api/radio/station/"):

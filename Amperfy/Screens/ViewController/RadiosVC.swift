@@ -1071,18 +1071,68 @@ struct RadioOnAir: Equatable, Sendable {
     return CassetteCloud.base + "/api/radio/now-playing?station="
   }
 
+  /// What one read of the route heard.
+  enum Heard: Sendable {
+    case answer(RadioOnAir)
+    /// The station publishes nothing now.
+    case silent
+    /// The read failed (offline, a timeout, an error): it says nothing about what's on.
+    case failed
+  }
+
+  /// The route answers the same thing for 15 seconds (its edge cache): a read sooner learns nothing new.
+  static let sameFor: TimeInterval = 15
+  /// How often Home reads ahead, at most, per station, whatever came of the last read.
+  static let aheadEvery: TimeInterval = 60
+
+  /// When each station was last asked, whatever came of it, and the read still out for each.
+  @MainActor private static var askedAt: [String: Date] = [:]
+  @MainActor private static var reading: [String: Task<Heard, Never>] = [:]
+
+  /// One read of the station's now-playing route, shared (board #1573): a read already out is joined
+  /// rather than sent again, and an answer heard in the last `sameFor` seconds is used as it is.
+  @MainActor
+  static func hear(slug: String) async -> Heard {
+    if let last = latest[slug], Date().timeIntervalSince(last.at) < sameFor { return .answer(last.answer) }
+    if let running = reading[slug] { return await running.value }
+    askedAt[slug] = Date()
+    let task = Task { @MainActor in await fetch(slug: slug) }
+    reading[slug] = task
+    let heard = await task.value
+    reading[slug] = nil
+    return heard
+  }
+
+  /// Home's read-ahead of what's on at a station, so the Radio page opens with each card saying it (board
+  /// #1573): at most once every `aheadEvery` seconds per station whatever came of the last read, never
+  /// while one is out, and never offline or in Offline Mode.
+  @MainActor
+  static func readAhead(slug: String) {
+    guard AmperKit.shared.storage.settings.user.isOnlineMode,
+          AmperKit.shared.networkMonitor.isConnectedToNetwork,
+          reading[slug] == nil else { return }
+    if let asked = askedAt[slug], Date().timeIntervalSince(asked) < aheadEvery { return }
+    Task { @MainActor in _ = await hear(slug: slug) }
+  }
+
   /// One read of the station's now-playing route, the one the website's cards read (cached 15 seconds at
   /// the edge). Nil when the station says nothing or can't be reached.
   @MainActor
   static func read(slug: String) async -> RadioOnAir? {
+    if case let .answer(answer) = await fetch(slug: slug) { return answer }
+    return nil
+  }
+
+  @MainActor
+  private static func fetch(slug: String) async -> Heard {
     let escaped = slug.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? slug
-    guard let url = URL(string: route + escaped) else { return nil }
+    guard let url = URL(string: route + escaped) else { return .failed }
     var request = URLRequest(url: url)
     request.timeoutInterval = 10
     guard let (data, response) = try? await URLSession.shared.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let payload = try? JSONDecoder().decode(Payload.self, from: data)
-    else { return nil }
+    else { return .failed }
     // the pictures' ladder references, so the cover comes at the size of its square
     CassetteImageLoader.shared.registerRefs(inJSON: data)
     func filled(_ s: String?) -> String? {
@@ -1098,7 +1148,11 @@ struct RadioOnAir: Equatable, Sendable {
       precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
       return precise.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp)
     }
-    if now == nil, cover == nil, until == nil { return nil }
+    if now == nil, cover == nil, until == nil {
+      // What was heard before is over.
+      latest[slug] = nil
+      return .silent
+    }
     let answer = RadioOnAir(
       now: now,
       until: until,
@@ -1110,7 +1164,7 @@ struct RadioOnAir: Equatable, Sendable {
       songCover: [payload.match?.coverUrl, payload.track?.coverUrl].lazy.compactMap { filled($0) }.first
     )
     latest[slug] = (answer, Date())
-    return answer
+    return .answer(answer)
   }
 }
 
@@ -1574,13 +1628,10 @@ final class RadioOnNowBoard: UIView {
   }
 
   /// board #1573: what's on at today's On now stations, read while Home is up (a couple of seconds after it
-  /// settles, each time it appears), so the Radio page opens with each card saying it. A station heard from
-  /// in the last minute is not asked again.
+  /// settles), so the Radio page opens with each card saying it. RadioOnAir.readAhead keeps it to one read
+  /// per station a minute, and none offline.
   static func prefetchOnAir() {
-    for station in stations() where station.hasNowPlaying {
-      if let last = RadioOnAir.latest[station.slug], Date().timeIntervalSince(last.at) < 60 { continue }
-      Task { @MainActor in _ = await RadioOnAir.read(slug: station.slug) }
-    }
+    for station in stations() where station.hasNowPlaying { RadioOnAir.readAhead(slug: station.slug) }
   }
 
   /// Every card still showing its word picture takes its logo, when it was decoded ahead: called just
@@ -1661,10 +1712,13 @@ final class RadioOnNowBoard: UIView {
     lastRead = Date()
     reads[slug]?.cancel()
     reads[slug] = Task { @MainActor [weak self] in
-      let answer = await RadioOnAir.read(slug: slug)
+      let heard = await RadioOnAir.hear(slug: slug)
       guard let self, !Task.isCancelled else { return }
       reads[slug] = nil
-      answered(slug, answer)
+      switch heard {
+      case let .answer(answer): answered(slug, answer)
+      case .silent, .failed: answered(slug, nil)
+      }
     }
   }
 

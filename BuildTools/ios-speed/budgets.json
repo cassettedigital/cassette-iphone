@@ -10,6 +10,8 @@
     "scrollHitchMsPerS": 5,
     "screenLatePicturesOnOpen": 1,
     "screenLateWordsOnOpen": 0,
+    "homeVisitReads": 6,
+    "offlineReads": 0,
     "memPeakMB": 120,
     "picturesOffSize": 0
   },

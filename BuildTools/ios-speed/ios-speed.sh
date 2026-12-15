@@ -76,7 +76,9 @@ ND_ADDRESS=127.0.0.1 ND_PORT=$ND_PORT ND_DATAFOLDER=$H/nd/data ND_MUSICFOLDER=$H
 echo $! > "$H/work/nd.pid"
 python3 -I "$HERE/hub-front.py" $FRONT_PORT $ND_PORT "$RUN/hub-calls.log" > "$H/work/front.log" 2>&1 &
 echo $! > "$H/work/front.pid"
-python3 -I "$HERE/standin-cloud.py" $CLOUD_PORT "$RUN/cloud-calls.log" "$HERE/fixtures/radio-catalog.json" > "$H/work/cloud.log" 2>&1 &
+rm -f "$H/work/radio-mode"
+python3 -I "$HERE/standin-cloud.py" $CLOUD_PORT "$RUN/cloud-calls.log" "$HERE/fixtures/radio-catalog.json" \
+  "$H/work/radio-mode" > "$H/work/cloud.log" 2>&1 &
 echo $! > "$H/work/cloud.pid"
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$ND_PORT/ping" && break; sleep 1; done
 touch "$RUN/hub-calls.log" "$RUN/cloud-calls.log"
@@ -188,6 +190,16 @@ case " $SCREENS " in *" mix "*) launch setup-mix 60 -perf.homeSeconds 3 -perf.sc
 for s in $SCREENS; do
   open_screen "screen-$s" "$s"
 done
+# radio_mode <mode>: how the stand-in cloud answers the radio routes for the next launch (standin-cloud.py); none to
+# go back to answering at once.
+radio_mode() { if [ "$1" = none ]; then rm -f "$H/work/radio-mode"; else echo "$*" > "$H/work/radio-mode"; fi; }
+# Home visited five times in a quarter of a minute on a slow network (board #1573): Home reads ahead what's on at the
+# On now stations, and it must ask each at most once however often Home appears, and nothing after Home has gone.
+radio_mode slow
+launch setup-homevisits 60 -perf.homeSeconds 1 -perf.homeVisits 5
+radio_mode none
+# The same visits in Offline Mode: nothing at all. Last, because the probe turns Offline Mode on in the phone's settings.
+launch setup-offline 60 -perf.homeSeconds 1 -perf.homeVisits 3 -perf.offlineMode YES
 xcrun simctl terminate "$UDID" $APP_ID >/dev/null 2>&1
 
 python3 -I "$HERE/judge.py" "$RUN" "$HERE/budgets.json"
