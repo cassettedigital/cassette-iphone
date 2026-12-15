@@ -462,6 +462,20 @@
       for (k, v) in seenWords where v.1 && !nowVisible.contains(k) { seenWords[k] = (v.0, false) }
     }
 
+    /// How many On now cards on screen still show their station's description instead of what's on; nil when
+    /// the screen has none (board #1573: in the speed check every station says what's on).
+    func radioCardsOnDescription(in root: UIView, window: UIWindow) -> Int? {
+      var cards: [RadioOnAirCard] = []
+      find(RadioOnAirCard.self, in: root, into: &cards)
+      let wb = window.bounds
+      let shown = cards.filter { $0.window != nil && $0.convert($0.bounds, to: window).intersects(wb) }
+      guard !shown.isEmpty else { return nil }
+      return shown.filter { card in
+        let now = Mirror(reflecting: card).children.first { $0.label == "nowLabel" }?.value as? UILabel
+        return now?.text == card.station.description
+      }.count
+    }
+
     /// "nowLabel" or "metaLabel" when the label is that line of an On now card.
     func radioCardLine(_ label: UILabel) -> String? {
       var v = label.superview
@@ -565,6 +579,10 @@
         result["screenRadioLinesDetail"] = Array(radioLinesDetail.prefix(12))
         result["screenLateWordsDetail"] = Array(lateWordsDetail.prefix(12))
         result["screenListHeight"] = Int(sv.contentSize.height)
+        if let onDescription = radioCardsOnDescription(in: vc.view, window: window) {
+          result["screenRadioCardsOnDescription"] = onDescription
+          PerfLog.shared.log("On now cards on their description once settled: \(onDescription)")
+        }
         PerfLog.shared.log(
           "settled: late pictures after push \(lateSwaps), words changed \(lateWords); list content \(Int(sv.contentSize.height))pt"
         )

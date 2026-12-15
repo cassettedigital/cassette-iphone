@@ -10,7 +10,9 @@
 # "catalog-fail-first <n>" fails the first read of the radio catalog and answers every later one; "cards <first>
 # [names] [until] <n>" answers the first read of each station with <first> (fails, show: a show alone, song: "First
 # song") and every later one with "Second song" (with the show's end an hour away if until), and with names the
-# on-now route names "Second song" at every station: the On now cards' own launches (board #1573).
+# on-now route names "Second song" at every station: the On now cards' own launches (board #1573). In those two modes
+# every read after a station's first (Radio's own) answers half a second late, as a phone's network does: answered at
+# once, a card's change lands before Radio's first frame and no check can see it.
 import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os, base64
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -120,6 +122,7 @@ class H(http.server.BaseHTTPRequestHandler):
                         return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"}})
                     return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
                                        "track": {"artist": "An artist", "title": "First song"}})
+                time.sleep(0.5)
                 show = {"name": "A show", "host": "A host"}
                 if "until" in m:
                     show["until"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
@@ -128,6 +131,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if m[:1] == ["fail-after-first"]:
                 station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
                 if (tuple(m), station) in answered:
+                    time.sleep(0.5)
                     return self._send({"error": "stand-in: down"}, code=503)
                 answered.add((tuple(m), station))
             return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},

@@ -184,6 +184,12 @@ for n in screens:
               v <= B["screenLateWordsOnOpen"], "; ".join(r.get("screenLateWordsDetail", [])[:4]))
     # On now's cards (board #1573): no line changes without motion, and no card trades what it said for another answer
     # or back for its description, on any Radio launch.
+    # Every station in the speed check says what's on, so once Radio settles no On now card shows its description: a
+    # card that opened on what the phone heard and lost it to a failed read would (board #1573).
+    if "screenRadioCardsOnDescription" in r and n.startswith("screen-radios"):
+        v = r["screenRadioCardsOnDescription"]
+        check(f"On now cards on their description once {n[7:]} settles", f"<= {B['radioCardsOnDescription']}", v,
+              v <= B["radioCardsOnDescription"])
     if "screenRadioLinesTakenBack" in r and n.startswith("screen-radios"):
         v = r["screenRadioLinesTakenBack"]
         check(f"On now lines taken back or changed without motion on {n[7:]}", f"<= {B['radioLinesTakenBack']}", v,

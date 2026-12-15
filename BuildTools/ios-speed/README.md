@@ -83,6 +83,7 @@ below.
 | Main-thread decodes on the slowed mix page | more than the one cover build 16 decoded there (`screen-mix-slow`) | #1574 |
 | Cloud pictures asked again on a relaunch | any picture from the cloud (a station logo, a ladder picture, a mix cover) asked again on a relaunch | #1573 |
 | Picture references kept | the loader keeping more than 2,000 ladder references after 5,000 more arrive | #1573 |
+| On now cards on their description once Radio settles | any On now card still showing its station's description when every station in the test says what's on | #1573 |
 | On now lines taken back or changed without motion | any On now card line that changes without its rise, or trades what the card said for another answer or back for the station's description, on any Radio launch | #1573 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
@@ -209,7 +210,11 @@ Every check has failed on purpose at least once, and that is how you know it isn
   of the other rules on build 16's code, and are judged by a check on the On now cards alone (a line that changes
   without motion, or trades what a card said for another answer or its description), since their cards reveal
   what's on as today: a song heard 53 seconds before Radio opens (`screen-radios-songended`), a show heard before
-  newer names say a song (`-namesnewer`), and names alone with the end time in the next read (`-namesonly`).
+  newer names say a song (`-namesnewer`), and names alone with the end time in the next read (`-namesonly`). In
+  these launches and the failed-read one the stand-in answers Radio's own reads half a second late, as a phone's
+  network does: answered at once, a card's change landed before Radio's first frame, and with the cards fix taken
+  out the failed-read launch passed. A last check needs no timing at all: once Radio settles, no On now card may
+  still show its description.
 - 2026-12-15, card #1574, the same read: the mix page waited two frames for its cover's decode ahead, and when that
   ran late it slid in with an empty square, lit neutral, then took the cover without a fade and lit again. Build
   16 decoded the cover on the main thread and was never empty. A decode not done after the two frames is now done
