@@ -98,7 +98,10 @@ Every check has failed on purpose at least once, and that is how you know it isn
 ## Changing it
 
 - **A budget:** only with the founder's yes, and a line here saying why.
-- **A new screen:** add its name to `IOS_SPEED_SCREENS` and teach `PerfProbe.push` to open it.
+- **A new screen:** add its name to `IOS_SPEED_SCREENS` and teach `PerfProbe.push` to open it. `PerfProbe.push`
+  also opens `album` (the biggest record), `artist` (the artist with the most records) and `playlists`, which
+  are not in the default list; name them in `IOS_SPEED_SCREENS` to measure them. `carplay` builds CarPlay's
+  first page of Albums on the phone, as a car would ask for it, and times it.
 - **The probe:** it is in the app, under `PERF_PROBE` only. Anything it needs from the app goes behind
   `#if DEBUG || PERF_PROBE`.
 - **Settings:**

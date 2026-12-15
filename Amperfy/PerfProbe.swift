@@ -676,6 +676,27 @@
       }
       let account = ad.storage.main.library.getAccount(info: info)
       let lib = ad.storage.main.library
+      if name == "carplay" {
+        // board #1574: CarPlay's first draw of its Albums list, built on the phone as a car would ask for
+        // it (no car needed, nothing pushed): one page of rows, timed, each cover drawn the way the car's
+        // list draws it. A cover decoded on the main thread counts as on any screen. Not in the default
+        // screens: a measurement, named in IOS_SPEED_SCREENS.
+        let car = CarPlaySceneDelegate()
+        car.activeAccountInfo = info
+        car.activeAccount = account
+        let albums = lib.getAlbums(for: account).sorted { $0.name < $1.name }.prefix(24)
+        let decodes = PerfCounters.shared.mainThreadDecodes.count
+        let start = CACurrentMediaTime()
+        for album in albums { _ = car.createDetailTemplate(for: album, onlyCached: false) }
+        let ms = (CACurrentMediaTime() - start) * 1000
+        let decoded = PerfCounters.shared.mainThreadDecodes.count - decodes
+        PerfLog.shared.log("CARPLAY albums: \(albums.count) rows in \(String(format: "%.1f", ms)) ms, \(decoded) covers decoded on the main thread")
+        result["carplayAlbumsRows"] = albums.count
+        result["carplayAlbumsMs"] = Int(ms.rounded())
+        result["carplayAlbumsMainThreadDecodes"] = decoded
+        finish()
+        return
+      }
       var vc: UIViewController?
       switch name {
       case "albums":
