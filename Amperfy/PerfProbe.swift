@@ -28,7 +28,10 @@
 //    Mode on once Home is up, as the app icon's quick action did (Cassette clears it at launch);
 //  - with `-perf.freshCatalog YES`: starts without the cloud's radio catalog, as a phone that never had it;
 //  - with `-perf.slowAhead <seconds>`: the mix page's cover decodes ahead that much slower;
-//  - with `-perf.refsFlood YES`: 5,000 more pictures' ladder references, and how many the loader keeps.
+//  - with `-perf.refsFlood YES`: 5,000 more pictures' ladder references, how many the loader keeps, and how many
+//    of the radio catalog's station marks it forgot.
+//  - with `-perf.radioAway <seconds>` (Radio): once it settles, away that long and back, and what its On now cards
+//    say once back.
 //
 
 #if PERF_PROBE
@@ -303,6 +306,10 @@
     var radioLinesTakenBack = 0
     var radioLinesDetail = [String]()
     lazy var radioDescriptions = Set(RadioCatalog.shared.stations.map(\.description))
+    /// Back on Radio after `-perf.radioAway`: On now lines that changed without motion (board #1573).
+    var radioBackUnanimated = 0
+    var radioBackDetail = [String]()
+    var backAt: CFTimeInterval = 0
     var phase = "launch"
     var screenName: String? { UserDefaults.standard.string(forKey: "perf.screen") }
     var pushed: UIViewController?
@@ -448,6 +455,16 @@
           PerfLog.shared.log("\(label) words changed while visible: \(what)")
           if let line = radioCardLine(l) {
             let moving = !(l.layer.animationKeys() ?? []).isEmpty
+            if phase == "back" {
+              // back after a while, a card may go back to its description; it does so with motion
+              if !moving {
+                radioBackUnanimated += 1
+                radioBackDetail.append("\(line): \(what)")
+                PerfLog.shared.log("\(label) back: On now \(line) changed without motion: \(what)")
+              }
+              seenWords[id] = (words, true)
+              continue
+            }
             let tookBack = line == "nowLabel" && !prev.0.isEmpty && !radioDescriptions.contains(prev.0)
             if !moving || tookBack {
               radioLinesTakenBack += 1
@@ -473,6 +490,41 @@
       return shown.filter { card in
         let now = Mirror(reflecting: card).children.first { $0.label == "nowLabel" }?.value as? UILabel
         return now?.text == card.station.description
+      }.count
+    }
+
+    /// On now cards on screen, with their song line and meta line.
+    func radioCards(in root: UIView, window: UIWindow) -> [(card: RadioOnAirCard, now: UILabel?, meta: UILabel?)] {
+      var cards: [RadioOnAirCard] = []
+      find(RadioOnAirCard.self, in: root, into: &cards)
+      let wb = window.bounds
+      return cards.filter { $0.window != nil && $0.convert($0.bounds, to: window).intersects(wb) }.map { card in
+        let kids = Mirror(reflecting: card).children
+        return (card, kids.first { $0.label == "nowLabel" }?.value as? UILabel,
+                kids.first { $0.label == "metaLabel" }?.value as? UILabel)
+      }
+    }
+
+    /// On now cards whose meta line is empty but still in the stack, where its spacing lifts the words above it
+    /// (board #1573: a station whose network is its own name, KEXP); nil when the screen has no cards. The first
+    /// card's song line's top, in the card, goes to the log.
+    func radioEmptyMetaShown(in root: UIView, window: UIWindow) -> (shown: Int, noMeta: Int)? {
+      let cards = radioCards(in: root, window: window)
+      guard !cards.isEmpty else { return nil }
+      if let first = cards.first, let now = first.now {
+        let top = first.card.convert(now.bounds, from: now).minY
+        PerfLog.shared.log("first On now card: song line top \(String(format: "%.1f", top))pt, meta line hidden \(first.meta?.isHidden ?? true)")
+      }
+      let noMeta = cards.filter { ($0.meta?.text ?? "").isEmpty }
+      return (noMeta.filter { !($0.meta?.isHidden ?? true) }.count, noMeta.count)
+    }
+
+    /// On now cards still saying what Home heard, a song past its window or a show past its end (board #1573):
+    /// in the speed check's away launch every read after Home's fails, so a card that still says anything but its
+    /// description, or an end time, says it from before.
+    func radioCardsStale(in root: UIView, window: UIWindow) -> Int {
+      radioCards(in: root, window: window).filter { card in
+        (card.now?.text ?? "") != card.card.station.description || (card.meta?.text ?? "").contains("until")
       }.count
     }
 
@@ -557,7 +609,7 @@
         PerfLog.shared.log("\(type(of: vc)) appeared \(appearedMs!)ms after push")
       }
       trackPictures(root: vc.view, window: window, label: screenName ?? "screen")
-      if phase == "push" { trackWords(root: vc.view, window: window, label: screenName ?? "screen") }
+      if phase == "push" || phase == "back" { trackWords(root: vc.view, window: window, label: screenName ?? "screen") }
 
       if phase == "push", appearedMs != nil, now - pushAt > 4.0 {
         var svs: [UIScrollView] = []
@@ -583,10 +635,46 @@
           result["screenRadioCardsOnDescription"] = onDescription
           PerfLog.shared.log("On now cards on their description once settled: \(onDescription)")
         }
+        if let emptyMeta = radioEmptyMetaShown(in: vc.view, window: window) {
+          result["screenRadioEmptyMetaShown"] = emptyMeta.shown
+          result["screenRadioCardsNoMeta"] = emptyMeta.noMeta
+          PerfLog.shared.log("On now cards with no meta line \(emptyMeta.noMeta), of them still in the stack \(emptyMeta.shown)")
+        }
         PerfLog.shared.log(
           "settled: late pictures after push \(lateSwaps), words changed \(lateWords); list content \(Int(sv.contentSize.height))pt"
         )
         logSizes()
+        lateSwaps = 0
+        let away = UserDefaults.standard.double(forKey: "perf.radioAway")
+        if away > 0, let nav = vc.navigationController {
+          // board #1573: away from Radio a while and back, as a person does mid-session; the cards ask again.
+          phase = "away"
+          let other = UIViewController()
+          other.view.backgroundColor = .systemBackground
+          nav.pushViewController(other, animated: false)
+          PerfLog.shared.log("away from Radio for \(Int(away))s")
+          Task { @MainActor in
+            try? await Task.sleep(for: .seconds(away))
+            nav.popViewController(animated: false)
+            PerfLog.shared.log("back on Radio")
+            self.seenWords = [:]
+            self.backAt = CACurrentMediaTime()
+            self.phase = "back"
+          }
+          return
+        }
+        phase = "scroll"
+        scrollState = 1
+        scrollStart = now
+        return
+      }
+
+      if phase == "back", now - backAt > 5.0 {
+        let stale = radioCardsStale(in: vc.view, window: window)
+        result["screenRadioStaleAfterBack"] = stale
+        result["screenRadioBackUnanimated"] = radioBackUnanimated
+        result["screenRadioBackDetail"] = Array(radioBackDetail.prefix(12))
+        PerfLog.shared.log("back: On now cards still on what Home heard \(stale), lines changed without motion \(radioBackUnanimated)")
         lateSwaps = 0
         phase = "scroll"
         scrollState = 1
@@ -814,6 +902,14 @@
         .first { $0.label == "refs" }.map { ($0.value as? [String: CassetteImageRef])?.count ?? -1 } ?? -1
       result["cloudRefsAfterFlood"] = kept
       PerfLog.shared.log("references kept after 5000 more: \(kept)")
+      // board #1573: the catalog's station marks keep their ladder copies however many more come in (the bundled
+      // catalog has none, so all count as forgotten)
+      let refs = Mirror(reflecting: CassetteImageLoader.shared).children
+        .first { $0.label == "refs" }?.value as? [String: CassetteImageRef] ?? [:]
+      let marks = Set(RadioCatalog.shared.stations.compactMap(\.image).filter { !$0.isEmpty })
+      let lost = RadioCatalog.shared.isBundled ? marks.count : marks.filter { refs[$0] == nil }.count
+      result["catalogMarksLostAfterFlood"] = lost
+      PerfLog.shared.log("catalog marks forgotten after 5000 more: \(lost) of \(marks.count)")
     }
 
     func push(_ name: String) {

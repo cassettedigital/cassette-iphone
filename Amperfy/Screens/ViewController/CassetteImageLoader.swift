@@ -46,6 +46,10 @@ final class CassetteImageLoader {
   /// The addresses in `refs`, oldest first.
   private var refOrder = [String]()
   static let refCap = 2000
+  /// Addresses never forgotten for the cap: the radio catalog's station marks. The catalog is read once a
+  /// launch, so a mark forgotten in a long session would load from its plain address (fresh for no time) on
+  /// every card and Home tile until the next launch, and the marks fetched ahead would be the wrong copies.
+  private var kept = Set<String>()
   /// The rungs of each picture now in memory, so a frame can show a size it already has.
   private var rungsInMemory = [String: Set<Int>]()
 
@@ -105,17 +109,27 @@ final class CassetteImageLoader {
 
   // MARK: References
 
-  /// Remembers `ref` as the ladder copy of the picture at `address`.
-  func register(_ address: String?, _ ref: CassetteImageRef?) {
+  /// Remembers `ref` as the ladder copy of the picture at `address`; with `keep`, for the whole launch.
+  func register(_ address: String?, _ ref: CassetteImageRef?, keep: Bool = false) {
     guard let address, !address.isEmpty, let ref, ref.url(rung: Self.rungs[0]) != nil else { return }
+    if keep { kept.insert(address) }
     guard refs.updateValue(ref, forKey: address) == nil else { return }
     refOrder.append(address)
-    // A quarter of the oldest at once, so a long session's answers never grow the list without end.
-    if refOrder.count > Self.refCap {
-      let drop = refOrder.count - Self.refCap * 3 / 4
-      for old in refOrder.prefix(drop) { refs[old] = nil }
-      refOrder.removeFirst(drop)
+    // A quarter of the oldest at once, so a long session's answers never grow the list without end; the
+    // kept ones stay where they are.
+    guard refOrder.count > Self.refCap else { return }
+    var drop = refOrder.count - Self.refCap * 3 / 4
+    var left = [String]()
+    left.reserveCapacity(Self.refCap)
+    for old in refOrder {
+      if drop > 0, !kept.contains(old) {
+        refs[old] = nil
+        drop -= 1
+      } else {
+        left.append(old)
+      }
     }
+    refOrder = left
   }
 
   /// The plain-address field and the reference field the cloud sends beside it
@@ -125,7 +139,7 @@ final class CassetteImageLoader {
   /// Remembers every reference in a cloud answer, at any depth. Radio answers carry their
   /// pictures in many places; reading them here keeps every screen that shows one on the
   /// ladder without each one decoding the reference itself.
-  func registerRefs(inJSON data: Data) {
+  func registerRefs(inJSON data: Data, keep: Bool = false) {
     guard let root = try? JSONSerialization.jsonObject(with: data) else { return }
     var pending: [Any] = [root]
     while let node = pending.popLast() {
@@ -139,7 +153,7 @@ final class CassetteImageLoader {
           else { continue }
           register(address, CassetteImageRef(
             src: src, w: raw["w"] as? Int, h: raw["h"] as? Int, kind: raw["kind"] as? String
-          ))
+          ), keep: keep)
         }
         pending.append(contentsOf: object.values)
       }

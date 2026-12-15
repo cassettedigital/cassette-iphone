@@ -172,7 +172,7 @@ open_screen() {
     xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUN/$label.mov" >/dev/null 2>&1 &
     rec=$!
   fi
-  launch "$label" 90 -perf.homeSeconds "${OPEN_AFTER:-3}" -perf.screen "$screen" "$@"
+  launch "$label" "${OPEN_SECS:-90}" -perf.homeSeconds "${OPEN_AFTER:-3}" -perf.screen "$screen" "$@"
   if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null; fi
 }
 # Albums the first time it opens after the music lands (board #1573): the covers are still on their way from the
@@ -216,6 +216,19 @@ case " $SCREENS " in *" mix "*) open_screen screen-mix-slow mix -perf.slowAhead 
 case " $SCREENS " in *" radios "*)
   radio_mode fail-after-first "$RANDOM"
   OPEN_AFTER=20 open_screen screen-radios-failread radios
+  radio_mode none ;;
+esac
+# More On now cards (board #1573):
+#  - stale: Radio opened on what Home heard, then away for a minute and back, when every later read fails. A song
+#    past its window, or a show past its end, goes back to the station's description, with motion.
+#  - samename: every station's network named as the station is, as KEXP's is. A card with no network line keeps its
+#    words where they sit on any card (the catalog is read fresh so Home's read of it brings the names). The phone
+#    keeps that catalog: the next launch, setup-radiocatalog, starts without it.
+case " $SCREENS " in *" radios "*)
+  radio_mode stale "$RANDOM"
+  OPEN_AFTER=8 OPEN_SECS=150 open_screen screen-radios-stale radios -perf.radioAway 62
+  radio_mode samename "$RANDOM"
+  OPEN_AFTER=8 open_screen screen-radios-samename radios -perf.freshCatalog YES
   radio_mode none ;;
 esac
 # A phone that has never had the cloud's radio catalog, whose first read of it (Home's, two seconds in) fails: Radio,

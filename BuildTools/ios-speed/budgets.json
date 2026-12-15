@@ -13,10 +13,13 @@
     "screenBlankPicturesOnOpen": 0,
     "radioLinesTakenBack": 0,
     "radioCardsOnDescription": 0,
+    "radioEmptyMetaShown": 0,
+    "radioStaleAfterBack": 0,
     "homeVisitReads": 6,
     "offlineReads": 0,
     "relaunchCloudPictureRequests": 0,
     "cloudPictureRefs": 2000,
+    "catalogMarksLost": 0,
     "memPeakMB": 120,
     "picturesOffSize": 0
   },

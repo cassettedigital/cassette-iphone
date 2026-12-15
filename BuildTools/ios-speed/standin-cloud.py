@@ -12,7 +12,10 @@
 # song") and every later one with "Second song" (with the show's end an hour away if until), and with names the
 # on-now route names "Second song" at every station: the On now cards' own launches (board #1573). In those two modes
 # every read after a station's first (Radio's own) answers half a second late, as a phone's network does: answered at
-# once, a card's change lands before Radio's first frame and no check can see it.
+# once, a card's change lands before Radio's first frame and no check can see it. "samename <n>" sends the catalog
+# with every station's network named as the station is (KEXP's own case: no network line on its card). "stale <n>"
+# answers the first read of each station with a song, or every other station a show ending thirty seconds later, and
+# fails every later read half a second late: a card left saying either once its window or its show is over.
 import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os, base64
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -25,6 +28,9 @@ for _s in _catalog.get("stations", []):
         _b64 = base64.urlsafe_b64encode(_s["image"].encode()).decode().rstrip("=")
         _s["imageRef"] = {"src": f"https://media.cassette.digital/i/{{rung}}/x/{_b64}", "kind": "station"}
 catalog = json.dumps(_catalog).encode()
+catalog_samename = json.dumps(dict(_catalog, stations=[
+    dict(s, sourceLabel=s.get("name", "")) for s in _catalog.get("stations", [])
+])).encode()
 pictures = {}
 answered = set()
 
@@ -101,7 +107,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if m[:1] == ["catalog-fail-first"] and (tuple(m), "catalog") not in answered:
                 answered.add((tuple(m), "catalog"))
                 return self._send({"error": "stand-in: down"}, code=503)
-            return self._send(catalog, cache="public, max-age=300")
+            return self._send(catalog_samename if m[:1] == ["samename"] else catalog, cache="public, max-age=300")
         if p == "/api/radio/on-now" and mode()[:1] == ["cards"] and "names" in mode():
             names = {st["slug"]: {"artist": "An artist", "title": "Second song"}
                      for st in _catalog.get("stations", []) if st.get("slug")}
@@ -128,6 +134,17 @@ class H(http.server.BaseHTTPRequestHandler):
                     show["until"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
                 return self._send({"fetchedAt": now(), "show": show,
                                    "track": {"artist": "An artist", "title": "Second song"}})
+            if m[:1] == ["stale"]:
+                station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
+                if (tuple(m), station) in answered:
+                    time.sleep(0.5)
+                    return self._send({"error": "stand-in: down"}, code=503)
+                answered.add((tuple(m), station))
+                if sum(1 for k in answered if k[0] == tuple(m)) % 2 == 0:
+                    ends = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 30))
+                    return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host", "until": ends}})
+                return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
+                                   "track": {"artist": "An artist", "title": "A song"}})
             if m[:1] == ["fail-after-first"]:
                 station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
                 if (tuple(m), station) in answered:

@@ -149,6 +149,11 @@ flood = [R[n]["cloudRefsAfterFlood"] for n in setups if "cloudRefsAfterFlood" in
 if flood:
     check("picture references kept after 5,000 more", f"<= {B['cloudPictureRefs']}", flood[0],
           0 <= flood[0] <= B["cloudPictureRefs"])
+    # The radio catalog's station marks keep their ladder copies through it (board #1573): the catalog is read once a
+    # launch, so a mark forgotten loads from its plain address, fresh for no time, until the next.
+    lost = [R[n].get("catalogMarksLostAfterFlood") for n in setups if "cloudRefsAfterFlood" in R[n]][0]
+    check("station logos' ladder copies forgotten after 5,000 more", f"<= {B['catalogMarksLost']}",
+          "not measured" if lost is None else lost, lost is not None and lost <= B["catalogMarksLost"])
 
 # No picture is decoded on the main thread (board #1499), checked inside the decoders.
 # The slowed mix page (screen-mix-slow) is judged on its own below: it decodes its cover there on purpose.
@@ -190,6 +195,24 @@ for n in screens:
         v = r["screenRadioCardsOnDescription"]
         check(f"On now cards on their description once {n[7:]} settles", f"<= {B['radioCardsOnDescription']}", v,
               v <= B["radioCardsOnDescription"])
+    # A card with no network line (a station whose network is its own name, KEXP) has no empty line left in its stack
+    # lifting its words (board #1573); the samename launch must have had such cards to say so.
+    if "screenRadioEmptyMetaShown" in r and n.startswith("screen-radios"):
+        v = r["screenRadioEmptyMetaShown"]
+        tested = n != "screen-radios-samename" or r.get("screenRadioCardsNoMeta", 0) > 0
+        check(f"On now cards with an empty line lifting their words on {n[7:]}", f"<= {B['radioEmptyMetaShown']}", v,
+              tested and v <= B["radioEmptyMetaShown"], "" if tested else "no card without a network line came up")
+    # Back on Radio after a minute away with every read failing (board #1573): no card still says a song past its
+    # window or a show past its end, and none changes a line without motion.
+    if n == "screen-radios-stale":
+        stale, unanimated = r.get("screenRadioStaleAfterBack"), r.get("screenRadioBackUnanimated")
+        check("On now cards still on an old song or an ended show, back on Radio", f"<= {B['radioStaleAfterBack']}",
+              "not measured" if stale is None else stale, stale is not None and stale <= B["radioStaleAfterBack"],
+              "" if stale is not None else f"the launch never came back to Radio ({r.get('error')})")
+        check("On now lines changed without motion, back on Radio", f"<= {B['radioLinesTakenBack']}",
+              "not measured" if unanimated is None else unanimated,
+              unanimated is not None and unanimated <= B["radioLinesTakenBack"],
+              "; ".join(r.get("screenRadioBackDetail", [])[:3]))
     if "screenRadioLinesTakenBack" in r and n.startswith("screen-radios"):
         v = r["screenRadioLinesTakenBack"]
         check(f"On now lines taken back or changed without motion on {n[7:]}", f"<= {B['radioLinesTakenBack']}", v,

@@ -175,8 +175,9 @@ final class RadioCatalog {
   private func adopt(data: Data) -> Bool {
     guard let payload = try? JSONDecoder().decode(RadioCatalogPayload.self, from: data),
           payload.version == 1, !payload.stations.isEmpty else { return false }
-    // the stations' marks on the image ladder, beside their plain addresses (the bundled copy has none)
-    CassetteImageLoader.shared.registerRefs(inJSON: data)
+    // the stations' marks on the image ladder, beside their plain addresses (the bundled copy has none), kept
+    // whatever the loader's cap: the catalog is read once a launch (board #1573)
+    CassetteImageLoader.shared.registerRefs(inJSON: data, keep: true)
     var map: [String: RadioCatalogStation] = [:]
     for s in payload.stations { map[Self.normalize(s.streamUrl)] = s }
     byStreamUrl = map
@@ -1317,11 +1318,13 @@ final class RadioOnAirCard: UIControl {
     let motion = animated && !UIAccessibility.isReduceMotionEnabled
     if meta != (metaLabel.text ?? "") {
       metaLabel.text = meta
-      metaLabel.isHidden = meta.isEmpty
       // board #1573: a line that changes once the card has settled (the show's end time, a new show)
       // rises in as the song line does, never appearing at once.
       if motion, !meta.isEmpty { rise(metaLabel) }
     }
+    // Every time, the first included: a station whose network is its own name (KEXP) has no meta line, and an
+    // empty one left in the stack keeps its spacing and lifts the name and song above it (board #1573).
+    metaLabel.isHidden = meta.isEmpty
     guard now != shownNow else { return }
     shownNow = now
     nowLabel.text = now
@@ -1756,9 +1759,12 @@ final class RadioOnNowBoard: UIView {
       case let .answer(answer): answered(slug, answer)
       case .silent: answered(slug, nil)
       case .failed:
-        // A read that failed says nothing about what's on: a card that knows keeps saying it (board #1573).
-        if states[slug]?.answer != nil { return }
-        answered(slug, nil)
+        // A read that failed says nothing new about what's on (board #1573): a card keeps what it says while
+        // that is still on by the rule a card opens by (lastAnswer), and past it, or once the show has ended,
+        // goes back to the station's description as any answer comes in.
+        let still = Self.lastAnswer(for: station)
+        if states[slug]?.answered == true, states[slug]?.answer == still { return }
+        answered(slug, still)
       }
     }
   }
