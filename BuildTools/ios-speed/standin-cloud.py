@@ -6,7 +6,8 @@
 # calls to the bare cassette.digital (board #1493). Nothing here is anyone's data.
 # The mode file, when the speed check writes one, changes how the radio routes answer for one launch (ios-speed.sh
 # `radio_mode`): "slow" answers what's on four seconds late, like a slow network; "fail-after-first <n>" answers the
-# first read of each station, then fails every later one, as a phone that drops off the network would see.
+# first read of each station, then fails every later one, as a phone that drops off the network would see;
+# "catalog-fail-first <n>" fails the first read of the radio catalog and answers every later one.
 import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os, base64
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -91,6 +92,10 @@ class H(http.server.BaseHTTPRequestHandler):
             side = max(64, min(1200, int((q.get("s") or ["480"])[0])))
             return self._send(picture(p, side), kind="image/png", cache="public, max-age=86400")
         if p == "/api/radio/catalog":
+            m = mode()
+            if m[:1] == ["catalog-fail-first"] and (tuple(m), "catalog") not in answered:
+                answered.add((tuple(m), "catalog"))
+                return self._send({"error": "stand-in: down"}, code=503)
             return self._send(catalog, cache="public, max-age=300")
         if p == "/api/radio/on-now":
             return self._send({"stations": [], "fetchedAt": now()})

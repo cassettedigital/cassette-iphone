@@ -53,6 +53,8 @@ below.
      (`screen-mix-slow`);
    - one that opens Radio twenty seconds after Home has read what's on, with every later read failing
      (`screen-radios-failread`): the cards open on the songs Home heard and keep them;
+   - one on a phone that has never had the cloud's radio catalog, whose first read of it fails
+     (`setup-radiocatalog`): Radio, opened after, must read it again;
    - one that leaves Home and comes back five times in a quarter of a minute, with the stand-in answering
      what's on four seconds late (`setup-homevisits`), and, last, the same in Offline Mode (`setup-offline`).
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
@@ -214,4 +216,7 @@ Every check has failed on purpose at least once, and that is how you know it isn
   so it saw neither. The stand-in now serves both as the cloud does. Home fetches the cloud's catalog first (once,
   only while the phone has never had it) and fetches only ladder copies (30 days, 6 KB at the card's size). The
   check counts cloud pictures asked again on a relaunch, and Radio's pop-ins on opening catch a logo not read
-  ahead. The loader's ladder references are capped at 2,000, the oldest quarter forgotten at once.
+  ahead. The loader's ladder references are capped at 2,000, the oldest quarter forgotten at once. Since Home now
+  asks for the catalog too, a call while one is out waits for it, and only an answer counts as this launch's read:
+  Radio opened while Home's read was out drew the bundled copy, and one opened after Home's read failed never asked
+  again. `setup-radiocatalog` fails Home's read and needs Radio to end on the cloud's catalog.

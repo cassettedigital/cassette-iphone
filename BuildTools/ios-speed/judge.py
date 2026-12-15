@@ -137,6 +137,13 @@ if "screen-mix-slow" in R:
     check("pictures decoded on the main thread when the mix cover's decode ahead is late", "<= 1", v, v <= 1,
           "build 16 decoded it there every time")
 
+# A phone that has never had the cloud's radio catalog, whose first read of it fails, still gets it when Radio opens.
+if "setup-radiocatalog" in R:
+    r = R["setup-radiocatalog"]
+    fresh, cloud = r.get("radioCatalogFreshAtStart") is True, r.get("radioCatalogFromCloud") is True
+    check("Radio's catalog after Home's read of it failed", "the cloud's", "the cloud's" if cloud else "the bundled copy",
+          fresh and cloud, "" if fresh else f"the launch did not start without the catalog ({r.get('error')})")
+
 # The ladder references the picture loader remembers stay capped however many answers arrive.
 flood = [R[n]["cloudRefsAfterFlood"] for n in setups if "cloudRefsAfterFlood" in R[n]]
 if flood:

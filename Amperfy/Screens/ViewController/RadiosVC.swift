@@ -120,8 +120,8 @@ final class RadioCatalog {
   static let shared = RadioCatalog()
 
   /// Same host CassetteSyncAPI talks to; the catalog route is public.
-  private static let cloudURL = CassetteCloud.url("/api/radio/catalog")!
-  private static let cacheKey = "cassette.radio.catalog.v1"
+  static let cloudURL = CassetteCloud.url("/api/radio/catalog")!
+  static let cacheKey = "cassette.radio.catalog.v1"
 
   private(set) var byStreamUrl: [String: RadioCatalogStation] = [:]
   private(set) var bySlug: [String: RadioCatalogStation] = [:]
@@ -130,6 +130,8 @@ final class RadioCatalog {
   /// Section titles in display order: Live radio, the moods, the eras.
   private(set) var sectionOrder: [String] = []
   private var refreshedThisLaunch = false
+  /// The cloud copy on its way, which every other caller waits for.
+  private var refreshing: Task<Void, Never>?
   /// The copy bundled with the app, never yet the cloud's: its marks have no ladder copies.
   private(set) var isBundled = false
 
@@ -185,18 +187,25 @@ final class RadioCatalog {
     return true
   }
 
-  /// Once per launch: the cloud copy, when the route exists and answers. A
-  /// miss (today: the route is not deployed yet) keeps the bundled registry.
+  /// Once per launch: the cloud copy, when the route answers. A call while it is on its way waits for it
+  /// (Home asks first on a phone that has never had it, and Radio redraws once its own call returns). A
+  /// miss keeps the copy the phone has, and the next call asks again.
   func refreshFromCloud() async {
     guard !refreshedThisLaunch else { return }
-    refreshedThisLaunch = true
-    var request = URLRequest(url: Self.cloudURL)
-    request.timeoutInterval = 8
-    guard let (data, response) = try? await URLSession.shared.data(for: request),
-          (response as? HTTPURLResponse)?.statusCode == 200,
-          adopt(data: data) else { return }
-    isBundled = false
-    UserDefaults.standard.set(data, forKey: Self.cacheKey)
+    if let refreshing { return await refreshing.value }
+    let task = Task { @MainActor in
+      var request = URLRequest(url: Self.cloudURL)
+      request.timeoutInterval = 8
+      guard let (data, response) = try? await URLSession.shared.data(for: request),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            self.adopt(data: data) else { return }
+      self.refreshedThisLaunch = true
+      self.isBundled = false
+      UserDefaults.standard.set(data, forKey: Self.cacheKey)
+    }
+    refreshing = task
+    await task.value
+    refreshing = nil
   }
 
   // BEGIN GENERATED CATALOG (scripts/export-radio-catalog.ts) — do not edit by hand

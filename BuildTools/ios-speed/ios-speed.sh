@@ -204,6 +204,13 @@ case " $SCREENS " in *" radios "*)
   OPEN_AFTER=20 open_screen screen-radios-failread radios
   radio_mode none ;;
 esac
+# A phone that has never had the cloud's radio catalog, whose first read of it (Home's, two seconds in) fails: Radio,
+# opened at five seconds, reads it again and draws from it (board #1573).
+case " $SCREENS " in *" radios "*)
+  radio_mode catalog-fail-first "$RANDOM"
+  launch setup-radiocatalog 60 -perf.homeSeconds 5 -perf.screen radios -perf.freshCatalog YES
+  radio_mode none ;;
+esac
 # Home visited five times in a quarter of a minute on a slow network (board #1573): Home reads ahead what's on at the
 # On now stations, and it must ask each at most once however often Home appears, and nothing after Home has gone.
 radio_mode slow

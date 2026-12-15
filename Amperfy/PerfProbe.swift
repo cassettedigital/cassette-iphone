@@ -26,6 +26,7 @@
 //  - with `-perf.homeVisits <n>`: leaves Home and comes back n times (a screen pushed over it and taken
 //    off), for the cloud calls Home makes each time it appears; `-perf.offlineMode YES` turns Offline
 //    Mode on once Home is up, as the app icon's quick action did (Cassette clears it at launch);
+//  - with `-perf.freshCatalog YES`: starts without the cloud's radio catalog, as a phone that never had it;
 //  - with `-perf.slowAhead <seconds>`: the mix page's cover decodes ahead that much slower;
 //  - with `-perf.refsFlood YES`: 5,000 more pictures' ladder references, and how many the loader keeps.
 //
@@ -252,9 +253,20 @@
         PerfLog.shared.log("MAIN-THREAD DECODE \(site)")
       }
       LaunchPictures.onScreenWait = { line in PerfLog.shared.log("AHEAD \(line)") }
+      // `-perf.freshCatalog YES`: the phone has never had the cloud's radio catalog (a new install, or a phone
+      // that has never opened Radio), so it starts from the copy bundled with the app.
+      let freshCatalog = UserDefaults.standard.bool(forKey: "perf.freshCatalog")
+      if freshCatalog {
+        UserDefaults.standard.removeObject(forKey: RadioCatalog.cacheKey)
+        URLCache.shared.removeCachedResponse(for: URLRequest(url: RadioCatalog.cloudURL))
+      }
       let p = PerfProbe()
       shared = p
       p.didFinishLaunchingMs = PerfLog.shared.ms()
+      if freshCatalog {
+        p.result["radioCatalogFreshAtStart"] = RadioCatalog.shared.isBundled
+        PerfLog.shared.log("radio catalog: \(RadioCatalog.shared.isBundled ? "bundled" : "the cloud's (already read)")")
+      }
       PerfLog.shared.log(
         "didFinishLaunching (probe start) mem=\(String(format: "%.0f", perfFootprintMB().0))MB"
       )
@@ -629,6 +641,9 @@
       result["cloudCalls"] = PerfCounters.shared.cloudCalls
       result["mainThreadDecodes"] = PerfCounters.shared.mainThreadDecodes
       result["picturesOffSize"] = oversized
+      if UserDefaults.standard.bool(forKey: "perf.freshCatalog") {
+        result["radioCatalogFromCloud"] = !RadioCatalog.shared.isBundled
+      }
       result["stalls"] = PerfCounters.shared.stalls.map { ["startMs": $0.start, "ms": $0.ms] }
       PerfLog.shared.log("DONE")
       PerfLog.shared.flush()
