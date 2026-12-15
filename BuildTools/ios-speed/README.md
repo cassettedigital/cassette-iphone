@@ -72,7 +72,10 @@ under `held`. This works the way the website's `scripts/ci/known-red.json` holds
 - The line names the check, the number it is held at, the card, the date and why.
 - The check reads HELD, not FAIL, while it is no worse than that number, and the run still passes.
 - It fails if it gets worse.
-- It also fails once it passes its budget again, until the change that fixed it takes the line out.
+- When it passes its budget, it reads PASS and says its line can come out. Take the line out once it has
+  passed on three runs, in the change that fixed it. It never fails the run: it used to, and one lucky run
+  on a busy Mac failed a release check on that alone (board #1589). `test_judge.py` holds these rules, and
+  the check runs it before anything else.
 
 Nothing is held now. Albums and Radio were held from 2026-12-14 to 2026-12-15 for card #1573; see the
 budget history.
@@ -139,3 +142,5 @@ Every check has failed on purpose at least once, and that is how you know it isn
   - Radio was the app. The six On now logos were fetched as the screen slid in (6 pop-ins on 16's code with
     the rig fixed). Home now puts them on the phone a moment after it settles, and Radio decodes them while it
     is pushed and takes them before its first layout, waiting two frames at most. Radio reads 0.
+- 2026-12-15, the check runs `test_judge.py` before anything else, so a judging rule that fails a good run
+  or passes a bad one is caught in a second (card #1589).

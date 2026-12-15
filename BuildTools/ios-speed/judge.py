@@ -6,8 +6,10 @@ run, budgets_path = sys.argv[1], sys.argv[2]
 CONF = json.load(open(budgets_path))
 B = CONF["budgets"]
 # Known failures, each held by its check's name with the board card that fixes it, the way the website's
-# scripts/ci/known-red.json holds tests: a held check reads HELD while it is no worse than "at", fails when
-# it gets worse, and fails when it passes its budget again, until its line comes out in that change.
+# scripts/ci/known-red.json holds tests: a held check reads HELD while it is no worse than "at" and fails when
+# it gets worse. One that passes its budget reads PASS and says its line can come out once it passes on three
+# runs; it never fails the run. It used to, and a lucky run on a busy Mac failed a release check on that alone
+# (board #1589): one run under the budget doesn't show the problem is gone. test_judge.py holds this.
 HELD = {h["check"]: h for h in CONF.get("held", [])}
 
 
@@ -149,7 +151,9 @@ for name, budget, measured, ok, det in results:
     if not h:
         verdicts.append((name, budget, measured, "PASS" if ok else "FAIL", det))
     elif ok:
-        verdicts.append((name, budget, measured, "FAIL", f"passes again: take its held line ({h['card']}) out of budgets.json"))
+        verdicts.append((name, budget, measured, "PASS",
+                         f"held for {h['card']} and passes in this run: take its held line out of budgets.json "
+                         "once it passes on three runs"))
     elif number(measured) is not None and number(measured) <= h["at"]:
         verdicts.append((name, budget, measured, "HELD", f"{h['card']}, held at {h['at']} since {h['since']}: {h['why']}"))
     else:
@@ -164,7 +168,7 @@ print()
 print(f"ios-speed  {open(os.path.join(run, 'commit.txt')).read().strip() if os.path.exists(os.path.join(run, 'commit.txt')) else ''}")
 for name, budget, measured, verdict, det in verdicts:
     print(f"  {verdict}  {name.ljust(w)}  {str(measured):>14}  (budget {budget})")
-    if det and (verdict != "PASS" or name.startswith("first frame (")):
+    if det and (verdict != "PASS" or name.startswith("first frame (") or name in HELD):
         print(f"          {det}")
 summary = {"run": run, "passed": not failed, "checks": [
     {"check": v[0], "budget": v[1], "measured": v[2], "verdict": v[3], "detail": v[4]} for v in verdicts]}

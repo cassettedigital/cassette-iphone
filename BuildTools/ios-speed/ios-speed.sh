@@ -52,6 +52,9 @@ stop_servers() {
   done
 }
 trap stop_servers EXIT
+# The judge's own rules first (a second, no simulator): a rule that fails a good run or passes a bad one is caught
+# before fifteen minutes are spent on it (board #1589).
+python3 -I "$HERE/test_judge.py" > "$RUN/test-judge.log" 2>&1 || { cat "$RUN/test-judge.log" >&2; die "judge.py's own test failed"; }
 
 port_free() { ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 for p in $ND_PORT $FRONT_PORT $CLOUD_PORT; do
