@@ -157,6 +157,7 @@ check("pictures decoded on the main thread", f"<= {B['mainThreadDecodes']}", len
       len(mtd) <= B["mainThreadDecodes"], "; ".join(sorted({s for _, s in mtd})[:6]))
 
 # Scrolling (Apple counts 5 ms of hitch per second as noticeable, 10 as bad).
+RADIO_REVEALS = {"screen-radios-songended", "screen-radios-namesnewer", "screen-radios-namesonly"}
 for n in screens:
     r = R[n]
     if "scrollHitchMsPerS" in r:
@@ -175,10 +176,18 @@ for n in screens:
               v <= B["screenBlankPicturesOnOpen"])
     # Words that change in place as a screen opens (board #1573): a line saying one thing as the screen slides in
     # and another a moment later, the way On now traded each station's description for its song.
-    if "screenLateWordsOnOpen" in r:
+    # The On now card launches open with stations the phone knows nothing current about, so their cards reveal what's
+    # on (today's look); they are judged by the next check alone.
+    if "screenLateWordsOnOpen" in r and n not in RADIO_REVEALS:
         v = r["screenLateWordsOnOpen"]
         check(f"words that change on opening {n[7:]}", f"<= {B['screenLateWordsOnOpen']}", v,
               v <= B["screenLateWordsOnOpen"], "; ".join(r.get("screenLateWordsDetail", [])[:4]))
+    # On now's cards (board #1573): no line changes without motion, and no card trades what it said for another answer
+    # or back for its description, on any Radio launch.
+    if "screenRadioLinesTakenBack" in r and n.startswith("screen-radios"):
+        v = r["screenRadioLinesTakenBack"]
+        check(f"On now lines taken back or changed without motion on {n[7:]}", f"<= {B['radioLinesTakenBack']}", v,
+              v <= B["radioLinesTakenBack"], "; ".join(r.get("screenRadioLinesDetail", [])[:3]))
 
 # Memory, the highest of any measured run.
 peaks = {n: R[n].get("memPeakMB", 0) for n in relaunches + screens}

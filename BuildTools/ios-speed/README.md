@@ -53,6 +53,8 @@ below.
      (`screen-mix-slow`);
    - one that opens Radio twenty seconds after Home has read what's on, with every later read failing
      (`screen-radios-failread`): the cards open on the songs Home heard and keep them;
+   - three that open Radio with what the phone heard out of date in one way each (`screen-radios-songended`,
+     `-namesnewer`, `-namesonly`), judged by the On now cards' own check;
    - one on a phone that has never had the cloud's radio catalog, whose first read of it fails
      (`setup-radiocatalog`): Radio, opened after, must read it again;
    - one that leaves Home and comes back five times in a quarter of a minute, with the stand-in answering
@@ -81,6 +83,7 @@ below.
 | Main-thread decodes on the slowed mix page | more than the one cover build 16 decoded there (`screen-mix-slow`) | #1574 |
 | Cloud pictures asked again on a relaunch | any picture from the cloud (a station logo, a ladder picture, a mix cover) asked again on a relaunch | #1573 |
 | Picture references kept | the loader keeping more than 2,000 ladder references after 5,000 more arrive | #1573 |
+| On now lines taken back or changed without motion | any On now card line that changes without its rise, or trades what the card said for another answer or back for the station's description, on any Radio launch | #1573 |
 | Words that change on opening a list | any line on screen that says one thing as the list slides in and another before it settles (four seconds) | #1573 |
 | Memory peak | any run over the budget | #1499 |
 | Pictures decoded off their frame's size | a picture smaller than its frame, or more than one ladder step bigger | #1498 |
@@ -202,7 +205,11 @@ Every check has failed on purpose at least once, and that is how you know it isn
   it ended, heard in the last 150. The on-now names Home reads every 30 seconds, when newer, confirm it or rule it
   out, and never open a card on their own: they carry no end time, so "until 3:00 PM" would arrive after the card
   had settled. A line that changes on a settled card rises in as the song line does. Radio opened when every read
-  after Home's fails (`screen-radios-failread`) must change no words as it opens.
+  after Home's fails (`screen-radios-failread`) must change no words as it opens. Three more launches each break one
+  of the other rules on build 16's code, and are judged by a check on the On now cards alone (a line that changes
+  without motion, or trades what a card said for another answer or its description), since their cards reveal
+  what's on as today: a song heard 53 seconds before Radio opens (`screen-radios-songended`), a show heard before
+  newer names say a song (`-namesnewer`), and names alone with the end time in the next read (`-namesonly`).
 - 2026-12-15, card #1574, the same read: the mix page waited two frames for its cover's decode ahead, and when that
   ran late it slid in with an empty square, lit neutral, then took the cover without a fade and lit again. Build
   16 decoded the cover on the main thread and was never empty. A decode not done after the two frames is now done

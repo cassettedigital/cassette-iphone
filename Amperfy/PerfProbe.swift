@@ -297,6 +297,12 @@
     var seenWords: [String: (String, Bool)] = [:]
     var lateWords = 0
     var lateWordsDetail = [String]()
+    /// Of those, lines on Radio's On now cards that changed without motion, or traded what a card said for
+    /// another answer or back for the station's description (board #1573). Today's reveal, from the
+    /// description up through the song with a rise, is neither.
+    var radioLinesTakenBack = 0
+    var radioLinesDetail = [String]()
+    lazy var radioDescriptions = Set(RadioCatalog.shared.stations.map(\.description))
     var phase = "launch"
     var screenName: String? { UserDefaults.standard.string(forKey: "perf.screen") }
     var pushed: UIViewController?
@@ -440,10 +446,32 @@
           let what = "\"\(prev.0.prefix(40))\" became \"\(words.prefix(40))\""
           lateWordsDetail.append(what)
           PerfLog.shared.log("\(label) words changed while visible: \(what)")
+          if let line = radioCardLine(l) {
+            let moving = !(l.layer.animationKeys() ?? []).isEmpty
+            let tookBack = line == "nowLabel" && !prev.0.isEmpty && !radioDescriptions.contains(prev.0)
+            if !moving || tookBack {
+              radioLinesTakenBack += 1
+              let why = tookBack ? "took back" : "changed without motion"
+              radioLinesDetail.append("\(line) \(why): \(what)")
+              PerfLog.shared.log("\(label) On now \(line) \(why): \(what)")
+            }
+          }
         }
         seenWords[id] = (words, true)
       }
       for (k, v) in seenWords where v.1 && !nowVisible.contains(k) { seenWords[k] = (v.0, false) }
+    }
+
+    /// "nowLabel" or "metaLabel" when the label is that line of an On now card.
+    func radioCardLine(_ label: UILabel) -> String? {
+      var v = label.superview
+      while let cur = v {
+        if let card = cur as? RadioOnAirCard {
+          return Mirror(reflecting: card).children.first { ($0.value as? UILabel) === label }?.label
+        }
+        v = cur.superview
+      }
+      return nil
     }
 
     func isGlow(_ view: UIView) -> Bool {
@@ -533,6 +561,8 @@
         result["screenLatePicturesOnOpen"] = lateSwaps
         result["screenBlankPicturesOnOpen"] = blankSwaps
         result["screenLateWordsOnOpen"] = lateWords
+        result["screenRadioLinesTakenBack"] = radioLinesTakenBack
+        result["screenRadioLinesDetail"] = Array(radioLinesDetail.prefix(12))
         result["screenLateWordsDetail"] = Array(lateWordsDetail.prefix(12))
         result["screenListHeight"] = Int(sv.contentSize.height)
         PerfLog.shared.log(

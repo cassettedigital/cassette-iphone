@@ -194,6 +194,20 @@ done
 # radio_mode <mode>: how the stand-in cloud answers the radio routes for the next launch (standin-cloud.py); none to
 # go back to answering at once.
 radio_mode() { if [ "$1" = none ]; then rm -f "$H/work/radio-mode"; else echo "$*" > "$H/work/radio-mode"; fi; }
+# On now's cards (board #1573), each launch set up so that build 16's Radio code would break one rule: no line changes
+# without motion, and no card trades what it said for another answer or back for its description.
+#  - songended: Home heard each station's song 53 seconds before Radio opens, and the next read has the next song.
+#  - namesnewer: Home heard a show, then the on-now names (read every 30 seconds) a song, and the next read has it.
+#  - namesonly: Home's read failed, the names say a song, and the next read adds when the show ends.
+case " $SCREENS " in *" radios "*)
+  radio_mode cards song "$RANDOM"
+  OPEN_AFTER=55 open_screen screen-radios-songended radios
+  radio_mode cards show names "$RANDOM"
+  OPEN_AFTER=34 open_screen screen-radios-namesnewer radios
+  radio_mode cards fails names until "$RANDOM"
+  OPEN_AFTER=10 open_screen screen-radios-namesonly radios
+  radio_mode none ;;
+esac
 # The mix page when its cover's decode ahead runs late, as on a busy phone (board #1574): it still slides in with its
 # cover, never an empty square.
 case " $SCREENS " in *" mix "*) open_screen screen-mix-slow mix -perf.slowAhead 0.4 ;; esac

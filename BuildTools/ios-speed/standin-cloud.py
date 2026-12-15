@@ -7,7 +7,10 @@
 # The mode file, when the speed check writes one, changes how the radio routes answer for one launch (ios-speed.sh
 # `radio_mode`): "slow" answers what's on four seconds late, like a slow network; "fail-after-first <n>" answers the
 # first read of each station, then fails every later one, as a phone that drops off the network would see;
-# "catalog-fail-first <n>" fails the first read of the radio catalog and answers every later one.
+# "catalog-fail-first <n>" fails the first read of the radio catalog and answers every later one; "cards <first>
+# [names] [until] <n>" answers the first read of each station with <first> (fails, show: a show alone, song: "First
+# song") and every later one with "Second song" (with the show's end an hour away if until), and with names the
+# on-now route names "Second song" at every station: the On now cards' own launches (board #1573).
 import http.server, socketserver, json, time, sys, zlib, struct, hashlib, urllib.parse, os, base64
 
 PORT, LOG, CATALOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -97,12 +100,31 @@ class H(http.server.BaseHTTPRequestHandler):
                 answered.add((tuple(m), "catalog"))
                 return self._send({"error": "stand-in: down"}, code=503)
             return self._send(catalog, cache="public, max-age=300")
+        if p == "/api/radio/on-now" and mode()[:1] == ["cards"] and "names" in mode():
+            names = {st["slug"]: {"artist": "An artist", "title": "Second song"}
+                     for st in _catalog.get("stations", []) if st.get("slug")}
+            return self._send({"at": now(), "stations": names})
         if p == "/api/radio/on-now":
             return self._send({"stations": [], "fetchedAt": now()})
         if p == "/api/radio/now-playing":
             m = mode()
             if m[:1] == ["slow"]:
                 time.sleep(4)
+            if m[:1] == ["cards"]:
+                station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
+                if (tuple(m), station) not in answered:
+                    answered.add((tuple(m), station))
+                    if m[1] == "fails":
+                        return self._send({"error": "stand-in: down"}, code=503)
+                    if m[1] == "show":
+                        return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"}})
+                    return self._send({"fetchedAt": now(), "show": {"name": "A show", "host": "A host"},
+                                       "track": {"artist": "An artist", "title": "First song"}})
+                show = {"name": "A show", "host": "A host"}
+                if "until" in m:
+                    show["until"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
+                return self._send({"fetchedAt": now(), "show": show,
+                                   "track": {"artist": "An artist", "title": "Second song"}})
             if m[:1] == ["fail-after-first"]:
                 station = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("station") or [""])[0]
                 if (tuple(m), station) in answered:
