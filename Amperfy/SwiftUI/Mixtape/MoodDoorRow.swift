@@ -385,13 +385,18 @@ enum MixCoverCache {
     return image
   }
 
-  /// The cover from disk, decoded now at `maxPixelSize`, for a surface that needs a picture
-  /// up front (the mix page's word-art fallback, card #1574). Never touches the network.
-  static func diskImage(_ address: URL, maxPixelSize: Int) -> UIImage? {
+  /// board #1574: the cover at `address` as a picture a screen decodes from this phone's disk before it
+  /// slides in (LaunchPictures.ahead, off the main thread), at the size its address asks; `cached` takes
+  /// it once it is decoded. Nil when it is in memory already or not on the phone. Never the network.
+  static func aheadEntry(_ address: URL) -> LaunchPictures.Entry? {
+    if memory.object(forKey: address.absoluteString as NSString) != nil { return nil }
     guard let file = fileURL(for: address), FileManager.default.fileExists(atPath: file.path) else {
       return nil
     }
-    return AmbientSourceDecoder.thumbnail(contentsOfFile: file.path, maxPixelSize: maxPixelSize)
+    return LaunchPictures.Entry(
+      kind: launchKind, maxPixel: pixels(of: address), id: address.absoluteString,
+      source: LaunchPictures.portable(file.path)
+    )
   }
 
   /// The cover: from memory, else from disk (a stale copy also fetches a fresh one behind

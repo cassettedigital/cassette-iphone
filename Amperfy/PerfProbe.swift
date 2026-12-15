@@ -381,7 +381,8 @@
           PerfLog.shared.log("\(label) picture landed while visible: \(what)")
         }
         seen[id] = (img, true)
-        if let im = iv.image, iv.contentMode == .scaleAspectFill || iv.contentMode == .scaleToFill {
+        // A record page's glow is a deliberately tiny picture drawn soft (CoverGlowView), not one off its size.
+        if let im = iv.image, iv.contentMode == .scaleAspectFill || iv.contentMode == .scaleToFill, !isGlow(iv) {
           let frameSide = max(iv.bounds.width, iv.bounds.height)
           let framePx = frameSide * scale
           let imgPx = max(im.size.width * im.scale, im.size.height * im.scale)
@@ -394,6 +395,15 @@
         }
       }
       for (k, v) in seen where v.1 && !nowVisible.contains(k) { seen[k] = (v.0, false) }
+    }
+
+    func isGlow(_ view: UIView) -> Bool {
+      var parent = view.superview
+      while let p = parent {
+        if p is CoverGlowView { return true }
+        parent = p.superview
+      }
+      return false
     }
 
     func homeVC() -> UIViewController? {
@@ -682,6 +692,20 @@
         if let a = lib.getArtists(for: account).max(by: { $0.albumCount < $1.albumCount }) {
           vc = AppStoryboard.Main.segueToArtistDetail(account: account, artist: a)
         }
+      case "mix":
+        // board #1574: a mood mix's page opened cold. The rig's library has no moods, so the mix is made
+        // here: Wind down, of the library's first songs, with its cover asked of the stand-in cloud. The
+        // launch before (setup-mix) put both its covers on the phone, the page's and the Home tile's; this
+        // one opens it with neither in memory, as after a relaunch with Home's tile off screen.
+        let songs = Array(lib.getSongs(for: account).prefix(20)) as [AbstractPlayable]
+        let mix = HomeManager.MadeForYouMix(
+          kind: .mood(key: "wind-down", hexColor: "#4A5A78"), title: "Wind Down", subtitle: nil,
+          songs: songs, leadAlbums: [], coverVariant: "window"
+        )
+        if UserDefaults.standard.bool(forKey: "perf.mixSetup"), let tile = MixCoverCache.address(for: mix) {
+          MixCoverCache.prefetch([tile]) {}
+        }
+        vc = MixDetailVC(account: account, mix: mix)
       default: break
       }
       guard let v = vc else {

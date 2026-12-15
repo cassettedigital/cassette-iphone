@@ -38,7 +38,10 @@ below.
 5. **Measured launches:**
    - five relaunches, each judged on what happens to Home after it, and the median one judged on its first frame
      and its main thread;
-   - one launch each that opens Albums, Songs, Artists and Radio and scrolls them.
+   - one launch each that opens Albums, Songs, Artists and Radio and scrolls them;
+   - one that opens a mood mix's page with its cover on the phone but not in memory, as after a relaunch
+     with Home's tile off screen. The test library has no moods, so the probe makes the mix, and a launch
+     before it (setup-mix) puts the cover on the phone.
 6. **judge.py compares each run with `budgets.json`.** Everything from the run is kept in
    `~/Library/Caches/cassette-ios-speed/runs/<time>/`:
    - the probe's log;
@@ -55,7 +58,7 @@ below.
 | Home pictures that pop in after a relaunch | any Home picture changing once Home is on screen | #1496 |
 | Covers asked of the music server on a relaunch | any cover already on the phone asked again | #1378 |
 | Calls to the bare cassette.digital | any (each one waits on a redirect to www first) | #1493 |
-| Pictures decoded on the main thread | any: the probe counts them inside the decoders (PictureDecodeGuard) | #1499 |
+| Pictures decoded on the main thread | any: the probe counts them inside the decoders (PictureDecodeGuard), on every screen, the mix page's included | #1499, #1574 |
 | Scroll stutter, per list | frames held past their time, in ms per second of scrolling | |
 | Pictures that pop in on opening a list | more than the budget landing after the list is pushed | #1496 |
 | Memory peak | any run over the budget | #1499 |
@@ -144,3 +147,6 @@ Every check has failed on purpose at least once, and that is how you know it isn
     is pushed and takes them before its first layout, waiting two frames at most. Radio reads 0.
 - 2026-12-15, the check runs `test_judge.py` before anything else, so a judging rule that fails a good run
   or passes a bad one is caught in a second (card #1589).
+- 2026-12-15, the mix page joins the default screens (card #1574). It decoded its cover on the main thread when
+  the cover was on the phone but not in memory; it now decodes it off the main thread while the page is built and
+  puts it in before the page slides in. Without the fix the check fails on it (a main-thread decode).

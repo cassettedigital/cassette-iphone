@@ -110,6 +110,9 @@ final class MixDetailVC: MultiSourceTableViewController {
     super.viewIsAppearing(animated)
     extendSafeAreaToAccountForMiniPlayer()
     chrome.viewIsAppearing()
+    // board #1574: the cover decoding from the phone since the page was made goes in first, so the
+    // page is lit by it and slides in with it.
+    hero.takeFirstArt()
     lightUp()
     playerStateChanged()
   }
@@ -457,48 +460,32 @@ final class MixHeroView: UIView {
 
   private func buildArt() {
     if case let .mood(key, hexColor) = mix.kind {
-      // The drawn cover when it is already here, else the mood's own art, crossfading to
-      // the cover when it lands.
-      // The page's own rung; the Home tile's copy (memory, else disk) shows until it lands.
+      // The page's own rung when it is in memory; else the Home tile's copy in memory; else
+      // whichever of the two is on the phone, decoded off the main thread while the page is built
+      // and put in before it slides in (board #1574); else the mood's own art. The page's rung
+      // crossfades in over the tile's copy or the art when it is fetched.
       let address = MixCoverCache.address(for: mix, side: Self.artSide)
       let tile = MixCoverCache.address(for: mix)
-      if let address, let cover = MixCoverCache.cached(address) {
-        moodArtImage = cover
-        moodArtKey = "made-for-you-cover:\(address.absoluteString)"
-      } else if let tile,
-                let cover = MixCoverCache.cached(tile)
-                ?? MixCoverCache.diskImage(tile, maxPixelSize: CassetteImageLoader.rung(side: Self.artSide)) {
-        moodArtImage = cover
-        moodArtKey = "made-for-you-cover:\(tile.absoluteString)"
-      } else {
-        let renderer = ImageRenderer(
-          content: MoodMixArt(key: key, hexColor: hexColor)
-            .frame(width: Self.artSide, height: Self.artSide)
-        )
-        renderer.scale = 3
-        moodArtImage = renderer.uiImage
-        moodArtKey = "made-for-you-art:\(key)"
-      }
-      let view = UIImageView(image: moodArtImage)
+      let view = UIImageView()
       view.contentMode = .scaleAspectFill
       view.clipsToBounds = true
       art.addSubview(view)
       coverViews = [view]
-      if let address, MixCoverCache.cached(address) == nil {
-        Task { [weak self, weak view] in
-          guard let arrived = await MixCoverCache.arrive(address), let self, let view else { return }
-          let cover = arrived.image
-          // board #1496: only a cover fetched over the network fades in.
-          if arrived.fromNetwork {
-            UIView.transition(with: view, duration: 0.3, options: .transitionCrossDissolve) { view.image = cover }
-          } else {
-            view.image = cover
-          }
-          moodArtImage = cover
-          moodArtKey = "made-for-you-cover:\(address.absoluteString)"
-          onMoodArtChange?()
-        }
+      if let address, let cover = MixCoverCache.cached(address) {
+        showMoodArt(cover, key: "made-for-you-cover:\(address.absoluteString)")
+        return
       }
+      if let tile, let cover = MixCoverCache.cached(tile) {
+        showMoodArt(cover, key: "made-for-you-cover:\(tile.absoluteString)")
+      } else if let from = [address, tile].compactMap({ $0 }).first(where: { MixCoverCache.aheadEntry($0) != nil }),
+                let entry = MixCoverCache.aheadEntry(from) {
+        firstArt = FirstArt(batch: LaunchPictures.shared.ahead([entry], screen: "mix"), address: from)
+        // The page's own rung is on the phone: nothing to fetch (`putFirstArt` refreshes a stale copy).
+        if from == address { return }
+      } else {
+        showMoodArt(Self.moodArt(key: key, hexColor: hexColor), key: "made-for-you-art:\(key)")
+      }
+      if let address { landPageCover(address) }
       return
     }
     let paths = MoodDoorRow.coverPaths(of: mix)
@@ -531,6 +518,80 @@ final class MixHeroView: UIView {
           view?.image = image
         }
       }
+    }
+  }
+
+  /// The page's own rung, read from the phone off the main thread or fetched; a fetched one crossfades in.
+  private func landPageCover(_ address: URL) {
+    guard let view = coverViews.first else { return }
+    Task { [weak self, weak view] in
+      guard let arrived = await MixCoverCache.arrive(address), let self, let view else { return }
+      // board #1496: only a cover fetched over the network fades in.
+      if arrived.fromNetwork {
+        UIView.transition(with: view, duration: 0.3, options: .transitionCrossDissolve) { view.image = arrived.image }
+      }
+      showMoodArt(arrived.image, key: "made-for-you-cover:\(address.absoluteString)")
+    }
+  }
+
+  /// The mood mix's picture in its square, and the page lit by it.
+  private func showMoodArt(_ image: UIImage?, key: String) {
+    coverViews.first?.image = image
+    moodArtImage = image
+    moodArtKey = key
+    onMoodArtChange?()
+  }
+
+  /// The mood's own art, drawn for the page's square.
+  private static func moodArt(key: String, hexColor: String) -> UIImage? {
+    let renderer = ImageRenderer(
+      content: MoodMixArt(key: key, hexColor: hexColor)
+        .frame(width: artSide, height: artSide)
+    )
+    renderer.scale = 3
+    return renderer.uiImage
+  }
+
+  // MARK: First art (board #1574)
+
+  private struct FirstArt {
+    let batch: LaunchPictures.Batch
+    let address: URL
+    var asked = false
+  }
+
+  /// The mix's cover decoding from the phone since the page was made, and the address it is for.
+  private var firstArt: FirstArt?
+
+  /// Puts in the cover decoded ahead, waiting two frames at most: called just before the page is lit
+  /// and first laid out, so it slides in with it as it did when the cover was decoded here. A cover
+  /// that takes longer lands as soon as it is decoded; one that can't be read is the mood's own art.
+  func takeFirstArt() {
+    guard var first = firstArt, !first.asked else { return }
+    first.asked = true
+    firstArt = first
+    let address = first.address
+    if first.batch.wait() {
+      putFirstArt(address)
+    } else {
+      first.batch.whenDone { [weak self] in self?.putFirstArt(address) }
+    }
+  }
+
+  private func putFirstArt(_ address: URL) {
+    guard firstArt?.address == address else { return }
+    firstArt = nil
+    // The page's own rung, fetched while this decoded, is in already.
+    if moodArtImage != nil { return }
+    let page = MixCoverCache.address(for: mix, side: Self.artSide)
+    if let cover = MixCoverCache.cached(address) {
+      showMoodArt(cover, key: "made-for-you-cover:\(address.absoluteString)")
+      // As before, a copy a week old is fetched fresh behind the one shown, for next time.
+      if address == page { MixCoverCache.prefetch([address]) {} }
+    } else if case let .mood(key, hexColor) = mix.kind {
+      showMoodArt(Self.moodArt(key: key, hexColor: hexColor), key: "made-for-you-art:\(key)")
+      // The page's own copy couldn't be read: fetched again, as before.
+      if address == page { landPageCover(address) }
     }
   }
 

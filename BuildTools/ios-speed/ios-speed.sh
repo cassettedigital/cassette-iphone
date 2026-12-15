@@ -31,7 +31,7 @@ ND_PORT=${IOS_SPEED_ND_PORT:-4751}; FRONT_PORT=$((ND_PORT + 1)); CLOUD_PORT=$((N
 SIM_NAME=${IOS_SPEED_SIM:-ios-speed iPhone 17}
 RUNTIME=${IOS_SPEED_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}
 NAVIDROME=${NAVIDROME:-/Applications/Cassette.app/Contents/Resources/navidrome}
-SCREENS=${IOS_SPEED_SCREENS:-albums songs artists radios}
+SCREENS=${IOS_SPEED_SCREENS:-albums songs artists radios mix}
 RELAUNCHES=${IOS_SPEED_RELAUNCHES:-5}
 APP_ID=digital.cassette.player
 USER_PW=speed
@@ -167,6 +167,8 @@ say "measuring"
 for n in $(seq 1 "$RELAUNCHES"); do
   launch "relaunch$n" 60 -perf.homeSeconds 6
 done
+# The mix page opens a mix whose covers are on the phone but not in memory: one launch first puts them there.
+case " $SCREENS " in *" mix "*) launch setup-mix 60 -perf.homeSeconds 3 -perf.screen mix -perf.mixSetup YES ;; esac
 for s in $SCREENS; do
   # IOS_SPEED_RECORD=1 keeps a recording of each screen's launch (screen-<name>.mov), for the before and after
   # pictures a visible change goes to the founder with. Off by default: recording costs the Mac a little.

@@ -214,6 +214,11 @@ public final class LaunchPictures: @unchecked Sendable {
       )
       return done
     }
+
+    /// Calls `done` on the main thread once every picture is decoded (at once if they all are).
+    public func whenDone(_ done: @escaping @MainActor @Sendable () -> ()) {
+      group.notify(queue: .main) { MainActor.assumeIsolated { done() } }
+    }
   }
 
   /// Keys decoding for a screen now, so a second ask for the same picture doesn't decode it twice.

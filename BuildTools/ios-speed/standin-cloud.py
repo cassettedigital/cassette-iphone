@@ -11,12 +11,12 @@ catalog = open(CATALOG, "rb").read()
 pictures = {}
 
 
-def picture(path):
-    """A 480 px PNG, one colour per path with a few bands, so each address is its own picture."""
-    if path in pictures:
-        return pictures[path]
+def picture(path, side=480):
+    """A PNG `side` px square (480 unless asked), one colour per path with a few bands, so each address is its own
+    picture."""
+    if (path, side) in pictures:
+        return pictures[(path, side)]
     h = hashlib.sha1(path.encode()).digest()
-    side = 480
     rows = []
     for y in range(side):
         band = (y // 60) % 2
@@ -29,7 +29,7 @@ def picture(path):
         return c + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
 
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
-    pictures[path] = png
+    pictures[(path, side)] = png
     return png
 
 
@@ -63,6 +63,11 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/i/") or p.startswith("/radio-art/") or p.startswith("/playlist-covers/") \
                 or p.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "webp"):
             return self._send(picture(p), kind="image/png", cache="public, max-age=2592000, immutable")
+        if p.startswith("/api/covers/mix/"):
+            # A mood mix's drawn cover, at the size it is asked (s=): the mix page's speed screen (board #1574).
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            side = max(64, min(1200, int((q.get("s") or ["480"])[0])))
+            return self._send(picture(p, side), kind="image/png", cache="public, max-age=86400")
         if p == "/api/radio/catalog":
             return self._send(catalog, cache="public, max-age=300")
         if p == "/api/radio/on-now":
