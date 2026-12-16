@@ -357,6 +357,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     DiagnosticLog.shared.log(.lifecycle, "entered background")
     DiagnosticLog.shared.flushNow()
     AmperKit.shared.threadPerformanceMonitor.isInForeground = false
+    // a song still playing keeps its place if the app is quit from here (BUG-1225)
+    appDelegate.storage.main.saveContext()
     // cassette (BUG-039): durably persist any buffered device-ownership rows before
     // iOS suspends us, so a just-completed copy burst isn't lost (files-on-disk with
     // no ownership row = albums that never appear in the on-device library). Guarded

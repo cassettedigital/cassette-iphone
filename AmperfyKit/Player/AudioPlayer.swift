@@ -366,6 +366,7 @@ public class AudioPlayer: NSObject, BackendAudioPlayerNotifiable {
       stopButRemainIndex()
     } else {
       backendAudioPlayer.pause()
+      keepPausedPlace()
       notifyItemPaused()
     }
   }
@@ -420,6 +421,15 @@ public class AudioPlayer: NSObject, BackendAudioPlayerNotifiable {
   func didReadStreamMetadata(_ metadata: [String: String]) {
     guard let radio = currentlyPlaying?.asRadio else { return }
     updateRadioNowPlaying(from: metadata, radio: radio)
+  }
+
+  /// The song's place, written to disk as it pauses (BUG-1225): the timer writes it only while the
+  /// song plays on and nothing saved it, so a relaunch started a paused song over.
+  private func keepPausedPlace() {
+    guard let playable = currentlyPlaying else { return }
+    savePlayInformation(of: playable)
+    let context = playable.playableManagedObject.managedObjectContext
+    if context?.hasChanges == true { try? context?.save() }
   }
 
   private func savePlayInformation(of playable: AbstractPlayable) {
