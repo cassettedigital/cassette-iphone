@@ -321,6 +321,8 @@ extension CassetteTransferSession: URLSessionDownloadDelegate {
     // disk, no DeviceOwnership row) would never appear in the on-device library.
     Task { [weak self] in
       await self?.flushPending()
+      await IntentExecutor.shared.fetchCoversForLandedSongs()
+      await IntentExecutor.shared.waitForLandedCovers()
       await MainActor.run {
         let handler = self?.backgroundCompletionHandler
         self?.backgroundCompletionHandler = nil
@@ -391,6 +393,8 @@ extension CassetteTransferSession: URLSessionDownloadDelegate {
       for entry in batch { clearInFlight(entry.meta.cassetteLocalId) }
       // Refresh the on-device-only library views once (the notifier is debounced).
       await MainActor.run { CassetteOwnershipNotifier.shared.ownershipDidChange() }
+      // Their covers come with them (BUG-1435). Its own task: the report below does not wait.
+      Task { await IntentExecutor.shared.fetchCoversForLandedSongs() }
     } catch {
       pendingLock.withLock { pendingAdditions.append(contentsOf: batch) }
       os_log(

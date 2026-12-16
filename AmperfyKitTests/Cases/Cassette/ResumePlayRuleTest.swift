@@ -122,3 +122,51 @@ final class ResumePlayRuleTest: XCTestCase {
     XCTAssertEqual(lookUps, 5, "a song not found yet is never asked again")
   }
 }
+
+// MARK: - BoardSweepSourceTest
+
+/// Wiring that only a phone would show (a relaunch, a wake in the background), held by reading
+/// the source, so a fix that is taken out fails here.
+final class BoardSweepSourceTest: XCTestCase {
+  private func source(_ path: String) throws -> String {
+    var root = URL(fileURLWithPath: #filePath)
+    for _ in 0 ..< 4 {
+      root.deleteLastPathComponent()
+    }
+    return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+  }
+
+  /// BUG-1225: a paused song's place is written as it pauses, and again as the app leaves.
+  func testAPausedPlaceIsWrittenToDisk() throws {
+    let player = try source("AmperfyKit/Player/AudioPlayer.swift")
+    XCTAssertTrue(player.contains("backendAudioPlayer.pause()\n      keepPausedPlace()"))
+    XCTAssertTrue(player.contains("try? context?.save()"))
+    let scene = try source("Amperfy/SceneDelegate.swift")
+    let background = scene.components(separatedBy: "func sceneDidEnterBackground").last ?? ""
+    XCTAssertTrue(background.contains("storage.main.saveContext()"))
+  }
+
+  /// BUG-1432: an empty artwork list is a good read; the cover fill-in runs after it.
+  func testAnEmptyArtworkListDoesNotStopTheCoverFill() throws {
+    let executor = try source("AmperfyKit/Cassette/IntentExecutor.swift")
+    XCTAssertFalse(executor.contains("guard !manifestByAlbum.isEmpty"))
+  }
+
+  /// BUG-1435: covers are asked for when the songs land, and a wake in the background waits.
+  func testCoversAreAskedForWhenSongsLand() throws {
+    let transfers = try source("AmperfyKit/Cassette/CassetteTransferSession.swift")
+    XCTAssertEqual(
+      transfers.components(separatedBy: "fetchCoversForLandedSongs()").count - 1,
+      2,
+      "once as songs are recorded, once before iOS is told the wake is done"
+    )
+    XCTAssertTrue(transfers.contains("await IntentExecutor.shared.waitForLandedCovers()"))
+  }
+
+  /// BUG-1309: the empty playlist's words sit under its keys, not centred over them.
+  func testAnEmptyPlaylistsWordsSitUnderItsKeys() throws {
+    let page = try source("Amperfy/Screens/ViewController/PlaylistDetailVC.swift")
+    XCTAssertFalse(page.contains("contentUnavailableConfiguration ="))
+    XCTAssertTrue(page.contains("playlist.songCount == 0 ? emptyFooter(width: width)"))
+  }
+}

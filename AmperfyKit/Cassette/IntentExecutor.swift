@@ -797,6 +797,51 @@ public final class IntentExecutor {
     guard !eligible.isEmpty else { return }
     print("Cassette poll: backfilling covers for \(eligible.count) owned album(s)")
     AmperKit.shared.getMeta(accountInfo).artworkDownloadManager.download(objects: eligible)
+    coversAsked += eligible
+  }
+
+  // MARK: Covers with their songs (BUG-1435)
+
+  /// Covers asked for and not yet waited on.
+  private var coversAsked = [Artwork]()
+  private var landedCoverFetch: Task<(), Never>?
+  private var landedCoverFetchAgain = false
+
+  /// Songs from the computer have just been recorded on this phone: ask for their albums'
+  /// covers now, rather than at the next poll (which only runs while the app is open). One
+  /// pass runs at a time; songs landing during it get one more.
+  public func fetchCoversForLandedSongs() async {
+    if let running = landedCoverFetch {
+      landedCoverFetchAgain = true
+      await running.value
+      return
+    }
+    let task = Task { @MainActor in
+      repeat {
+        self.landedCoverFetchAgain = false
+        guard let accountInfo = AmperKit.shared.storage.settings.accounts.active else { break }
+        // The fill-in waits for one good read of the artwork list, which holds the picks.
+        if !self.hasReadManifestThisLaunch {
+          await self.backfillOwnedArtistImages(accountInfo: accountInfo)
+        }
+        await self.backfillOwnedAlbumCovers(accountInfo: accountInfo)
+      } while self.landedCoverFetchAgain
+    }
+    landedCoverFetch = task
+    await task.value
+    landedCoverFetch = nil
+  }
+
+  /// For a wake in the background: stay until the covers asked for are on the phone, or
+  /// `seconds` have passed, before iOS is told the app is done.
+  public func waitForLandedCovers(seconds: TimeInterval = 15) async {
+    await landedCoverFetch?.value
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline,
+          coversAsked.contains(where: { $0.imagePath == nil && $0.status != .FetchError }) {
+      try? await Task.sleep(nanoseconds: 500_000_000)
+    }
+    coversAsked.removeAll()
   }
 
   /// cassette §art-collapse: one-time re-tier heal. Walks the account's artworks
@@ -933,7 +978,8 @@ public final class IntentExecutor {
         contentVersion: album.contentVersion
       ))
     }
-    guard !manifestByAlbum.isEmpty else { return }
+    // An empty list is a good read with no picks to protect (BUG-1432): it goes on, so the
+    // cover fill-in below is not held back on a phone whose computer has listed no artwork yet.
     // Bind to a `let` so the @Sendable background closure captures an immutable
     // (and Sendable) value rather than a captured `var`.
     let byAlbum = manifestByAlbum
