@@ -1828,8 +1828,9 @@ enum SearchMatcher {
 /// and artist names stay plain, since the mock's orange breaks the colour rule and a
 /// per-row colour is the founder's call.
 enum SearchHighlight {
-  /// `text` in `style` (its font, tracking and capitals) with the first occurrence of
-  /// `query`, ignoring case and accents, in `hitColor`. No match, no highlight.
+  /// `text`, a name, in `style` (its font and tracking) as the artist writes it, never in the
+  /// style's capitals (C-names-as-written, the founder, 2026-12-16, card 1267), with the first
+  /// occurrence of `query`, ignoring case and accents, in `hitColor`. No match, no highlight.
   @MainActor
   static func attributed(
     _ text: String,
@@ -1843,14 +1844,14 @@ enum SearchHighlight {
     guard !needle.isEmpty,
           let range = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive])
     else {
-      return .cassette(text, style, color: color)
+      return .cassette(text, style, color: color, uppercase: false)
     }
-    // Each run is cased on its own, so a capital that changes length never shifts the lit
-    // letters.
+    let before = String(text[..<range.lowerBound])
+    let after = String(text[range.upperBound...])
     let result = NSMutableAttributedString()
-    result.append(.cassette(String(text[..<range.lowerBound]), style, color: color))
-    result.append(.cassette(String(text[range]), style, color: hitColor))
-    result.append(.cassette(String(text[range.upperBound...]), style, color: color))
+    result.append(.cassette(before, style, color: color, uppercase: false))
+    result.append(.cassette(String(text[range]), style, color: hitColor, uppercase: false))
+    result.append(.cassette(after, style, color: color, uppercase: false))
     return result
   }
 }
@@ -2108,7 +2109,7 @@ final class SearchTopResultCell: UITableViewCell {
     }
   }
 
-  /// The name in the shout role (Barlow ExtraBold 26, capitals), the typed letters lit.
+  /// The name in the shout role (Barlow ExtraBold 26), as written, the typed letters lit.
   private func renderName(hitColor: UIColor) {
     nameLabel.attributedText = SearchHighlight.attributed(
       name,

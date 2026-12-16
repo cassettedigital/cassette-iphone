@@ -130,10 +130,10 @@ public enum CassetteKitTokens {
     public static let largeTitle = TypeRole(face: "Barlow Condensed", weight: 700, size: 34, kern: 0, upper: false, italic: false)
     public static let tabLabel = TypeRole(face: "Barlow Condensed", weight: 600, size: 10, kern: 0, upper: false, italic: false)
     public static let shout = TypeRole(face: "Barlow Condensed", weight: 800, size: 26, kern: 0.13, upper: true, italic: false)
-    public static let pageTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 36, kern: -0.18, upper: true, italic: false)
-    public static let heroName = TypeRole(face: "Barlow Condensed", weight: 800, size: 46, kern: -0.23, upper: true, italic: false)
-    public static let playerTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 34, kern: 0, upper: true, italic: false)
-    public static let cardTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 22, kern: 0, upper: true, italic: false)
+    public static let pageTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 36, kern: -0.18, upper: false, italic: false)
+    public static let heroName = TypeRole(face: "Barlow Condensed", weight: 800, size: 46, kern: -0.23, upper: false, italic: false)
+    public static let playerTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 34, kern: 0, upper: false, italic: false)
+    public static let cardTitle = TypeRole(face: "Barlow Condensed", weight: 800, size: 22, kern: 0, upper: false, italic: false)
     public static let tileLabel = TypeRole(face: "Barlow Condensed", weight: 700, size: 20, kern: 0, upper: false, italic: false)
     public static let pill = TypeRole(face: "Barlow Condensed", weight: 700, size: 16, kern: 1.3, upper: true, italic: false)
     public static let answer = TypeRole(face: "New York", weight: 500, size: 25, kern: -0.25, upper: false, italic: true)
@@ -299,10 +299,10 @@ public enum CassetteKitTokens {
       public static let link = TypeRole(face: "DM Mono", weight: 500, minSize: 12, maxSize: 12, line: 1, trackEm: 0.16, upper: true)
       public static let meta = TypeRole(face: "DM Mono", weight: 500, minSize: 11, maxSize: 11, line: 1.3, trackEm: 0.08, upper: false)
       public static let poster = TypeRole(face: "Barlow Condensed", weight: 800, minSize: 60, maxSize: 148, line: 0.86, trackEm: 0, upper: true)
-      public static let heroName = TypeRole(face: "Barlow Condensed", weight: 800, minSize: 36, maxSize: 108, line: 0.86, trackEm: 0, upper: true)
+      public static let heroName = TypeRole(face: "Barlow Condensed", weight: 800, minSize: 36, maxSize: 108, line: 0.86, trackEm: 0, upper: false)
       public static let groupLabel = TypeRole(face: "Barlow Condensed", weight: 700, minSize: 13, maxSize: 13, line: 1.1, trackEm: 0.10769, upper: true)
       public static let voice = TypeRole(face: "New York", weight: 500, minSize: 25, maxSize: 25, line: 1.1, trackEm: -0.01, upper: false)
-      public static let name = TypeRole(face: "Barlow Condensed", weight: 700, minSize: 21, maxSize: 21, line: 1, trackEm: 0, upper: true)
+      public static let name = TypeRole(face: "Barlow Condensed", weight: 700, minSize: 21, maxSize: 21, line: 1, trackEm: 0, upper: false)
       public static let item = TypeRole(face: "New York", weight: 400, minSize: 18, maxSize: 18, line: 1.4, trackEm: 0, upper: false)
       public static let line = TypeRole(face: "New York", weight: 400, minSize: 15, maxSize: 15, line: 1.45, trackEm: 0, upper: false)
       public static let figures = TypeRole(face: "DM Mono", weight: 500, minSize: 11, maxSize: 11, line: 1.3, trackEm: 0.08, upper: false)
@@ -370,6 +370,10 @@ public enum CassetteKitTokens {
   public enum Hold {
     public static let line: CGFloat = 17
     public static let stackedLines: Int = 3
+    /// A record's stacked name, fitted for the artist's own spelling (hold.nameFit): the display face's average letter
+    /// in ems, and how many lines the whole name may fill.
+    public static let nameLetter: CGFloat = 0.45
+    public static let nameLines: CGFloat = 1.8
     public static let growBy: CGFloat = 24
     public static let captionShelf: Int = 1
     public static let captionGrid: Int = 2

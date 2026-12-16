@@ -2,7 +2,7 @@
 //  ResumeCardName.swift
 //  AmperfyKit
 //
-//  Cassette (BUG-1387): the Resume card's name, in the card title's capitals. A record's name takes
+//  Cassette (BUG-1387): the Resume card's name, in the card title as written. A record's name takes
 // up to three  lines with its artist's italic line under them (the navigator, round 1129). A name
 // with no artist under it (a  made-for-you mix, a playlist) may take that line too: on an iPhone SE
 // "Been a While Since the Back of the Shelf"  lost "SHELF" after three lines while the artist's
@@ -41,7 +41,8 @@ public enum ResumeCardName {
     withArtist ? lines : linesAlone
   }
 
-  /// Words a cut name never ends on: they promise a word that never comes.
+  /// Words a cut name never ends on: they promise a word that never comes. Compared in capitals,
+  /// so a name in any case meets them.
   static let joiningWords: Set<String> = [
     "A", "AN", "THE", "AND", "OR", "NOR", "BUT", "OF", "TO", "IN", "ON", "AT", "BY", "FOR", "FROM",
     "WITH", "AS", "&", "+",
@@ -50,7 +51,8 @@ public enum ResumeCardName {
   /// Marks a cut name never ends on either: "THE DRIVER:" ends "THE DRIVER…".
   private static let strays = CharacterSet(charactersIn: ",;:-/&\u{2013}\u{2014}")
 
-  /// The name in the card title's capitals, in the paper's ink.
+  /// The name in the card title, as the artist writes it (C-names-as-written, the founder,
+  /// 2026-12-16, card 1267), in the paper's ink.
   public static func text(_ name: String) -> NSAttributedString {
     NSAttributedString.cassette(name, .cardTitle, color: UIColor.cassette(.textPrimary))
   }

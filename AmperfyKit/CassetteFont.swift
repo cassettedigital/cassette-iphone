@@ -254,14 +254,16 @@ public enum CassetteTextStyle: CaseIterable, Sendable {
   /// Barlow Condensed ExtraBold 26, tracked +0.13, uppercased: the first voice of a row
   /// heading ("ON REPEAT").
   case shout
-  /// Barlow Condensed ExtraBold 36, -0.18, uppercased: album and playlist titles, the
-  /// device page title.
+  /// Barlow Condensed ExtraBold 36, -0.18, as written: a station's name, the device page title.
+  /// The four name roles here draw a name as the artist writes it (C-names-as-written, the
+  /// founder, 2026-12-16, card 1267); a caller that sets our own words in one asks for capitals.
   case pageTitle
-  /// Barlow Condensed ExtraBold 46, -0.23, uppercased: the artist name, the Mac name.
+  /// Barlow Condensed ExtraBold 46, -0.23, as written: the artist name, the computer's name.
   case heroName
-  /// Barlow Condensed ExtraBold 34, uppercased: the Now Playing title.
+  /// Barlow Condensed ExtraBold 34, as written: the Now Playing title.
   case playerTitle
-  /// Barlow Condensed ExtraBold 22, uppercased: the Resume card title.
+  /// Barlow Condensed ExtraBold 22, as written: the Resume card title, the Deep dive card's
+  /// record.
   case cardTitle
   /// Barlow Condensed Bold 20: the Lately and mood door labels.
   case tileLabel
@@ -356,7 +358,8 @@ public enum CassetteTextStyle: CaseIterable, Sendable {
   }
 
   /// Whether the role is set in capitals (the mock's text-transform: uppercase). False for
-  /// every role that predates phone-taste.
+  /// every role that predates phone-taste, and for the roles that draw a name (pageTitle,
+  /// heroName, playerTitle, cardTitle): a name keeps the artist's own spelling.
   public var isUppercased: Bool {
     kitRole.upper
   }
@@ -445,11 +448,12 @@ extension NSAttributedString {
 }
 
 extension View {
-  /// A role in SwiftUI: its font, tracking and capitals.
-  public func cassetteText(_ style: CassetteTextStyle) -> some View {
+  /// A role in SwiftUI: its font, tracking and capitals. Capitals when
+  /// `uppercase ?? style.isUppercased`, as `NSAttributedString.cassette` sets them.
+  public func cassetteText(_ style: CassetteTextStyle, uppercase: Bool? = nil) -> some View {
     font(.cassette(style))
       .tracking(style.kern)
-      .textCase(style.isUppercased ? .uppercase : nil)
+      .textCase((uppercase ?? style.isUppercased) ? .uppercase : nil)
   }
 }
 

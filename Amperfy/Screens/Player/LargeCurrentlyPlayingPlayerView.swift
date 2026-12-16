@@ -187,10 +187,9 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     // refresh() also stops feeding the album outlets so nothing un-hides it.
     albumContainerView.isHidden = true
     // phone-taste (np-title-type, np-artist-voice): the song in the player's big condensed
-    // capitals (Barlow ExtraBold 34; refresh() sets the capitals, so the mini player and
-    // the lock screen keep mixed case), and the artist in the answer voice (New York italic
-    // 23) in the record's colour. (Album style retained for completeness though the album
-    // row is hidden above.)
+    // voice (Barlow ExtraBold 34), as the artist writes it (C-names-as-written, card 1267), and
+    // the artist in the answer voice (New York italic 23) in the record's colour. (Album style
+    // retained for completeness though the album row is hidden above.)
     titleLabel.font = UIFont.cassette(.playerTitle)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
     albumLabel.font = UIFont.cassette(.metadata)
@@ -431,9 +430,10 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     artistLabel.textColor = tint.text
   }
 
-  /// The shared refresh writes the song title here in mixed case, and only its capitals
-  /// reach the marquee. Writing both cases into the marquee would restart its scroll on
-  /// every refresh, since it only skips a text it already shows.
+  /// The shared refresh writes the title here, and only what the sheet shows reaches the
+  /// marquee: the song as written, or the empty sheet's own words in capitals. Writing both
+  /// into the marquee would restart its scroll on every refresh, since it only skips a text it
+  /// already shows.
   private lazy var mixedCaseTitle = UILabel()
 
   // MARK: Station line
@@ -498,10 +498,16 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     }
     let info = RadioCatalog.shared.station(forStreamUrl: radio.url)
     // the station's name and nothing else (the founder, 2026-10-31: the network and city were
-    // fodder for truncation), in ink lit by the cover like the sheet's other small words
+    // fodder for truncation), in ink lit by the cover like the sheet's other small words; a
+    // name in the kicker's voice keeps its own spelling (C-names-as-written, card 1267)
     let line = info?.name ?? radio.title
     let ink = (rootView?.coverTint ?? .neutral).kickerInk(inkShare: 0.7)
-    stationLabel.attributedText = NSAttributedString.cassette(line, .kicker, color: ink)
+    stationLabel.attributedText = NSAttributedString.cassette(
+      line,
+      .kicker,
+      color: ink,
+      uppercase: false
+    )
     stationRow.accessibilityLabel = "Station: \(line)"
     stationMark.image = RadioMark.image(for: radio, side: 44) { [weak self] in
       self?.refreshStationRow()
@@ -518,9 +524,11 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
       titleLabel: mixedCaseTitle,
       artistLabel: artistLabel
     )
-    // phone-taste: capitals on this sheet only (the mock's text-transform); VoiceOver
-    // still reads the title as written.
-    titleLabel.text = mixedCaseTitle.text?.uppercased()
+    // A song, a stream's title or a station is a name and shows as written (C-names-as-written,
+    // the founder, 2026-12-16, card 1267); only the empty sheet's own words ("No music
+    // playing") are set in capitals. VoiceOver reads the title as written.
+    let isPlaying = rootView?.player.currentlyPlaying != nil
+    titleLabel.text = isPlaying ? mixedCaseTitle.text : mixedCaseTitle.text?.uppercased()
     titleLabel.accessibilityLabel = mixedCaseTitle.text
     refreshStationRow()
     saveKey?.refresh()

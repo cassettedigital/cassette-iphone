@@ -155,8 +155,10 @@ import SwiftUI
           }
           .foregroundStyle(Color.cassette(.textSecondary))
           .padding(.bottom, 8)
+          // the computer's own name as it is written (C-names-as-written, card 1267); with no
+          // name, the state in the title is our own words and keeps its capitals
           Text(title)
-            .cassetteText(.heroName)
+            .cassetteText(.heroName, uppercase: model.hubName == nil)
             .foregroundStyle(Color.cassette(.textPrimary))
             .lineLimit(2)
             .minimumScaleFactor(0.7)

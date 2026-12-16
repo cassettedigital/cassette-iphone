@@ -133,11 +133,11 @@ final class DeepDiveCardCell: BasicCollectionCell {
   }
 
   func display(album: Album) {
+    // the record's name as the artist writes it (C-names-as-written, card 1267)
     titleLabel.attributedText = NSAttributedString.cassette(
       album.name,
       .cardTitle,
-      color: UIColor.cassette(.textPrimary),
-      uppercase: true
+      color: UIColor.cassette(.textPrimary)
     )
     artistLabel.attributedText = NSAttributedString.cassette(
       album.artist?.name ?? "",

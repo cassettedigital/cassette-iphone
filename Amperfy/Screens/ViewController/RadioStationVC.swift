@@ -366,8 +366,10 @@ final class RadioStationVC: UIViewController, UIScrollViewDelegate, MusicPlayabl
 
     nameLabel.numberOfLines = 0
     nameLabel.textAlignment = .center
+    // the station's name as it writes itself (C-names-as-written, the founder, 2026-12-16,
+    // card 1267)
     nameLabel.attributedText = NSAttributedString.cassette(
-      station.name.uppercased(),
+      station.name,
       .pageTitle,
       color: .cassette(.textPrimary)
     )

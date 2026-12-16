@@ -659,7 +659,8 @@ extension CarPlaySceneDelegate {
       return (style.mosaicArt(covers: session.moodCovers["lately"] ?? [], word: "Lately", slot: slot), "Lately")
     case let .door(_, label, hexColor):
       let color = UIColor(cassetteHexString: hexColor) ?? UIColor.cassette(.surfaceElevated)
-      return (style.wordArt(word: label, color: color, slot: slot), label)
+      // a door's label is a mood word, our own: it keeps its capitals
+      return (style.wordArt(word: label, color: color, slot: slot, uppercase: true), label)
     case let .mix(id, title, hexColor):
       if let hexColor {
         if let cover = session.moodCovers[id]?.first {

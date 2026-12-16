@@ -162,8 +162,9 @@ import SwiftUI
         }
         .foregroundStyle(Color.cassette(.textSecondary))
         .padding(.bottom, 8)
+        // the page title's count is our own words, not a name: it keeps its capitals (card 1267)
         Text(count == 1 ? "1 album" : "\(DeviceFormat.count(count)) albums")
-          .cassetteText(.pageTitle)
+          .cassetteText(.pageTitle, uppercase: true)
           .foregroundStyle(Color.cassette(.textPrimary))
           .accessibilityAddTraits(.isHeader)
         Text("\(DeviceFormat.count(songs)) \(songs == 1 ? "song" : "songs") · \(DeviceFormat.size(bytes))")

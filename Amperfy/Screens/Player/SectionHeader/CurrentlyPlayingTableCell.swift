@@ -70,8 +70,8 @@ class CurrentlyPlayingTableCell: BasicTableCell {
   /// cassette (BUG-418): the compact now-playing header at the top of the queue
   /// rendered in the XIB's bold-system 17/19 and system 16/17. Re-stamped on trait change.
   /// phone-taste (queue-now-row): the same voice as Now Playing, a step smaller: the song on the
-  /// kit's `cardTitle` role (round 7b, `CassetteNowRow.titleRole`; refresh() sets the capitals),
-  /// the artist in the answer voice (New York italic 20) in the record's colour.
+  /// kit's `cardTitle` role (round 7b, `CassetteNowRow.titleRole`), as the artist writes it, the
+  /// artist in the answer voice (New York italic 20) in the record's colour.
   private func applyCassetteType() {
     titleLabel.font = UIFont.cassette(CassetteNowRow.titleRole)
     titleLabel.textColor = UIColor.cassette(.textPrimary)
@@ -90,8 +90,8 @@ class CurrentlyPlayingTableCell: BasicTableCell {
     applyCassetteType()
   }
 
-  /// The shared refresh writes the song title here in mixed case, and only its capitals
-  /// reach the marquee, which then restarts its scroll only when the song changes.
+  /// The shared refresh writes the title here, and only what the row shows reaches the
+  /// marquee, which then restarts its scroll only when the song changes.
   private lazy var mixedCaseTitle = UILabel()
 
   func refresh() {
@@ -100,9 +100,11 @@ class CurrentlyPlayingTableCell: BasicTableCell {
       titleLabel: mixedCaseTitle,
       artistLabel: artistLabel
     )
-    // phone-taste: capitals here only; the mini player and the lock screen keep mixed
-    // case, and VoiceOver reads the title as written.
-    titleLabel.text = mixedCaseTitle.text?.uppercased()
+    // A song is a name and shows as written, as on Now Playing (C-names-as-written, the
+    // founder, 2026-12-16, card 1267); only the empty row's own words ("No music playing")
+    // are set in capitals. VoiceOver reads the title as written.
+    let isPlaying = rootView?.player.currentlyPlaying != nil
+    titleLabel.text = isPlaying ? mixedCaseTitle.text : mixedCaseTitle.text?.uppercased()
     titleLabel.accessibilityLabel = mixedCaseTitle.text
     saveKey?.refresh()
     rootView?.refreshOptionButton(button: optionsButton, rootView: rootView)

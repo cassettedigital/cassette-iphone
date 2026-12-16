@@ -8,7 +8,7 @@
 //
 //  The now-playing card (nowplaying/spec.md, the founder's 11-29 round): one card, the same
 //  anatomy as the windows' CardFrame at the phone's density. The iPhone player's wash behind the
-//  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title's capitals,
+//  whole card (RecordWashView, the kit's `Wash`); the record's name in the card title, as written,
 //  up to three lines (four with no artist under it), then cut at a whole word; the artist in the
 // italic answer, in the record's ink; under them, a quiet progress line while the position is
 // known, its room held so the words never move. The words' block is centred on the card, on the
@@ -31,8 +31,9 @@ final class ResumeCardCell: BasicCollectionCell {
   private static let padding: CGFloat = 12
   private static let gap: CGFloat = 16
   private static let cover: CGFloat = cardHeight - 2 * padding
-  /// The empty room between the name's line top and its capitals: the words' block is centred on
-  /// what shows (the capitals down to the progress line), not on the air above the first line.
+  /// The empty room between the name's line top and its letters (the cap height): the words'
+  /// block is centred on what shows (the letters down to the progress line), not on the air above
+  /// the first line.
   private static let nameCapInset: CGFloat = {
     let font = UIFont.cassette(.cardTitle)
     return max(font.ascender - font.capHeight, 0)
@@ -78,7 +79,8 @@ final class ResumeCardCell: BasicCollectionCell {
   /// (`MadeForYouArt`, four of its covers or the mood's drawing), made the first time a mix shows.
   private var mixArtView: (UIView & UIContentView)?
 
-  /// The record's name, the card title's capitals, growing up to three lines (the founder,
+  /// The record's name in the card title, as the artist writes it (C-names-as-written, card
+  /// 1267), growing up to three lines (the founder,
   /// 2026-11-29), four with no artist under it (BUG-1387, `ResumeCardName`), then cut at a whole
   /// word.
   private let nameLabel: WholeWordNameLabel = {
@@ -357,7 +359,7 @@ final class ResumeCardCell: BasicCollectionCell {
     layoutProgress()
   }
 
-  /// The capitals' limit at the cover's top gives way a point or two before a three-line name
+  /// The letters' limit at the cover's top gives way a point or two before a three-line name
   /// loses a line: below the labels' hold on their own height (750), so the solver never squeezes a
   /// label. The foot never gives: the progress line never drops below the cover.
   private func roomAbove(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {

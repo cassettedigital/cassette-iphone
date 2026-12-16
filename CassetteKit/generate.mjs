@@ -504,6 +504,8 @@ const headLetters = (l) => [
   `  --key-head-pad: ${l.pad}px;`,
   `  --key-head-gap: ${l.gap}px;`,
 ];
+/** The type roles a frame sets rather than the taste sheet: the registry names the frame's own names for them. */
+const FRAME_ROLE = { button: { web: "--key-letters", track: "--key-track" } };
 const keyLetters = (l) => [
   `  --key-letters: 700 ${l.size}px / 1.05 var(--font-display), "Barlow Condensed", sans-serif;`,
   `  --key-track: ${l.track};`,
@@ -557,6 +559,8 @@ const sys = [
   "  /* the rooms held still (round 2's Holding still): a passing line's room, a name's, a caption's lines, the rails */",
   `  --hold-line: ${HD.line.px}px;`,
   `  --hold-stacked-lines: ${HD.stackedLines.lines};`,
+  `  --hold-name-letter: ${HD.nameFit.letter};`,
+  `  --hold-name-lines: ${HD.nameFit.lines};`,
   `  --hold-grow-by: ${HD.growBy.px}px;`,
   `  --hold-caption-shelf: ${HD.caption.shelf};`,
   `  --hold-caption-grid: ${HD.caption.grid};`,
@@ -601,7 +605,7 @@ const scales = {
   motion: { curves: M.curves, durations: M.durations, retired: M.retired },
   layers: Object.fromEntries(Object.entries(LA).filter(([k]) => k !== "$about")),
   corner: { card: CR.card, pictureCard: CR.pictureCard, panel: CR.panel },
-  hold: { line: HD.line.px, stackedLines: HD.stackedLines.lines, growBy: HD.growBy.px, caption: { shelf: HD.caption.shelf, grid: HD.caption.grid }, rail: { ...HD.rail, css: sizeOf(HD.rail), why: undefined }, aside: { ...HD.aside, css: sizeOf(HD.aside), why: undefined } },
+  hold: { line: HD.line.px, stackedLines: HD.stackedLines.lines, nameFit: { letter: HD.nameFit.letter, lines: HD.nameFit.lines }, growBy: HD.growBy.px, caption: { shelf: HD.caption.shelf, grid: HD.caption.grid }, rail: { ...HD.rail, css: sizeOf(HD.rail), why: undefined }, aside: { ...HD.aside, css: sizeOf(HD.aside), why: undefined } },
   density: Object.fromEntries(Object.entries(DN).filter(([k]) => k !== "$about")),
   roles: Object.fromEntries(
     Object.entries(T.roles)
@@ -609,7 +613,9 @@ const scales = {
       .map(([k, job]) => {
         const v = tasteType[k];
         if (!v) return [k, { job, web: null, phones: t.type.tabLabel ? { face: t.face[t.type.tabLabel.face].ios, weight: t.type.tabLabel.weight, size: t.type.tabLabel.size } : null }];
-        return [k, { job, web: `--t-${kebab(k)}`, same: v.same ?? null, face: T.face[v.face] ? t.face[T.face[v.face]].web.split(",")[1]?.trim().replace(/"/g, "") ?? v.face : v.face, weight: v.weight, size: typeof v.size === "number" ? `${v.size}px` : sizeOf(v.size), line: v.line, upper: !!v.upper, italic: !!v.italic }];
+        // words on a key follow the frame (control.letters, src/system.css): the role names the frame's name, so a part
+        // that follows the registry reads the size its frame sets (round discover-window, 2026-12-13)
+        return [k, { job, web: FRAME_ROLE[k]?.web ?? `--t-${kebab(k)}`, track: FRAME_ROLE[k]?.track ?? `--t-${kebab(k)}-track`, same: v.same ?? null, face: T.face[v.face] ? t.face[T.face[v.face]].web.split(",")[1]?.trim().replace(/"/g, "") ?? v.face : v.face, weight: v.weight, size: typeof v.size === "number" ? `${v.size}px` : sizeOf(v.size), line: v.line, upper: !!v.upper, italic: !!v.italic }];
       }),
   ),
   type: { floor: T.floor, appFloor: T.appFloor },
@@ -724,6 +730,10 @@ sw.push(
   "  public enum Hold {",
   `    public static let line: CGFloat = ${HD.line.px}`,
   `    public static let stackedLines: Int = ${HD.stackedLines.lines}`,
+  "    /// A record's stacked name, fitted for the artist's own spelling (hold.nameFit): the display face's average letter",
+  "    /// in ems, and how many lines the whole name may fill.",
+  `    public static let nameLetter: CGFloat = ${HD.nameFit.letter}`,
+  `    public static let nameLines: CGFloat = ${HD.nameFit.lines}`,
   `    public static let growBy: CGFloat = ${HD.growBy.px}`,
   `    public static let captionShelf: Int = ${HD.caption.shelf}`,
   `    public static let captionGrid: Int = ${HD.caption.grid}`,
@@ -960,6 +970,10 @@ kt.push(
   "    object Hold {",
   `        const val line: Float = ${HD.line.px}f`,
   `        const val stackedLines: Int = ${HD.stackedLines.lines}`,
+  "        /** A record's stacked name, fitted for the artist's own spelling (hold.nameFit): the display face's average",
+  "            letter in ems, and how many lines the whole name may fill. */",
+  `        const val nameLetter: Float = ${HD.nameFit.letter}f`,
+  `        const val nameLines: Float = ${HD.nameFit.lines}f`,
   `        const val growBy: Float = ${HD.growBy.px}f`,
   `        const val captionShelf: Int = ${HD.caption.shelf}`,
   `        const val captionGrid: Int = ${HD.caption.grid}`,

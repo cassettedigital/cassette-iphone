@@ -36,6 +36,10 @@ import UIKit
 /// what's under it down, and a name that needs more than three lines steps down to the section
 /// heading's voice (the shout), its floor, and wraps for every line it needs: never an ellipsis on
 /// a record's own page. Shelves and grids still cut a long name to their lines.
+///
+/// Every name here is drawn as the artist writes it, at its size and at the floor alike: never in
+/// capitals (C-names-as-written, the founder, 2026-12-16, card 1267: "Müssen nur wollen", dEUS and
+/// bdrmm keep their spelling).
 enum RecordName {
   struct Fit {
     /// The name, in its voice or at the floor.
@@ -43,7 +47,8 @@ enum RecordName {
   }
 
   /// Fits `name` to `width` in `voice`, or at the floor past three lines; `set` draws words in a
-  /// voice, with the caller's colour, line height and alignment.
+  /// voice, with the caller's colour, line height and alignment, and the name as written (the
+  /// floor's shout role is otherwise set in capitals).
   static func fit(
     _ name: String,
     voice: CassetteTextStyle,
@@ -94,19 +99,23 @@ enum RecordName {
     let height: CGFloat
     /// The narrowest width that keeps the same lines (the website's `text-wrap: balance`).
     let width: CGFloat
-    /// How much higher TextKit sets a line's capitals than the website does (`StackedNameLabel`).
+    /// How much higher TextKit sets a line's letters than the website does (`StackedNameLabel`).
     let drop: CGFloat
   }
 
   /// The website's stacked title size for `name` in a column `width` wide (album.module.css
   /// `.title` below 760, with shape.ts `titleFit`): clamp(36, the longest word's and the length's
-  /// fit, the length's cap x 0.6 and never past 76). Lengths count as the website's do.
+  /// fit, the length's cap x 0.6 and never past 76). Lengths count as the website's do. The fit
+  /// reads the kit's average letter for the name as written and the lines the whole name may fill
+  /// (tokens.json hold.nameFit), the same numbers the website's and Android's heads read.
   static func stackedSize(_ name: String, width: CGFloat) -> CGFloat {
     let longestWord = name.split(whereSeparator: \.isWhitespace).map(\.utf16.count).max() ?? 0
     let word = CGFloat(max(4, longestWord))
     let length = CGFloat(max(1, name.utf16.count))
     let cap: CGFloat = length <= 12 ? 132 : length <= 24 ? 104 : length <= 40 ? 76 : 56
-    let fitted = min(width / (word * 0.5), width * 3.6 / length)
+    let letter = CassetteKitTokens.Hold.nameLetter
+    let lines = CassetteKitTokens.Hold.nameLines
+    let fitted = min(width / (word * letter), width * lines / (length * letter))
     return max(36, min(fitted, min(cap * 0.6, 76)))
   }
 
@@ -115,10 +124,10 @@ enum RecordName {
 
   static func stacked(_ name: String, width: CGFloat, color: UIColor) -> Stacked {
     let size = stackedSize(name, width: width)
-    // the website's title: ExtraBold capitals tracked -0.012em, lines 0.86 apart
+    // the website's title: ExtraBold tracked -0.012em, lines 0.86 apart, the name as written
     let voice = UIFont.cassetteDisplay(size: size, weight: .extraBold)
     let whole = stackedText(
-      name.uppercased(),
+      name,
       font: voice,
       kern: -0.012 * size,
       line: 0.86,
@@ -127,10 +136,11 @@ enum RecordName {
     if lineCount(whole, width: width, line: 0.86 * size) <= stackedLines {
       return stacked(whole, width: width, font: voice, line: 0.86 * size)
     }
-    // the floor: the section heading's voice, lines 0.92 apart (the website's --t-head-small-page)
+    // the floor: the section heading's voice, lines 0.92 apart (the website's --t-head-small-page),
+    // the name still as written though the shout sets our own words in capitals
     let floor = UIFont.cassette(.shout)
     let text = stackedText(
-      CassetteTextStyle.shout.isUppercased ? name.uppercased() : name,
+      name,
       font: floor,
       kern: CassetteTextStyle.shout.kern,
       line: 0.92,
@@ -162,7 +172,7 @@ enum RecordName {
       let mid = (low + high) / 2
       if lineCount(text, width: mid, line: line) <= lines { high = mid } else { low = mid }
     }
-    // TextKit sits a short line's capitals on its foot; CSS centres the face's height on it
+    // TextKit sits a short line's letters on its foot; CSS centres the face's height on it
     let drop = max(0, (font.ascender - font.descender - line) / 2)
     return Stacked(text: text, height: CGFloat(lines) * line, width: ceil(high), drop: drop)
   }
@@ -201,9 +211,9 @@ enum RecordName {
 // MARK: - StackedNameLabel
 
 /// A name on the website's line pitch. With lines shorter than the face (0.86 of its size), TextKit
-/// sets each line's capitals on its foot, `drop` higher than CSS sets them in the same box. So the
+/// sets each line's letters on its foot, `drop` higher than CSS sets them in the same box. So the
 /// label draws its text `drop` lower and stands that much taller than the website's box: the
-/// capitals land where the website's do and nothing is clipped. Its holder sizes it to the box and
+/// letters land where the website's do and nothing is clipped. Its holder sizes it to the box and
 /// lets the foot hang over the gap below, as the website's line box does.
 ///
 /// With a drop it measures and draws its text itself, the way `RecordName` counted its lines:
@@ -1284,8 +1294,8 @@ class GenericDetailTableHeader: UIView {
     resizeToFit()
   }
 
-  /// The title in the header's voice: today's Barlow Bold 30, the room's 36pt ExtraBold
-  /// capitals, or the artist hero's 46pt name with a soft shadow.
+  /// The title in the header's voice: today's Barlow Bold 30, the stacked ExtraBold name, or the
+  /// artist hero's 46pt name with a soft shadow, each as the artist writes it.
   private func applyTitle(name: String, layout: HeroLayout) {
     useStackedName(layout == .room)
     switch layout {
@@ -1367,6 +1377,7 @@ class GenericDetailTableHeader: UIView {
         words,
         style,
         color: ink,
+        uppercase: false,
         alignment: .center,
         lineHeightMultiple: lineHeight
       )

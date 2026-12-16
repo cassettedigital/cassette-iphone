@@ -187,8 +187,15 @@ struct CarPlayStyle {
 
   /// A mood door, or a station with no logo: its colour running into the sunken surface, its
   /// name in our type along the bottom. Drawn square at the slot's size and the car's scale;
-  /// the car may round the corners itself.
-  func wordArt(word: String, color: UIColor, slot: Slot = .shelf) -> UIImage {
+  /// the car may round the corners itself. A station's or a mix's name is drawn as written; a
+  /// mood door's label is our own word and asks for capitals (`uppercase`).
+  func wordArt(
+    word: String,
+    color: UIColor,
+    slot: Slot = .shelf,
+    uppercase: Bool = false
+  )
+    -> UIImage {
     let side = slotSize(slot).width
     return perAppearance { _ in
       madeImage(side: side) { context, rect in
@@ -198,7 +205,7 @@ struct CarPlayStyle {
           from: color,
           to: UIColor.cassette(.surfaceSunken)
         )
-        Self.drawMadeWord(word, side: side)
+        Self.drawMadeWord(word, uppercase: uppercase, side: side)
       }
     }
   }
@@ -221,7 +228,8 @@ struct CarPlayStyle {
     let rect = CGRect(x: 0, y: 0, width: side, height: side)
     return UIGraphicsImageRenderer(size: rect.size, format: format).image { renderer in
       fillAngledGradient(renderer.cgContext, rect: rect, from: color, to: UIColor.cassette(.surfaceSunken))
-      drawMadeWord(word, side: side, trailingReserve: trailingReserve)
+      // a station's name, as it writes itself
+      drawMadeWord(word, uppercase: false, side: side, trailingReserve: trailingReserve)
     }
   }
 
@@ -249,7 +257,8 @@ struct CarPlayStyle {
         Self.drawAspectFill(cover, in: cell, context: context)
       }
       Self.fillScrim(context, rect: rect)
-      Self.drawMadeWord(word, side: side)
+      // a mix's name, as written
+      Self.drawMadeWord(word, uppercase: false, side: side)
     } }
   }
 
@@ -340,11 +349,18 @@ struct CarPlayStyle {
     context.restoreGState()
   }
 
-  /// The word in our type: upper-cased, bottom-anchored, wrapped to at most three lines, and
-  /// stepped down in size while a line still overflows. At the smallest size a name that still
-  /// does not fit keeps its first three lines; the title under the tile carries it in full.
-  private static func drawMadeWord(_ word: String, side: CGFloat, trailingReserve: CGFloat = 0) {
-    let text = word.uppercased()
+  /// The word in our type: bottom-anchored, wrapped to at most three lines, and stepped down in
+  /// size while a line still overflows. At the smallest size a name that still does not fit keeps
+  /// its first three lines; the title under the tile carries it in full. A name (a station's, a
+  /// mix's) is drawn and measured as written (C-names-as-written, the founder, 2026-12-16, card
+  /// 1267); only our own words (a mood door's label) are upper-cased.
+  private static func drawMadeWord(
+    _ word: String,
+    uppercase: Bool,
+    side: CGFloat,
+    trailingReserve: CGFloat = 0
+  ) {
+    let text = uppercase ? word.uppercased() : word
     let inset = side * Made.sideInset
     let width = side - inset * 2 - max(0, trailingReserve - inset)
     let largest = side * Made.textSize

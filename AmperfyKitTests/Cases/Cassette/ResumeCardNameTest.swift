@@ -8,6 +8,10 @@
 //  word that isn't a joining word. Measured in the card's own type at the widths the card gives
 //  its name; the card reads the rule from the file that draws it (the test host doesn't draw Home).
 //
+//  Names show as the artist writes them (C-names-as-written, the founder, 2026-12-16, card 1267),
+//  and mixed case is narrower than capitals: "Been a While Since the Back of the Shelf" now fits
+//  three lines on an SE. The fault is held with a longer name that still needs four.
+//
 //  This program is free software: you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License as published by
 //  the Free Software Foundation, either version 3 of the License, or
@@ -35,7 +39,7 @@ final class ResumeCardNameTest: XCTestCase {
 
   private let se = nameWidth(screen: 375)
   private let seventeen = nameWidth(screen: 402)
-  private let longMix = "Been a While Since the Back of the Shelf"
+  private let longMix = "Been a Long While Since the Back of the Shelf"
   private let longRecord = "Everything We Said on the Long Drive Back from the Coast"
 
   private var title: UIFont { UIFont.cassette(.cardTitle) }
@@ -63,7 +67,7 @@ final class ResumeCardNameTest: XCTestCase {
       width: se,
       lines: ResumeCardName.lines(withArtist: false)
     )
-    XCTAssertEqual(shown.string, longMix.uppercased())
+    XCTAssertEqual(shown.string, longMix, "the name is cut, or respelled")
     XCTAssertLessThanOrEqual(lines(shown, se), ResumeCardName.linesAlone)
   }
 
@@ -73,7 +77,7 @@ final class ResumeCardNameTest: XCTestCase {
     let full = ResumeCardName.text(longMix)
     XCTAssertLessThanOrEqual(lines(full, seventeen), ResumeCardName.lines)
     let shown = ResumeCardName.cut(longMix, width: seventeen, lines: ResumeCardName.lines)
-    XCTAssertEqual(shown.string, longMix.uppercased())
+    XCTAssertEqual(shown.string, longMix)
   }
 
   /// A name alone takes the artist's line and no more height: four lines of the title, the 4
@@ -88,7 +92,7 @@ final class ResumeCardNameTest: XCTestCase {
   }
 
   /// A record keeps its artist's line, so its name keeps three lines; a cut name ends on a word
-  /// that carries meaning, the ellipsis right after it, never "BACK OF THE…".
+  /// that carries meaning, the ellipsis right after it, never "Back of the…".
   func testACutNeverEndsOnAJoiningWord() {
     XCTAssertEqual(ResumeCardName.lines(withArtist: true), 3)
     XCTAssertEqual(ResumeCardName.lines(withArtist: false), 4)
@@ -96,12 +100,15 @@ final class ResumeCardNameTest: XCTestCase {
       let shown = ResumeCardName.cut(name, width: width, lines: ResumeCardName.lines).string
       XCTAssertTrue(shown.hasSuffix("\u{2026}"), "\(name) at \(width) wasn't cut")
       let last = shown.dropLast().split(separator: " ").last.map(String.init) ?? ""
-      XCTAssertFalse(ResumeCardName.joiningWords.contains(last), "\(shown) ends on \(last)")
+      XCTAssertFalse(
+        ResumeCardName.joiningWords.contains(last.uppercased()),
+        "\(shown) ends on \(last)"
+      )
       XCTAssertLessThanOrEqual(lines(ResumeCardName.text(String(shown.dropLast())), width), 3)
     }
     XCTAssertEqual(
       ResumeCardName.cut(longMix, width: se, lines: ResumeCardName.lines).string,
-      "BEEN A WHILE SINCE THE BACK\u{2026}"
+      "Been a Long While Since the Back\u{2026}"
     )
   }
 
@@ -109,9 +116,9 @@ final class ResumeCardNameTest: XCTestCase {
   /// before the ellipsis.
   func testTheCutsOtherEnds() {
     let driver = ResumeCardName.cut("The Driver: A Novel", width: 60, lines: 1)
-    XCTAssertEqual(driver.string, "THE\u{2026}")
-    XCTAssertEqual(ResumeCardName.cut("Bye: The End", width: 60, lines: 1).string, "BYE\u{2026}")
-    XCTAssertEqual(ResumeCardName.cut("Gold Leaf", width: se, lines: 3).string, "GOLD LEAF")
+    XCTAssertEqual(driver.string, "The\u{2026}")
+    XCTAssertEqual(ResumeCardName.cut("Bye: The End", width: 60, lines: 1).string, "Bye\u{2026}")
+    XCTAssertEqual(ResumeCardName.cut("Gold Leaf", width: se, lines: 3).string, "Gold Leaf")
   }
 
   // MARK: The card

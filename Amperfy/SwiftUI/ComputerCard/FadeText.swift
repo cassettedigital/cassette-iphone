@@ -29,7 +29,9 @@ import SwiftUI
 struct FadeText: View {
   /// How the text is set. The card's three voices.
   enum Voice {
-    /// The computer's name over the headline: Barlow Condensed Bold 13, tracked capitals.
+    /// The computer's name over the headline: Barlow Condensed Bold 13, tracked, the name as it
+    /// is written (C-names-as-written, the founder, 2026-12-16, card 1267); the fallback "Your
+    /// computer" is our own words, in capitals.
     case label
     /// The one line under the headline: the system face, 17 on 24.
     case body
@@ -111,7 +113,7 @@ struct FadeText: View {
   private func styled(_ text: String) -> some View {
     switch voice {
     case .label:
-      Text(text.uppercased())
+      Text(text == CassetteSyncStatus.fallbackHubName ? text.uppercased() : text)
         .font(.cassette(.sectionLabel))
         .tracking(1.4)
         .foregroundStyle(color)

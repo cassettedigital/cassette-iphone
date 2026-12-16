@@ -646,8 +646,12 @@ final class SavedVC: UIViewController, UITableViewDataSource, UITableViewDelegat
   // MARK: The head: title, the two switches, Play and Shuffle
 
   private func buildHeader() {
+    // the place's name is our own words, not a name: it keeps its capitals (card 1267)
     pageTitle.attributedText = NSAttributedString.cassette(
-      savedSongsOnly ? "Saved songs" : "Saved", .pageTitle, color: UIColor.cassette(.textPrimary)
+      savedSongsOnly ? "Saved songs" : "Saved",
+      .pageTitle,
+      color: UIColor.cassette(.textPrimary),
+      uppercase: true
     )
     pageTitle.accessibilityTraits = .header
     headerStack.axis = .vertical
