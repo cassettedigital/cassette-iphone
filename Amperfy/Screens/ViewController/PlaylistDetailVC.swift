@@ -261,7 +261,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     navigationController?.navigationBar.prefersLargeTitles = false
-    refreshEmptyState()
+    rebuildFooter()
   }
 
   override func viewDidLayoutSubviews() {
@@ -350,7 +350,6 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
       self.refreshDescriptionLine()
       self.refreshPlaylistMetadataLine()
       self.detailOperationsView?.refresh()
-      self.refreshEmptyState()
       self.lightUpFromCover()
       self.recomputeMoreLike()
       self.rebuildFooter()
@@ -484,7 +483,20 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     moreLikeAlbums = ids.compactMap { index.albumsByID[$0] }
   }
 
-  /// The footer: the on-phone line, then MORE LIKE <playlist>. Rebuilt only when what it
+  /// "Empty playlist", under Play and Shuffle. It is the table's footer because the screen's own
+  /// empty state centres on the whole page, over the hero's keys (BUG-1309).
+  private func emptyFooter(width: CGFloat) -> UIView {
+    let empty = UIContentUnavailableView(configuration: Self.emptyPlaylistConfig)
+    let height = empty.systemLayoutSizeFitting(
+      CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+      withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel
+    ).height
+    empty.frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
+    return empty
+  }
+
+  /// The footer: the empty words on an empty playlist, else the on-phone line, then MORE LIKE <playlist>. Rebuilt only when what it
   /// shows changed, so the shelf keeps its scroll position on the way back from a tile.
   private func rebuildFooter() {
     let shelf = DetailShelfBlock(
@@ -504,7 +516,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     let onPhone = fetchedResultsController.fetchResultsController.fetchedObjects?.count ?? 0
     let total = max(playlist.songCount, fetchedResultsController.totalItemCount)
     let signature = [
-      "\(width)", "\(onPhone)", "\(total)", playlist.name,
+      "\(width)", "\(onPhone)", "\(total)", "\(playlist.songCount == 0)", playlist.name,
       moreLikeAlbums.map(\.id).joined(separator: ","),
     ].joined(separator: "|")
     guard signature != recordFooterSignature else { return }
@@ -517,15 +529,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
       answerColor: chrome.tint.text
     )
     recordFooter = footer
-    tableView.tableFooterView = footer
-  }
-
-  /// cassette Patch 020: Cassette-flavored "Empty playlist" state.
-  /// Refreshed on appear and after the playlist sync completes.
-  private func refreshEmptyState() {
-    contentUnavailableConfiguration = playlist.songCount == 0
-      ? Self.emptyPlaylistConfig
-      : nil
+    tableView.tableFooterView = playlist.songCount == 0 ? emptyFooter(width: width) : footer
   }
 
   /// phone-taste: no explainer line, just the title.
@@ -558,7 +562,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     playlistDetailVC.onDoneCB = {
       self.detailOperationsView?.refresh()
       self.tableView.reloadData()
-      self.refreshEmptyState()
+      self.rebuildFooter()
     }
     present(playlistDetailNav, animated: true, completion: nil)
   }
