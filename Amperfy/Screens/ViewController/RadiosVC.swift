@@ -1516,6 +1516,8 @@ final class RadioOnNowBoard: UIView {
   var menuFor: ((RadioCatalogStation) -> UIMenu?)?
   /// Cards came or went: the page sizes the board again.
   var onResize: (() -> ())?
+  /// The radio night's card was tapped.
+  var onNight: (() -> ())?
 
   /// The cards' stations' slugs, in reading order.
   private(set) var order: [String] = []
@@ -1530,6 +1532,10 @@ final class RadioOnNowBoard: UIView {
   private var reads: [String: Task<(), Never>] = [:]
   private var coverWaits: [String: Task<(), Never>] = [:]
   private var turnAt = 0
+  /// The radio night's card while its shows are on, and its place among the cards (after the saved
+  /// stations).
+  private var nightCard: RadioNightCard?
+  private var nightAt = 0
   private var beat: Task<(), Never>?
   private var wait: Task<(), Never>?
 
@@ -1588,8 +1594,7 @@ final class RadioOnNowBoard: UIView {
     coverWaits = coverWaits.filter { kept[$0.key] != nil }
     states = states.filter { kept[$0.key] != nil }
     cards = kept
-    for view in stack.arrangedSubviews { view.removeFromSuperview() }
-    for slug in slugs { if let card = kept[slug] { stack.addArrangedSubview(card) } }
+    restack()
     for station in next where states[station.slug] == nil {
       states[station.slug] = known(station) ?? CardState()
       ask(station)
@@ -1600,9 +1605,49 @@ final class RadioOnNowBoard: UIView {
     onResize?()
   }
 
+  /// The radio night's card, while its shows are on (nil once they're over), in On now after the
+  /// person's `saved` stations (apps/cassette/src/app/components/radio/RadioDial.tsx). The hour moves its
+  /// words and its line along; a new show slaps it down afresh.
+  func showNight(_ night: RadioNight.Night?, at saved: Int, now: Date) {
+    guard let night else {
+      guard nightCard != nil else { return }
+      nightCard = nil
+      restack()
+      onResize?()
+      return
+    }
+    let card = nightCard ?? makeNightCard()
+    let was = card.shownKey
+    nightCard = card
+    let moved = nightAt != saved
+    nightAt = saved
+    card.show(night: night, now: now)
+    if restack() || moved || card.shownKey != was { onResize?() }
+  }
+
+  private func makeNightCard() -> RadioNightCard {
+    let card = RadioNightCard()
+    card.onOpen = { [weak self] in self?.onNight?() }
+    card.onResize = { [weak self] in self?.onResize?() }
+    return card
+  }
+
+  /// The cards in reading order, the night's among them; true when that changed what's in the stack.
+  @discardableResult
+  private func restack() -> Bool {
+    var views: [UIView] = order.compactMap { cards[$0] }
+    if let nightCard { views.insert(nightCard, at: min(nightAt, views.count)) }
+    guard views.map(ObjectIdentifier.init) != stack.arrangedSubviews.map(ObjectIdentifier.init) else { return false }
+    for view in stack.arrangedSubviews where !views.contains(view) { view.removeFromSuperview() }
+    for (index, view) in views.enumerated() { stack.insertArrangedSubview(view, at: index) }
+    return true
+  }
+
   /// On now's stations: the saved ones, newest saved first, then the live stations that publish what's
-  /// on and have a mark of their own, in today's turn; six at most.
-  static func stations() -> [RadioCatalogStation] {
+  /// on and have a mark of their own, in today's turn; six at most. While a radio night is on, the
+  /// station it's playing this hour is `leaving` (its own card gives way to the night's) and the night
+  /// takes one of the six.
+  static func stations(leaving: String? = nil, limit: Int = 6) -> [RadioCatalogStation] {
     let catalog = RadioCatalog.shared
     let saved = RadioSaved.shared.slugs
     let mine = saved.compactMap { catalog.station(slug: $0) }
@@ -1612,7 +1657,7 @@ final class RadioOnNowBoard: UIView {
       .map { (turn: RadioDailyTurn.rank(day: day, slug: $0.slug), station: $0) }
       .sorted { $0.turn < $1.turn }
       .map(\.station)
-    return Array((mine + live).prefix(6))
+    return Array((mine + live).filter { $0.slug != leaving }.prefix(limit))
   }
 
   // MARK: Marks ahead (board #1573)
@@ -1902,6 +1947,8 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
   private var sectionStarts: [Int] = []
   private var query = ""
   private var playingTimer: Timer?
+  /// The radio night's clock, on the minute and the half while the page shows.
+  private var nightTimer: Timer?
   private var lastPlayingKey = ""
   private let searchController = UISearchController(searchResultsController: nil)
   private let board = RadioOnNowBoard()
@@ -1943,6 +1990,7 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
     board.onDisc = { [weak self] station in self?.tuneInOrStop(station) }
     board.menuFor = { [weak self] station in self?.menu(for: station) }
     board.onResize = { [weak self] in self?.sizeBoard(force: true) }
+    board.onNight = { UIApplication.shared.open(RadioNight.eventURL) }
     chips.onJump = { [weak self] index in self?.jump(toSection: index) }
 
     #if !targetEnvironment(macCatalyst)
@@ -1965,6 +2013,12 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
       name: RadioSaved.didChange,
       object: nil
     )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(Self.nightDidChange),
+      name: RadioNight.didChange,
+      object: nil
+    )
 
     reloadFromLibrary()
   }
@@ -1974,16 +2028,23 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
     rebuildRows()
   }
 
+  @objc
+  private func nightDidChange() {
+    showOnNow()
+  }
+
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     navigationController?.navigationBar.prefersLargeTitles = true
     startPlayingWatch()
+    startNightClock()
   }
 
   override func viewIsAppearing(_ animated: Bool) {
     super.viewIsAppearing(animated)
     extendSafeAreaToAccountForMiniPlayer()
     updateFromRemote()
+    RadioNight.shared.refresh()
     // back on the page after a while: the cards ask what's on again
     if let last = board.lastRead, Date().timeIntervalSince(last) > 60 { board.reread() }
   }
@@ -1992,6 +2053,8 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
     super.viewWillDisappear(animated)
     playingTimer?.invalidate()
     playingTimer = nil
+    nightTimer?.invalidate()
+    nightTimer = nil
   }
 
   override func viewWillLayoutSubviews() {
@@ -2059,16 +2122,40 @@ class RadiosVC: UITableViewController, UISearchResultsUpdating {
       items.append(contentsOf: (grouped[title] ?? []).map { .station($0) })
     }
     chips.show(titles: titles)
-    board.show(stations: onNowStations())
+    showOnNow()
     board.setOn(slug: playingSlug)
     tableView.reloadData()
     sizeBoard(force: true)
     updateContentUnavailable()
   }
 
-  /// On now's stations (RadioOnNowBoard.stations).
-  private func onNowStations() -> [RadioCatalogStation] {
-    RadioOnNowBoard.stations()
+  /// On now: its stations (RadioOnNowBoard.stations), and while a radio night's shows are on, the
+  /// night's card after the saved stations, the station it's playing this hour leaving its own card to it
+  /// (apps/cassette/src/app/components/radio/RadioDial.tsx, lib/radio/night-now.ts). The list changes only
+  /// when the night comes on or goes off or its hour moves to another station; the clock's own ticks only
+  /// move the card's words and its hour line along.
+  private func showOnNow() {
+    let now = RadioNight.now
+    let night = RadioNight.shared.night.flatMap { $0.isOn(at: now) ? $0 : nil }
+    let stations = RadioOnNowBoard.stations(leaving: night?.playingSlug(at: now), limit: night == nil ? 6 : 5)
+    let saved = RadioSaved.shared.slugs
+    board.show(stations: stations)
+    board.showNight(night, at: stations.filter { saved.contains($0.slug) }.count, now: now)
+  }
+
+  /// The night's card keeps time on the minute and the half (the web's useRadioNight(30_000)): its hour
+  /// line moves along, and at the turn of the hour the next show takes the card and its station steps out.
+  private func startNightClock() {
+    nightTimer?.invalidate()
+    showOnNow()
+    let every: TimeInterval = 30
+    let now = RadioNight.now.timeIntervalSince1970
+    let first = Date(timeIntervalSinceNow: every - now.truncatingRemainder(dividingBy: every) + 0.05)
+    let timer = Timer(fire: first, interval: every, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.showOnNow() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    nightTimer = timer
   }
 
   /// On now leads the page except while searching.

@@ -62,6 +62,7 @@
 		5007CE4721EF6A8E00BC5CBA /* PlaylistDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5007CE4621EF6A8E00BC5CBA /* PlaylistDetailVC.swift */; };
 		C0FFEE5F0000000000000002 /* MixDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5F0000000000000001 /* MixDetailVC.swift */; };
 		C0FFEE600000000000000002 /* RadioStationVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE600000000000000001 /* RadioStationVC.swift */; };
+		C0FFEE620000000000000002 /* RadioNightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE620000000000000001 /* RadioNightCard.swift */; };
 		C0FFEE610000000000000002 /* CassetteWebPageVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE610000000000000001 /* CassetteWebPageVC.swift */; };
 		500B7D4521EDB05F0083ED6F /* LibraryElementDetailTableHeaderView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 500B7D4421EDB05F0083ED6F /* LibraryElementDetailTableHeaderView.xib */; };
 		500B7D4721EDB0890083ED6F /* LibraryElementDetailTableHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500B7D4621EDB0890083ED6F /* LibraryElementDetailTableHeaderView.swift */; };
@@ -805,6 +806,7 @@
 		5007CE4621EF6A8E00BC5CBA /* PlaylistDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistDetailVC.swift; sourceTree = "<group>"; };
 		C0FFEE5F0000000000000001 /* MixDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixDetailVC.swift; sourceTree = "<group>"; };
 		C0FFEE600000000000000001 /* RadioStationVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioStationVC.swift; sourceTree = "<group>"; };
+		C0FFEE620000000000000001 /* RadioNightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioNightCard.swift; sourceTree = "<group>"; };
 		C0FFEE610000000000000001 /* CassetteWebPageVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteWebPageVC.swift; sourceTree = "<group>"; };
 		5009863B2208CB650057A1A6 /* OptionsButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsButton.swift; sourceTree = "<group>"; };
 		5A7E0E15000000020000CAFE /* SaveKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveKey.swift; sourceTree = "<group>"; };
@@ -2186,6 +2188,7 @@
 				50BA92F921CC37F800E5901D /* SongsVC.swift */,
 				50CEC64A2D1F4C0A00D0E696 /* RadiosVC.swift */,
 				C0FFEE600000000000000001 /* RadioStationVC.swift */,
+				C0FFEE620000000000000001 /* RadioNightCard.swift */,
 				5A7E0E15000000040000CAFE /* SavedVC.swift */,
 				C0FFEE610000000000000001 /* CassetteWebPageVC.swift */,
 				5007CE4021EF5F4300BC5CBA /* PlaylistsVC.swift */,
@@ -3150,6 +3153,7 @@
 				5007CE4721EF6A8E00BC5CBA /* PlaylistDetailVC.swift in Sources */,
 				C0FFEE5F0000000000000002 /* MixDetailVC.swift in Sources */,
 				C0FFEE600000000000000002 /* RadioStationVC.swift in Sources */,
+				C0FFEE620000000000000002 /* RadioNightCard.swift in Sources */,
 				C0FFEE610000000000000002 /* CassetteWebPageVC.swift in Sources */,
 				50AAB9F32F0154EB004A39C6 /* SeekToPlaybackTimeIntent.swift in Sources */,
 				5078AFB22B40CA5E0038FD17 /* DisplaySettingsView.swift in Sources */,
