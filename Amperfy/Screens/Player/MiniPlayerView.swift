@@ -331,6 +331,8 @@ class MiniPlayerView: UIView {
 
   @IBAction
   func lyricsPressed() {
+    // cassette: the lyrics switch decides (Cassette.lyricsEnabled), here as at every other entry point
+    guard Cassette.lyricsEnabled else { return }
     appDelegate.storage.settings.user.isPlayerLyricsDisplayed.toggle()
     if appDelegate.storage.settings.user.isPlayerLyricsDisplayed {
       appDelegate.storage.settings.user.playerDisplayStyle = .large

@@ -120,7 +120,7 @@ class SplitVC: UISplitViewController {
   }
 
   func displayOrHideInspector() {
-    if appDelegate.storage.settings.user.isPlayerLyricsDisplayed {
+    if Cassette.lyricsEnabled, appDelegate.storage.settings.user.isPlayerLyricsDisplayed {
       let lyricsVC = LyricsVC()
       setViewController(lyricsVC, for: .inspector)
       show(.inspector)

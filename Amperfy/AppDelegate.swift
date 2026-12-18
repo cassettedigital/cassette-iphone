@@ -37,10 +37,12 @@ let defaultWindowActivityType = "amperfy.main"
 
 /// Cassette fork build-time feature flags.
 enum Cassette {
-  /// Lyrics scaffolding (LyricsView, data fetch, gesture recognizers) stays in
-  /// the codebase, but every user-facing lyrics entry point is gated behind
-  /// this flag. Flip to `true` to re-enable in one place.
-  static let lyricsEnabled = false
+  /// Every user-facing lyrics entry point is gated behind this flag. On since
+  /// 2026-12-18 (the founder: lyrics live in the person's own files): the hub's
+  /// Find lyrics saves Song.lrc / Song.txt beside each song, Navidrome serves
+  /// them through getLyricsBySongId, and this screen shows them, timed when
+  /// the file is. Nothing comes from our servers.
+  static let lyricsEnabled = true
 }
 
 // MARK: - AppDelegate
