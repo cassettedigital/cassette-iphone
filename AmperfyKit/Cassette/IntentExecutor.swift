@@ -223,6 +223,11 @@ public final class IntentExecutor {
       print("Cassette poll: fetching pending intents from cassette.digital")
       intents = try await api.getActionableIntents()
     } catch {
+      // Turned away at the door (401): the song list is never reached this pass, so this is
+      // the pass's answer. Any other failure says nothing about the phone.
+      if case .refused(.signedOut) = CassetteRefusalStreak.answer(for: error) {
+        CassetteSyncStatus.recordSongListAnswer(.refused(.signedOut))
+      }
       print("Cassette poll: failed to fetch intents - \(error.localizedDescription)")
       os_log(
         "failed to fetch intents: %{public}@",
@@ -412,11 +417,17 @@ public final class IntentExecutor {
     let deviceId = UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device"
     let deviceLabel = UIDevice.current.name
     do {
-      let response = try await api.reportFullInventory(
-        deviceId: deviceId,
-        deviceLabel: deviceLabel,
-        items: items
-      )
+      // The website's answer is kept: a 401 or 403 that repeats pass after pass shows on Home
+      // with its one key (CassetteSyncStatus.refusalLine). It used to be the print below
+      // alone, forever (12-13 to 12-18).
+      let api = api
+      let response = try await CassetteSyncStatus.reportSongList {
+        try await api.reportFullInventory(
+          deviceId: deviceId,
+          deviceLabel: deviceLabel,
+          items: items
+        )
+      }
       lastFullInventoryReportAt = Date()
       print("Cassette poll: reported full-state inventory (\(items.count) item(s))")
       return response
@@ -1764,6 +1775,38 @@ public final class IntentExecutor {
     return clid.isEmpty ? nil : clid
   }
 
+  /// The (artist, album) an album intent names: `encodeURIComponent(artist)::encodeURIComponent(album)`,
+  /// as the website's encodeAlbumTargetId writes it (sync-intents.ts). Nil for any other shape.
+  static func decodeAlbumTarget(_ targetId: String) -> (artist: String, album: String)? {
+    guard let split = targetId.range(of: "::") else { return nil }
+    guard let artist = String(targetId[..<split.lowerBound]).removingPercentEncoding,
+          let album = String(targetId[split.upperBound...]).removingPercentEncoding,
+          !album.isEmpty
+    else { return nil }
+    return (artist, album)
+  }
+
+  /// What each of an add's songs is, from the request itself, so a song makes its own library
+  /// entry as it lands (12-18). Empty when the request names no album or a song has no name.
+  static func landedSongs(
+    for intent: CassetteSyncIntent,
+    tracks: [CassetteSyncTrack]
+  ) -> [String: CassetteLandedSong] {
+    guard let target = decodeAlbumTarget(intent.targetId) else { return [:] }
+    var byLocalId = [String: CassetteLandedSong]()
+    for track in tracks {
+      guard !track.subsonicTrackId.isEmpty, let title = track.title, !title.isEmpty else { continue }
+      byLocalId[track.cassetteLocalId] = CassetteLandedSong(
+        subsonicTrackId: track.subsonicTrackId,
+        title: title,
+        albumName: target.album,
+        artistName: target.artist,
+        duration: track.duration
+      )
+    }
+    return byLocalId
+  }
+
   private func executeIntent(_ intent: CassetteSyncIntent) async {
     print(
       "Cassette poll: executing intent \(intent.id) " +
@@ -1861,6 +1904,7 @@ public final class IntentExecutor {
     guard let accountInfo = AmperKit.shared.storage.settings.accounts.active else { return }
     let backendApi = AmperKit.shared.getMeta(accountInfo).backendApi
 
+    let landed = Self.landedSongs(for: intent, tracks: tracks)
     var enqueued = 0
     for track in tracks {
       // on the phone as a copy that plays; an empty one is fetched again (BUG-1255)
@@ -1876,7 +1920,8 @@ public final class IntentExecutor {
           subsonicTrackId: track.subsonicTrackId,
           fileExtension: track.fileExtension,
           intentId: intent.id,
-          durationSeconds: track.duration
+          durationSeconds: track.duration,
+          landed: landed[track.cassetteLocalId]
         ) else { break }
         enqueued += 1
         print("Cassette poll: intent \(intent.id) - enqueued download for \(track.cassetteLocalId)")
@@ -1895,6 +1940,22 @@ public final class IntentExecutor {
       }
     }
     print("Cassette poll: intent \(intent.id) - enqueued \(enqueued) new download(s)")
+
+    // Songs of this album already on the phone with no library entry (they landed before a
+    // download carried what it is, or that landing's entry did not save) get one now, from
+    // this same request, so the album shows whatever the website answers (12-18).
+    let alreadyHere = tracks.compactMap { track -> CassetteLandedSong? in
+      guard manager.hasGoodCopy(cassetteLocalId: track.cassetteLocalId) else { return nil }
+      return landed[track.cassetteLocalId]
+    }
+    if !alreadyHere.isEmpty {
+      let made = AlbumRegrouper(context: AmperKit.shared.storage.main.context)
+        .materializeLanded(alreadyHere, accountInfo: accountInfo)
+      if made > 0 {
+        print("Cassette poll: intent \(intent.id) - \(made) song(s) already here given a library entry")
+        CassetteOwnershipNotifier.shared.ownershipDidChange()
+      }
+    }
 
     // Fast Album Art (artist photo): bundle the album artist's image so it's
     // on-device with the album. Covers come from native getCoverArt (the local-

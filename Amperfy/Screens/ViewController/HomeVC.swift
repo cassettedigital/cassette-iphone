@@ -309,20 +309,39 @@ final class HomeVC: UICollectionViewController {
     let hubName = CassetteSyncStatus.displayHubName(
       serverUrl: appDelegate.storage.settings.accounts.activeSetting.read.loginCredentials?.serverUrl
     )
+    // The website turning this phone's song list away, pass after pass (12-18): the one state
+    // here with something to do, so it alone carries a key, and it shows even while the
+    // computer card leads, which has no words for it.
+    let refusal = CassetteSyncStatus.refusalLine()
     // BUG-899: while the computer card leads Home it says all of this itself.
-    let line = computerCard.content == nil ? CassetteSyncStatus.statusLine(hubName: hubName) : nil
+    let line = refusal == nil && computerCard.content == nil
+      ? CassetteSyncStatus.statusLine(hubName: hubName) : nil
     // iOS 26: the line is the bar's own subtitle under "Home", Apple's place for a screen's
     // status. Nothing in the page moves when it comes and goes, and nothing scrolls under it
     // (the founder, 2026-10-31: the shelves slid about and showed through the floating line).
     if #available(iOS 26.0, *) {
-      navigationItem.subtitle = line
+      if let refusal {
+        // The same line in the same type, its key's words in the primary ink.
+        let keyLine = (navigationItem.subtitleView as? StatusKeyLine) ?? StatusKeyLine()
+        keyLine.show(words: refusal.words, key: refusal.key)
+        keyLine.onPress = { CassetteTokenReauth.signInAgain() }
+        navigationItem.subtitle = nil
+        navigationItem.subtitleView = keyLine
+      } else {
+        navigationItem.subtitleView = nil
+        navigationItem.subtitle = line
+      }
       syncBanner.show(nil, isSyncing: false)
       collectionView.contentInset.top = 0
       collectionView.verticalScrollIndicatorInsets.top = 0
       return
     }
-    let active = line != nil
-    syncBanner.show(line, isSyncing: CassetteSyncStatus.isHubReachable)
+    let active = refusal != nil || line != nil
+    if let refusal {
+      syncBanner.showKey(words: refusal.words, key: refusal.key) { CassetteTokenReauth.signInAgain() }
+    } else {
+      syncBanner.show(line, isSyncing: CassetteSyncStatus.isHubReachable)
+    }
 
     // The banner's height is content-driven; lay it out, then inset the content by
     // that height plus a small gap so the first shelf clears it.
@@ -1642,9 +1661,124 @@ final class SyncBannerView: UIView {
   /// `text` nil hides the line. `isSyncing` picks the spinner (music moving) over the dot
   /// (hub out of reach).
   func show(_ text: String?, isSyncing: Bool) {
+    onPress = nil
+    accessibilityTraits = .none
+    label.attributedText = nil
     label.text = text
     isHidden = text == nil
     dot.isHidden = text == nil || isSyncing
     if text != nil, isSyncing { spinner.startAnimating() } else { spinner.stopAnimating() }
+  }
+
+  /// The refusal line before iOS 26 (12-18): the dot, the words, and the key's words in the
+  /// primary ink; pressing anywhere on the line is the key.
+  func showKey(words: String, key: String, onPress: @escaping () -> ()) {
+    label.attributedText = StatusKeyLine.text(words: words, key: key)
+    isHidden = false
+    dot.isHidden = false
+    spinner.stopAnimating()
+    self.onPress = onPress
+    isAccessibilityElement = true
+    accessibilityLabel = "\(words). \(key)"
+    accessibilityTraits = .button
+    if gestureRecognizers?.isEmpty ?? true {
+      addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
+    }
+  }
+
+  private var onPress: (() -> ())?
+
+  @objc
+  private func pressed() {
+    onPress?()
+  }
+}
+
+/// Home's status line with its one key (iOS 26: the bar's subtitle view under "Home"), for
+/// the one state that needs the person: the website turning this phone's song list away,
+/// pass after pass (CassetteSyncStatus.refusalLine, 12-18). The subtitle's own type and ink
+/// (configureHomeNavigationBar), the key's words in the primary ink; the whole line is the
+/// key. The words give way before the key's words do.
+final class StatusKeyLine: UIControl {
+  var onPress: (() -> ())?
+
+  private let wordsLabel: UILabel = {
+    let label = UILabel()
+    label.font = UIFont.cassette(.metadata)
+    label.textColor = UIColor.cassette(.textSecondary)
+    label.numberOfLines = 1
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return label
+  }()
+
+  private let keyLabel: UILabel = {
+    let label = UILabel()
+    label.font = UIFont.cassette(.metadata)
+    label.textColor = UIColor.cassette(.textPrimary)
+    label.numberOfLines = 1
+    label.setContentCompressionResistancePriority(.required, for: .horizontal)
+    label.setContentHuggingPriority(.required, for: .horizontal)
+    return label
+  }()
+
+  /// The words and the key as one string, for a single label (the banner before iOS 26).
+  static func text(words: String, key: String) -> NSAttributedString {
+    let font = UIFont.cassette(.metadata)
+    let text = NSMutableAttributedString(
+      string: "\(words) · ",
+      attributes: [.font: font, .foregroundColor: UIColor.cassette(.textSecondary)]
+    )
+    text.append(NSAttributedString(
+      string: key,
+      attributes: [.font: font, .foregroundColor: UIColor.cassette(.textPrimary)]
+    ))
+    return text
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    let stack = UIStackView(arrangedSubviews: [wordsLabel, keyLabel])
+    stack.axis = .horizontal
+    stack.spacing = 0
+    stack.alignment = .firstBaseline
+    stack.isUserInteractionEnabled = false
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: topAnchor),
+      stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+      stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+    addTarget(self, action: #selector(pressed), for: .touchUpInside)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  func show(words: String, key: String) {
+    wordsLabel.text = "\(words) · "
+    keyLabel.text = key
+    accessibilityLabel = "\(words). \(key)"
+    invalidateIntrinsicContentSize()
+  }
+
+  override var intrinsicContentSize: CGSize {
+    let words = wordsLabel.intrinsicContentSize
+    let key = keyLabel.intrinsicContentSize
+    return CGSize(width: words.width + key.width, height: max(words.height, key.height))
+  }
+
+  override var isHighlighted: Bool {
+    didSet { alpha = isHighlighted ? 0.5 : 1 }
+  }
+
+  @objc
+  private func pressed() {
+    onPress?()
   }
 }

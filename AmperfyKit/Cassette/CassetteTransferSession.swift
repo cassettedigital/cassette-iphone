@@ -46,6 +46,10 @@ struct CassetteTransferMetadata: Codable {
   /// A refresh's new fingerprint, stamped only once the new copy has landed (BUG-882).
   /// Absent on adds and on tasks restored from before it existed.
   var contentFingerprint: String?
+  /// What the song is (its name, album and artist), so it makes its own library entry as it
+  /// lands instead of waiting on the website's answer (12-18). Absent on refreshes and on
+  /// tasks restored from before it existed.
+  var landed: CassetteLandedSong?
 }
 
 // MARK: - CassetteTransferSession
@@ -140,7 +144,8 @@ public final class CassetteTransferSession: NSObject, @unchecked Sendable {
     fileExtension ext: String,
     intentId: String,
     durationSeconds: Int? = nil,
-    contentFingerprint: String? = nil
+    contentFingerprint: String? = nil,
+    landed: CassetteLandedSong? = nil
   ) async -> Bool {
     // Skip if a task for this track already exists.
     if await isAlreadyInFlight(cassetteLocalId: cassetteLocalId) { return true }
@@ -164,7 +169,8 @@ public final class CassetteTransferSession: NSObject, @unchecked Sendable {
       subsonicTrackId: subsonicTrackId,
       ext: ext,
       intentId: intentId,
-      contentFingerprint: contentFingerprint
+      contentFingerprint: contentFingerprint,
+      landed: landed
     )
     let task = session.downloadTask(with: url)
     if let data = try? JSONEncoder().encode(metadata),
@@ -372,23 +378,14 @@ extension CassetteTransferSession: URLSessionDownloadDelegate {
     let deviceId = await MainActor
       .run { UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device" }
     let deviceLabel = await MainActor.run { UIDevice.current.name }
+    let accountInfo = await MainActor.run { AmperKit.shared.storage.settings.accounts.active }
 
     // 1) Ownership — off-main, DURABLE (awaited). Must persist; if the save
     // throws, re-buffer so a later flush retries rather than losing owned tracks.
     do {
       let asyncStorage = await MainActor.run { AmperKit.shared.storage.async }
       try await asyncStorage.perform { asyncCompanion in
-        let manager = DeviceOwnershipManager(context: asyncCompanion.context)
-        try manager.recordBatch(batch.map { entry in
-          DeviceOwnershipManager.BatchEntry(
-            cassetteLocalId: entry.meta.cassetteLocalId,
-            mbid: entry.meta.mbid,
-            subsonicTrackId: entry.meta.subsonicTrackId,
-            fileExtension: entry.meta.ext,
-            downloadedAt: entry.downloadedAt,
-            contentFingerprint: entry.meta.contentFingerprint
-          )
-        })
+        _ = try Self.persistLandings(batch, context: asyncCompanion.context, accountInfo: accountInfo)
       }
       for entry in batch { clearInFlight(entry.meta.cassetteLocalId) }
       // Refresh the on-device-only library views once (the notifier is debounced).
@@ -434,6 +431,40 @@ extension CassetteTransferSession: URLSessionDownloadDelegate {
         "Cassette transfer: durably persisted \(batch.count) ownership additions + reported inventory"
       )
     #endif
+  }
+
+  /// A landing's Core Data step, one save: the ownership rows, and a library entry for each
+  /// song that came with what it is, so it shows whatever the website answers to the phone's
+  /// song list (12-18: while the website turned that list away, 77 downloaded songs stayed
+  /// unseen). One save, so a pass on another context never finds a song owned with no entry
+  /// and makes it a second one. Returns how many songs were given an entry.
+  static func persistLandings(
+    _ batch: [(meta: CassetteTransferMetadata, downloadedAt: Date)],
+    context: NSManagedObjectContext,
+    accountInfo: AccountInfo?
+  ) throws -> Int {
+    let landed = batch.compactMap(\.meta.landed)
+    var made = 0
+    if let accountInfo, !landed.isEmpty {
+      made = AlbumRegrouper(context: context).materializeLanded(
+        landed,
+        accountInfo: accountInfo,
+        landing: Set(batch.compactMap(\.meta.subsonicTrackId)),
+        save: false
+      )
+    }
+    // Saves the entries above with the ownership rows.
+    try DeviceOwnershipManager(context: context).recordBatch(batch.map { entry in
+      DeviceOwnershipManager.BatchEntry(
+        cassetteLocalId: entry.meta.cassetteLocalId,
+        mbid: entry.meta.mbid,
+        subsonicTrackId: entry.meta.subsonicTrackId,
+        fileExtension: entry.meta.ext,
+        downloadedAt: entry.downloadedAt,
+        contentFingerprint: entry.meta.contentFingerprint
+      )
+    })
+    return made
   }
 
   private static func chunk<T>(_ array: [T], size: Int) -> [[T]] {

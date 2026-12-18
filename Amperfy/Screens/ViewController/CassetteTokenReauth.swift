@@ -84,6 +84,38 @@ final class CassetteTokenReauth: NSObject {
 
 // MARK: ASWebAuthenticationPresentationContextProviding
 
+extension CassetteTokenReauth {
+  /// The sign-in sheet open now, if any, so a second press does not open another.
+  @MainActor private static var current: CassetteTokenReauth?
+
+  /// Sign this phone in again: the sheet, then keep the new sign-in, tell the website about
+  /// this phone and report its song list at once, so a refusal clears on the same pass. The
+  /// Signed out alert's Sign In, and the one key of a refusal on Home's status line
+  /// (CassetteSyncStatus.refusalLine, 12-18). Music on the phone is never touched.
+  @MainActor
+  static func signInAgain(done: (@MainActor (Bool) -> ())? = nil) {
+    guard current == nil else { return }
+    let reauth = CassetteTokenReauth()
+    current = reauth
+    reauth.start { token in
+      Task { @MainActor in
+        current = nil
+        guard let token else {
+          done?(false)
+          return
+        }
+        AmperKit.shared.storage.settings.cassetteBearerToken = token
+        #if DEBUG
+          print("Cassette sync: signed in again, re-registering device")
+        #endif
+        done?(true)
+        try? await CassetteSyncAPI.shared.registerDevice()
+        await IntentExecutor.shared.reportInventoryNow()
+      }
+    }
+  }
+}
+
 extension CassetteTokenReauth: ASWebAuthenticationPresentationContextProviding {
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
     UIApplication.shared.connectedScenes

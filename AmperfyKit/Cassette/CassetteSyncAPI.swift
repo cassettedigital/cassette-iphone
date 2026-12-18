@@ -63,6 +63,86 @@ extension Notification.Name {
   public static let cassetteMacSummaryChanged = Notification.Name("CassetteMacSummaryChanged")
 }
 
+// MARK: - CassetteRefusal
+
+/// Why the website turned this phone's song list (POST /api/sync/device-inventory) away.
+public enum CassetteRefusal: String, Codable, Sendable, Equatable {
+  /// 401: the sign-in is gone (signed out from the account, or unused for 90 days).
+  case signedOut
+  /// 403 `not_this_device`: the sign-in belongs to another phone (BUG-1021; the founder's
+  /// iPhone 12-13 to 12-18, after it moved to new hardware with an old phone's sign-in).
+  case notThisDevice
+}
+
+/// The website's answers to this phone's song list, pass after pass. One refused try is not
+/// lasting (a deploy, a sign-in mid-change); the same refusal `lastingAfter` passes in a row
+/// is. An accepted list clears it. Answers that say nothing about the phone (no network, the
+/// website down) leave it as it is. Kept across launches, so a phone opened for a minute a day
+/// still gets there.
+public struct CassetteRefusalStreak: Codable, Sendable, Equatable {
+  public enum Answer: Sendable, Equatable {
+    case accepted
+    case refused(CassetteRefusal)
+    /// The website did not answer about the phone: offline, timed out, 5xx, a malformed list.
+    case noAnswer
+  }
+
+  /// Passes in a row with the same refusal before Home says so.
+  public static let lastingAfter = 3
+
+  public private(set) var refusal: CassetteRefusal?
+  public private(set) var count = 0
+
+  public init() {}
+
+  /// The refusal Home should show, or nil while there is none or it has not lasted.
+  public var lasting: CassetteRefusal? { count >= Self.lastingAfter ? refusal : nil }
+
+  public mutating func record(_ answer: Answer) {
+    switch answer {
+    case .accepted:
+      refusal = nil
+      count = 0
+    case let .refused(kind):
+      if refusal == kind {
+        count += 1
+      } else {
+        refusal = kind
+        count = 1
+      }
+    case .noAnswer:
+      break
+    }
+  }
+
+  /// What a failed request says about the phone: a 401 or a 403 is the website turning it away,
+  /// anything else is not about the phone.
+  public static func answer(for error: Error) -> Answer {
+    guard let syncError = error as? CassetteSyncError, case let .http(status) = syncError else {
+      return .noAnswer
+    }
+    switch status {
+    case 401: return .refused(.signedOut)
+    case 403: return .refused(.notThisDevice)
+    default: return .noAnswer
+    }
+  }
+
+  static let defaultsKey = "cassette.sync.songListRefusals.v1"
+
+  static func load(from defaults: UserDefaults = .standard) -> CassetteRefusalStreak {
+    guard let data = defaults.data(forKey: defaultsKey),
+          let streak = try? JSONDecoder().decode(CassetteRefusalStreak.self, from: data)
+    else { return CassetteRefusalStreak() }
+    return streak
+  }
+
+  func save(to defaults: UserDefaults = .standard) {
+    guard let data = try? JSONEncoder().encode(self) else { return }
+    defaults.set(data, forKey: Self.defaultsKey)
+  }
+}
+
 // MARK: - CassetteSyncStatus
 
 /// cassette: the one place the app asks "is music arriving from the hub, and can the
@@ -119,7 +199,64 @@ public enum CassetteSyncStatus {
     NotificationCenter.default.post(name: .cassetteSyncActiveChanged, object: nil)
   }
 
+  // MARK: Turned away (12-18)
+
+  /// The website's last answers to this phone's song list, kept across launches.
+  public private(set) static var refusals = CassetteRefusalStreak.load()
+
+  /// Why the website keeps turning this phone's song list away, or nil (the normal case).
+  public static var lastingRefusal: CassetteRefusal? { refusals.lasting }
+
+  /// Called with the website's answer each time the phone reports its song list (and when the
+  /// whole pass is turned away at the door). Posts `.cassetteSyncActiveChanged` only when a
+  /// lasting refusal starts or ends.
+  public static func recordSongListAnswer(_ answer: CassetteRefusalStreak.Answer) {
+    var next = refusals
+    next.record(answer)
+    guard next != refusals else { return }
+    let wasLasting = refusals.lasting
+    refusals = next
+    next.save()
+    if next.lasting != wasLasting {
+      NotificationCenter.default.post(name: .cassetteSyncActiveChanged, object: nil)
+    }
+  }
+
+  /// Sends the phone's song list with `send` and keeps the website's answer, so a refusal
+  /// adds up to Home's status line instead of a print no one reads (12-13 to 12-18). Rethrows.
+  public static func reportSongList<T: Sendable>(_ send: () async throws -> T) async throws -> T {
+    do {
+      let answer = try await send()
+      recordSongListAnswer(.accepted)
+      return answer
+    } catch {
+      recordSongListAnswer(CassetteRefusalStreak.answer(for: error))
+      throw error
+    }
+  }
+
+  /// The status line's words and its one key while a refusal is lasting, else nil. The key
+  /// signs this phone in again, which binds a fresh sign-in to it (both refusals end there).
+  /// "Signed out" is the word the Signed out alert already uses; a 403 means the sign-in
+  /// belongs to an older phone ID, so it is out of date rather than gone.
+  public static func refusalLine() -> (words: String, key: String)? {
+    guard let refusal = lastingRefusal else { return nil }
+    switch refusal {
+    case .signedOut:
+      return ("Signed out", "Sign in again")
+    case .notThisDevice:
+      return ("Sign-in out of date", "Sign in again")
+    }
+  }
+
+  /// The most characters the refusal line may run to, words, dot and key together, so it reads
+  /// whole under Home's title on the narrowest iPhone (a 375-point screen beside the account
+  /// button). Past this the words cut off mid-sentence and the line no longer says anything.
+  public static let refusalLineMostCharacters = 36
+
   /// The one quiet line Home shows, or nil when there is nothing to say (the normal case).
+  /// - Turned away, pass after pass: "Sign-in out of date · Sign in again" (refusalLine;
+  ///   Home draws the key as a key)
   /// - Arriving: "Syncing 3 of 12 albums from Michael's MacBook Pro"
   /// - Hub out of reach with albums waiting: "Can't reach Michael's MacBook Pro · new music
   ///   arrives when it's back"
@@ -127,6 +264,9 @@ public enum CassetteSyncStatus {
   public static func statusLine(hubName: String?) -> String? {
     let inSentence = fallbackHubName.prefix(1).lowercased() + fallbackHubName.dropFirst()
     let hub = hubName ?? inSentence
+    if let refusal = refusalLine() {
+      return "\(refusal.words) · \(refusal.key)"
+    }
     if pendingAlbums > 0, isPhoneFull {
       return "This \(UIDevice.cassetteDeviceWord) is full · new music waits until there's room"
     }

@@ -573,3 +573,195 @@ public final class AlbumRegrouper {
     }
   }
 }
+
+// MARK: - A song that just landed (12-18)
+
+/// What a download knows about its song before the website has grouped it: the album and
+/// artist its request names (the album intent's target) and the song's name and length (the
+/// intent's track list, read from the computer's library). Rides the download's own record,
+/// so it survives a relaunch with the download.
+///
+/// The library draws a song from its entry (a SongMO on an album). Those used to be made
+/// only by the regroup, from the website's answer to the phone's song list, so while the
+/// website turned that list away music sat on the phone unseen: 77 songs on six albums on
+/// the founder's iPhone, 12-16 to 12-18. Now a song makes its own entry as it lands.
+public struct CassetteLandedSong: Codable, Sendable, Equatable {
+  public let subsonicTrackId: String
+  public let title: String
+  public let albumName: String
+  public let artistName: String
+  public let duration: Int?
+
+  public init(
+    subsonicTrackId: String,
+    title: String,
+    albumName: String,
+    artistName: String,
+    duration: Int?
+  ) {
+    self.subsonicTrackId = subsonicTrackId
+    self.title = title
+    self.albumName = albumName
+    self.artistName = artistName
+    self.duration = duration
+  }
+}
+
+extension AlbumRegrouper {
+  /// An album a landing made. Never an id the website gives (its group keys are
+  /// `inherited:` and `catalog-album:` keys), so the regroup always moves the songs off it
+  /// onto the website's album and then purges it, empty: one album either way.
+  static let landedAlbumIdPrefix = "cassette-landed-album:"
+
+  /// One landed album per album name, folded for case and accents, because the website
+  /// buckets an album's songs by its name (groupIndexRowsByAlbumKey) before it picks the
+  /// album's artist: a compilation sent one performer at a time lands as one album.
+  static func landedAlbumId(albumName: String) -> String {
+    landedAlbumIdPrefix + albumName
+      .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+      .lowercased()
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Give each landed song that is on this phone, and has no entry yet, an entry on an album,
+  /// so it shows in the library whatever the website answers. Only in on-device-only mode
+  /// (in Server Mode the computer's own library makes every entry). A song that already has
+  /// an album is left as it is: the regroup or the computer's library made it. Never touches
+  /// a file or an ownership record. Returns how many songs it gave an entry.
+  ///
+  /// `landing` names songs whose ownership records are being written in this same context
+  /// and not saved yet; with `save: false` the caller's save carries the entries with them,
+  /// so no other context ever sees a song owned but without its entry (and makes a second).
+  ///
+  /// The album is, in order: the one this landing already made for that name; an album
+  /// already on the phone with that name and that artist; the only album on the phone with
+  /// that name (the website would put the song there too); else a new landed album.
+  @discardableResult
+  public func materializeLanded(
+    _ songs: [CassetteLandedSong],
+    accountInfo: AccountInfo,
+    landing: Set<String> = [],
+    save: Bool = true
+  ) -> Int {
+    guard !songs.isEmpty, CassetteLibraryFilterProvider.shared.isOnDeviceOnly else { return 0 }
+    let owned = DeviceOwnershipManager(context: context).fetchAllSubsonicTrackIds().union(landing)
+    guard !owned.isEmpty else { return 0 }
+
+    var made = 0
+    let moc = context
+    moc.performAndWait {
+      let library = LibraryStorage(context: moc)
+      let account = library.getAccount(info: accountInfo)
+      var albumByName = [String: Album]()
+      var artistByName = [String: Artist]()
+      var touched = [Album]()
+
+      func artist(named raw: String) -> Artist? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        if let known = artistByName[name] { return known }
+        // The regroup's own fallback: an artist already on the phone by that name, else a
+        // synthetic one it re-keys onto the website's identity (or purges) later.
+        let found = library.getArtistByExactName(for: account, name: name) ?? {
+          let created = library.createArtist(account: account)
+          created.id = "cassette-synth-artist:\(name)"
+          created.name = name
+          return created
+        }()
+        artistByName[name] = found
+        return found
+      }
+
+      func album(for landed: CassetteLandedSong, artist: Artist?) -> Album? {
+        let name = landed.albumName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let landedId = Self.landedAlbumId(albumName: name)
+        if let known = albumByName[landedId] { return known }
+        let chosen: Album
+        if let made = library.getAlbum(for: account, id: landedId, isDetailFaultResolution: false) {
+          chosen = made
+        } else {
+          let request: NSFetchRequest<AlbumMO> = AlbumMO.fetchRequest()
+          request.predicate = NSPredicate(format: "%K ==[cd] %@", #keyPath(AlbumMO.name), name)
+          let named = ((try? moc.fetch(request)) ?? []).map { Album(managedObject: $0) }
+          let artistKey = Self.nameKey(landed.artistName)
+          if let same = named.first(where: { Self.nameKey($0.artist?.name ?? "") == artistKey }) {
+            chosen = same
+          } else if named.count == 1, let only = named.first {
+            chosen = only
+          } else {
+            let created = library.createAlbum(account: account)
+            created.id = landedId
+            created.name = name
+            created.artist = artist
+            chosen = created
+          }
+        }
+        albumByName[landedId] = chosen
+        return chosen
+      }
+
+      for landed in songs {
+        let sid = landed.subsonicTrackId
+        let title = landed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty, !title.isEmpty, owned.contains(sid) else { continue }
+        let existing = library.getSong(for: account, id: sid)
+        if existing?.album != nil { continue }
+        let songArtist = artist(named: landed.artistName)
+        guard let target = album(for: landed, artist: songArtist) else { continue }
+
+        let song = existing ?? library.createSong(account: account)
+        if existing == nil {
+          song.id = sid
+          song.title = title
+        }
+        if song.remoteDuration <= 0, let seconds = landed.duration, seconds > 0 {
+          song.remoteDuration = seconds
+        }
+        // The album page hides a song with no size and no file of its own (the regroup's
+        // same estimate, ~256 kbps): the song plays from the phone's copy either way.
+        if song.size <= 0 {
+          let estimatedBytes = (landed.duration ?? 0) * 32_000
+          song.size = estimatedBytes > 0 ? estimatedBytes : 1
+        }
+        // The song's own Subsonic id is its cover key, as the regroup gives it, so the cover
+        // backfill can fetch the album's folder cover from the computer.
+        if song.artwork == nil {
+          let aw = library.createArtwork(account: account)
+          aw.remoteInfo = ArtworkRemoteInfo(id: sid, type: "")
+          aw.status = .NotChecked
+          song.artwork = aw
+        }
+        if target.artwork == nil {
+          let aw = library.createArtwork(account: account)
+          aw.remoteInfo = ArtworkRemoteInfo(id: sid, type: cassetteAlbumArtworkType)
+          aw.status = .NotChecked
+          target.artwork = aw
+        }
+        if song.artist == nil { song.artist = songArtist }
+        song.album = target
+        if !touched.contains(where: { $0.managedObject === target.managedObject }) {
+          touched.append(target)
+        }
+        made += 1
+      }
+
+      for album in touched {
+        let count = Int16(clamping: album.songs.count)
+        if album.managedObject.songCount != count { album.managedObject.songCount = count }
+      }
+      guard save, moc.hasChanges else { return }
+      do {
+        try moc.save()
+      } catch {
+        os_log(
+          "landed entries save failed: %{public}@",
+          log: OSLog(subsystem: "Amperfy", category: "AlbumRegrouper"),
+          type: .error,
+          error.localizedDescription
+        )
+      }
+    }
+    return made
+  }
+}

@@ -108,7 +108,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   // alert per launch instead of silently going dead.
   private var cassetteTokenRejectedObserver: NSObjectProtocol?
   private var cassetteReconnectAlertShown = false
-  private var cassetteReauth: CassetteTokenReauth?
 
   func scene(
     _ scene: UIScene,
@@ -296,26 +295,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     )
     alert.addAction(UIAlertAction(title: "Not now", style: .cancel))
     alert.addAction(UIAlertAction(title: "Sign In", style: .default) { [weak self] _ in
-      guard let self else { return }
-      let reauth = CassetteTokenReauth()
-      cassetteReauth = reauth
-      reauth.start { token in
-        Task { @MainActor in
-          self.cassetteReauth = nil
-          guard let token else {
-            // Let a later 401 re-offer the alert if the user bailed out.
-            self.cassetteReconnectAlertShown = false
-            return
-          }
-          self.appDelegate.storage.settings.cassetteBearerToken = token
-          #if DEBUG
-            print("Cassette sync: reconnected, re-registering device")
-          #endif
-          Task {
-            try? await CassetteSyncAPI.shared.registerDevice()
-            await IntentExecutor.shared.handlePendingIntents()
-          }
-        }
+      CassetteTokenReauth.signInAgain { signedIn in
+        // Let a later 401 re-offer the alert if the user bailed out.
+        if !signedIn { self?.cassetteReconnectAlertShown = false }
       }
     })
     topVC.present(alert, animated: true)
