@@ -98,8 +98,9 @@ class PlayerControlView: UIView {
   /// The row's two spans: the scrubber's width (the view's margins), or the sheet's whole width.
   private var transportScrubberSpan = [NSLayoutConstraint]()
   private var transportSheetSpan = [NSLayoutConstraint]()
-  /// Play, Pause or Stop: the kit's PlayKey at the player's job, the triangle alone on the record's wash.
-  private let playKey = CassettePlayKey(job: .player, on: .calm)
+  /// Play, Pause or Stop: the kit's PlayKey at the player's job, the transport's lead key (board card 1804): a disc in
+  /// the record's colour, the colour of its artist name above, with the glyph in the paper's own colour.
+  private let playKey = CassettePlayKey(job: .player, on: .lead)
   private let previousKey = CassetteTransportKey()
   private let nextKey = CassetteTransportKey()
   private let skipBackwardKey = CassetteTransportKey(job: .skip)
@@ -114,11 +115,15 @@ class PlayerControlView: UIView {
   private let stationAlbumKey = CassetteTransportKey()
 
   /// The scrubber's played part and thumb in the playing record's colour (founder,
-  /// 2026-10-21), the colour of its artist name above, instead of brand orange.
+  /// 2026-10-21), the colour of its artist name above, instead of brand orange; the lead play
+  /// key's disc in the same colour (card 1804), or the paper's ink where the record has none
+  /// (no cover, or one that can't be read: `CoverTint.neutral`). It changes when the song does.
   @objc
   func applyNowPlayingTint() {
-    timeSlider.minimumTrackTintColor = CoverTint.nowPlaying.text
-    timeSlider.thumbTintColor = CoverTint.nowPlaying.text
+    let tint = CoverTint.nowPlaying
+    timeSlider.minimumTrackTintColor = tint.text
+    timeSlider.thumbTintColor = tint.text
+    playKey.leadColour = tint == .neutral ? nil : tint.text
   }
 
   required init?(coder aDecoder: NSCoder) {

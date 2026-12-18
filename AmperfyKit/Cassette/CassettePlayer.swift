@@ -8,7 +8,8 @@
 //    CassettePlayDrawing   the kit's one triangle, pause and stop (`Play.roomPath`), scaled to whatever holds them
 //    CassettePlayKey       the kit's PlayKey (round play): the triangle 0.40 of its job's room (the player's 78,
 //                          a card's 40, a row's 34, a cover's middle 64), on Apple's glass over a picture and
-//                          alone in the ink on calm ground, at least `PlayDisc.hit` to touch
+//                          alone in the ink on calm ground, at least `PlayDisc.hit` to touch; the transport's
+//                          lead key (`.lead`, Now Playing's) a disc in the record's colour on Apple's glass
 //    CassettePaperGlass    Apple's glass held to the paper: its look and what sits on it change with light and
 //                          dark and never with the picture under it (a picture key's glass, the mini player's)
 //    CassetteTransportKey  PlayerTransport's side key: Previous, Next, the 10-second keys, a station's album
@@ -90,7 +91,8 @@ extension CassettePlayDrawing {
 /// of it tall, never a symbol and never nudged (the drawing is already placed). The part that places the key says what
 /// lies under it: a picture takes Apple's own glass, a circle the room's size, held to the paper (`CassettePaperGlass`:
 /// light glass and the dark ink on the light paper, dark glass and the cream ink on the dark, whatever the picture);
-/// calm ground (a card, a row, a page, the player) takes nothing, the triangle alone in the paper's ink. A touch lands
+/// calm ground (a card, a row, a page, the mini player) takes nothing, the triangle alone in the paper's ink; the
+/// transport's lead key on Now Playing (`.lead`) takes a disc in the record's colour, whatever is under it. A touch lands
 /// anywhere within `PlayDisc.hit` of its centre, so a row's 34 is as easy to hit as the 40 and the 78. It squeezes to
 /// 0.94 while pressed and its triangle fades to `Opacity.disabled` when it can't act. The words stay the caller's
 /// ("Play", "Pause", "Stop", "Tune in to X").
@@ -127,6 +129,12 @@ public final class CassettePlayKey: UIButton {
     case picture
     /// Anything else: nothing, the triangle alone in the paper's ink.
     case calm
+    /// The transport's lead key, between Previous and Next on Now Playing (`Play.Lead`, board card 1804, the
+    /// founder, 2026-12-18: "artists color is great"): whatever is under it, a disc its room's size in the record's
+    /// colour as the artist's name wears it on that paper (`leadColour`; the paper's ink where the record has none),
+    /// Apple's glass tinted with it at `Lead.tint` and held to the paper, the glyph in the paper's own colour, a soft
+    /// shadow under it. The mini player keeps `.calm` ("the more reserved/standard play button").
+    case lead
   }
 
   /// What the key shows: play, pause while playing, stop on a live station.
@@ -156,9 +164,19 @@ public final class CassettePlayKey: UIButton {
     }
   }
 
-  /// The room, which squeezes when pressed: the glass (on a picture) and the triangle.
+  /// The lead key's colour (`.lead` only): the record's colour as the artist's name wears it, one shade per paper (a
+  /// colour that follows the paper, `CoverTint.text`), or nil where the record has none, which draws the paper's ink.
+  /// Its host sets it when the song changes, and only then.
+  public var leadColour: UIColor? {
+    didSet {
+      guard ground == .lead, leadColour != oldValue else { return }
+      paintLead()
+    }
+  }
+
+  /// The room, which squeezes when pressed: the glass (on a picture or the lead key's disc) and the triangle.
   private let roomView = UIView()
-  /// Apple's glass under the triangle, held to the paper, on a picture only.
+  /// Apple's glass under the triangle, held to the paper, on a picture or the lead key only.
   public private(set) var glass: CassettePaperGlass?
   /// The triangle (or pause, or stop) in the paper's ink.
   let glyphView = CassettePlayGlyphView()
@@ -181,6 +199,23 @@ public final class CassettePlayKey: UIButton {
       self.glass = glass
     case .calm:
       roomView.addSubview(glyphView)
+    case .lead:
+      let glass = CassettePaperGlass()
+      glass.isUserInteractionEnabled = false
+      glass.cornerConfiguration = .capsule()
+      roomView.addSubview(glass)
+      glass.contentView.addSubview(glyphView)
+      // the glyph takes the glass's paper too, and draws in the paper's own colour on the record's
+      glass.held = [glyphView]
+      glyphView.ink = .surfaceBase
+      self.glass = glass
+      // the soft shadow under the disc: one colour on both papers, its radius half the blur (a layer has no spread)
+      let shadow = CassetteKitTokens.Play.Lead.self
+      roomView.layer.shadowColor = UIColor.cassetteHex(UInt32(shadow.shadowHex.dropFirst(), radix: 16) ?? 0).cgColor
+      roomView.layer.shadowOpacity = Float(shadow.shadowAlpha)
+      roomView.layer.shadowRadius = shadow.shadowBlur / 2
+      roomView.layer.shadowOffset = CGSize(width: 0, height: shadow.shadowY)
+      paintLead()
     }
     accessibilityLabel = "Play"
     paintGlyph()
@@ -205,6 +240,9 @@ public final class CassettePlayKey: UIButton {
     roomView.center = CGPoint(x: bounds.midX, y: bounds.midY)
     glass?.frame = roomView.bounds
     glyphView.frame = roomView.bounds
+    if ground == .lead {
+      roomView.layer.shadowPath = UIBezierPath(ovalIn: roomView.bounds).cgPath
+    }
   }
 
   override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -237,6 +275,11 @@ public final class CassettePlayKey: UIButton {
     didSet { glyphView.alpha = isEnabled ? 1 : CassetteKitTokens.Opacity.disabled }
   }
 
+  /// The lead key's disc: the record's colour, or the paper's ink where it has none.
+  private func paintLead() {
+    glass?.lead = leadColour ?? UIColor.cassette(.textPrimary)
+  }
+
   private func paintGlyph() {
     glyphView.glyph = glyph
     if glyph == .play {
@@ -265,6 +308,11 @@ final class CassettePlayGlyphView: UIView {
     didSet { setNeedsLayout() }
   }
 
+  /// The glyph's colour: the paper's ink, or the paper itself on the lead key's disc.
+  var ink: CassetteColorRole = .textPrimary {
+    didSet { paint() }
+  }
+
   override init(frame: CGRect) {
     super.init(frame: frame)
     isUserInteractionEnabled = false
@@ -290,7 +338,7 @@ final class CassettePlayGlyphView: UIView {
   }
 
   private func paint() {
-    shape.fillColor = UIColor.cassette(.textPrimary).resolvedColor(with: traitCollection).cgColor
+    shape.fillColor = UIColor.cassette(ink).resolvedColor(with: traitCollection).cgColor
   }
 }
 
@@ -328,6 +376,19 @@ public final class CassettePaperGlass: UIVisualEffectView {
     didSet { hold(force: true) }
   }
 
+  /// The lead key's colour (`Play.Lead`, a colour that follows the paper): set, the glass is tinted with its shade for
+  /// the paper at `Lead.tint` instead of the paper's wash. Nil for every other glass.
+  public var lead: UIColor? {
+    didSet { hold(force: true) }
+  }
+
+  /// The tint the glass takes on its paper now: the lead colour's, else the kit's paper wash.
+  private var wash: UIColor {
+    guard let lead else { return Self.wash(for: paper) }
+    return lead.resolvedColor(with: UITraitCollection(userInterfaceStyle: paper))
+      .withAlphaComponent(CassetteKitTokens.Play.Lead.tint)
+  }
+
   /// The paper the glass is held to now.
   public private(set) var paper: UIUserInterfaceStyle = .light
 
@@ -352,7 +413,7 @@ public final class CassettePaperGlass: UIVisualEffectView {
         super.effect = newValue
         return
       }
-      glass.tintColor = Self.wash(for: paper)
+      glass.tintColor = wash
       super.effect = glass
     }
   }

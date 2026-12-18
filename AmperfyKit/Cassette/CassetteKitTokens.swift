@@ -411,6 +411,15 @@ public enum CassetteKitTokens {
     public static let hover: CGFloat = 0.09
     public static let loadingStroke: CGFloat = 1.5
     public static let loadingTurn: Double = 1.2
+    /// The transport's lead key (play.lead, card 1804): the record's colour on a disc its room's size, Apple's glass tinted with it at `tint`.
+    public enum Lead {
+      public static let grow: CGFloat = 1.04
+      public static let tint: CGFloat = 0.94
+      public static let shadowY: CGFloat = 4
+      public static let shadowBlur: CGFloat = 14
+      public static let shadowAlpha: CGFloat = 0.32
+      public static let shadowHex = "#1C1408"
+    }
     public static let roomPath = "M9.848 7.32L16.52 11.256A0.864 0.864 0 0 1 16.52 12.744L16.52 12.744L9.848 16.68A0.864 0.864 0 0 1 8.545 15.936L8.545 15.936L8.545 8.064A0.864 0.864 0 0 1 9.848 7.32Z"
     public static let roomPausePath = "M8.832 7.68H9.984A0.864 0.864 0 0 1 10.848 8.544V15.456A0.864 0.864 0 0 1 9.984 16.32H8.832A0.864 0.864 0 0 1 7.968 15.456V8.544A0.864 0.864 0 0 1 8.832 7.68ZM14.016 7.68H15.168A0.864 0.864 0 0 1 16.032 8.544V15.456A0.864 0.864 0 0 1 15.168 16.32H14.016A0.864 0.864 0 0 1 13.152 15.456V8.544A0.864 0.864 0 0 1 14.016 7.68Z"
     public static let roomStopPath = "M9.312 8.256H14.688A1.056 1.056 0 0 1 15.744 9.312V14.688A1.056 1.056 0 0 1 14.688 15.744H9.312A1.056 1.056 0 0 1 8.256 14.688V9.312A1.056 1.056 0 0 1 9.312 8.256Z"
