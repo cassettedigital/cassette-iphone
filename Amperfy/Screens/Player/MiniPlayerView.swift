@@ -262,6 +262,14 @@ class MiniPlayerView: UIView {
     config.image = .forwardFill.withConfiguration(UIImage.SymbolConfiguration(scale: .large))
     let button = MiniPlayerKey(configuration: config)
     button.tintColor = UIColor.cassette(.textPrimary)
+    // BUG-1550: the pill's glass recolours a tinted glyph for legibility (near white on the dark paper, a
+    // warmer black on the light), so Next drew in a different ink from the play key beside it, whose
+    // triangle the glass leaves alone. Drawn in the paper's ink itself (an original-colour glyph, not a
+    // tinted one), it takes the play key's ink exactly.
+    button.configurationUpdateHandler = { button in
+      guard let image = button.configuration?.image, image.renderingMode != .alwaysOriginal else { return }
+      button.configuration?.image = image.withTintColor(UIColor.cassette(.textPrimary), renderingMode: .alwaysOriginal)
+    }
     button.accessibilityLabel = "Next"
     button.addTarget(self, action: #selector(Self.nextButtonPushed), for: .touchUpInside)
     return button
