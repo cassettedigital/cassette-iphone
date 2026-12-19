@@ -104,7 +104,7 @@ class PrivacyWipeTest: XCTestCase {
     XCTAssertEqual(a.last?.isDone, false)
   }
 
-  // MARK: - Totals only, between changes
+  // MARK: - Monthly totals, between changes
 
   func testTotalsTrimsOnEveryCheckInNotOnlyAtTheChange() throws {
     // the change was acted on long ago: decide has nothing to do, the standing trim still runs
@@ -123,7 +123,7 @@ class PrivacyWipeTest: XCTestCase {
   }
 
   func testNoStandingTrimWhileAChangeRuns() {
-    // a change still running may be leaving Totals: the next check-in sees where it landed
+    // a change still running may be leaving Monthly totals: the next check-in sees where it landed
     let running = CassettePrivacyAnswer(
       level: "totals",
       ready: true,

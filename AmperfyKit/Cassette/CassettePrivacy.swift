@@ -3,17 +3,17 @@
 //  AmperfyKit
 //
 //  Cassette: the privacy ladder on the phone (the founder, 2026-12-18, card #1825). A person picks
-//  how much listening Cassette keeps (Everything, Totals only) and can Clear their history, on the
+//  how much listening Cassette keeps (Every play, Monthly totals) and can Clear their history, on the
 //  website or the window. Changing it deletes what we hold that no longer fits, and that includes
 //  the copies this phone made from cloud listening. The phone reads GET /api/account/privacy on its
 //  usual check-in, and when the newest change (`last.id`) is one it has not acted on, it drops those
 //  copies and asks the cloud again:
 //
-//  - Clear (and the later Library only and Off): every play time from before the moment goes
+//  - Clear (and the later Just my library and Sync only): every play time from before the moment goes
 //    (each song's and playlist's last-played time), with Home, the made-for-you playlists and the
 //    lately profile the phone kept.
-//  - Totals only: the same kept files, and every song's last-played time older than 60 days.
-//  - Everything (a move up): nothing goes; the id is kept.
+//  - Monthly totals: the same kept files, and every song's last-played time older than 60 days.
+//  - Every play (a move up): nothing goes; the id is kept.
 //
 //  Anything the phone can't read (no route yet, offline, an error, `ready: false`, a change still
 //  running) is nothing to do. The id is kept only once the wipe has gone through, so a wipe that
@@ -42,7 +42,8 @@ public struct CassettePrivacyAnswer: Decodable, Sendable, Equatable {
   public struct Change: Decodable, Sendable, Equatable {
     public let id: Int
     public let from: String
-    /// "clear" | "totals" | "everything" (later "library" and "off")
+    /// "clear" | "totals" | "everything" (later "library" and "off"): the keys, unchanged since the
+    /// settings were renamed Every play, Monthly totals, Just my library and Sync only (2026-12-19)
     public let to: String
     /// When it was done (or asked, while it still runs), ISO.
     public let at: String
@@ -94,15 +95,15 @@ public enum PrivacyWipe {
   public enum Action: Equatable, Sendable {
     /// Nothing to do: nothing read, not ready, nothing changed, already done, or not done yet.
     case nothing
-    /// A move up (to Everything): nothing goes, the id is kept.
+    /// A move up (to Every play): nothing goes, the id is kept.
     case remember(id: Int)
-    /// Clear (or Library only, or Off): every play time up to `before`, and the kept copies, go.
+    /// Clear (or Just my library, or Sync only): every play time up to `before`, and the kept copies, go.
     case clear(id: Int, before: Date)
-    /// Totals only: the kept copies, and every song's play time older than `olderThan`, go.
+    /// Monthly totals: the kept copies, and every song's play time older than `olderThan`, go.
     case totals(id: Int, olderThan: Date)
   }
 
-  /// Totals only keeps 60 days of timed plays (lib/privacy/forget.ts trimUntil).
+  /// Monthly totals keeps 60 days of timed plays (lib/privacy/forget.ts trimUntil).
   public static let totalsKeeps: TimeInterval = 60 * 24 * 3600
 
   /// The rule. `answer` is nil when the read failed (no route yet, offline, any error), which is
@@ -125,10 +126,10 @@ public enum PrivacyWipe {
     }
   }
 
-  /// While the level is Totals only, every check-in trims the play times older than 60 days, as the
+  /// While the level is Monthly totals, every check-in trims the play times older than 60 days, as the
   /// cloud trims its own each night: acted on once at the change, the phone grew an old history
   /// again. Nil when there is nothing to trim: no answer, not ready, another level, or a change still
-  /// running (it may be leaving Totals; the next check-in sees where it landed).
+  /// running (it may be leaving Monthly totals; the next check-in sees where it landed).
   public static func standingTrim(answer: CassettePrivacyAnswer?, now: Date = Date()) -> Date? {
     guard let answer, answer.ready, answer.level == "totals" else { return nil }
     if let last = answer.last, !last.isDone { return nil }
@@ -179,7 +180,7 @@ public enum CassettePrivacyCheck {
     let answer = try? await CassetteSyncAPI.shared.getPrivacy()
     let action = PrivacyWipe.decide(answer: answer, actedOn: actedOn)
     if case .totals = action {} else if let cutoff = PrivacyWipe.standingTrim(answer: answer) {
-      // Totals only, between changes: the play times that have aged past 60 days since the last check-in
+      // Monthly totals, between changes: the play times that have aged past 60 days since the last check-in
       do {
         try forgetPlayTimes(before: cutoff, context: storage.main.context)
       } catch {
@@ -248,7 +249,7 @@ public enum CassettePrivacyCheck {
     if context.hasChanges { try context.save() }
   }
 
-  /// Every song's last-played time before `before` (Totals only's 60 days).
+  /// Every song's last-played time before `before` (Monthly totals's 60 days).
   static func forgetPlayTimes(before: Date, context: NSManagedObjectContext) throws {
     let songs = NSFetchRequest<SongMO>(entityName: "Song")
     songs.predicate = NSPredicate(format: "lastPlayedDate != nil AND lastPlayedDate < %@", before as NSDate)
