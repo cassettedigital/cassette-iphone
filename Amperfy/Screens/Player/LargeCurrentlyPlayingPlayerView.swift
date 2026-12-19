@@ -259,22 +259,30 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   // bottom and details top now reads as breathing room rather than a
   // rating-stars hosting region.
 
-  /// cassette (the founder, 2026-12-18, round 2, boards #1839 #1840): one lyrics screen on both phones,
-  /// Android's. A sideways swipe on the cover turns it to the song's words, which take the cover's place,
-  /// and a swipe back turns them to the cover. A song with no words doesn't swipe. The cover's old swipe
-  /// (next and previous song) gives way to it, as on Android, where the keys below skip.
+  /// cassette (the founder, 2026-12-19, after round 2, boards #1839 #1840): sideways on the cover
+  /// goes between songs, as it always did. A swipe up turns the cover to the song's words, which take
+  /// its place; a pull down past the first line turns them back (LyricsView). A song with no words
+  /// doesn't turn. A swipe down on the cover, and the sheet's handle, still close the player.
   private func addSwipeGesturesToArtwork() {
     func swipe(_ direction: UISwipeGestureRecognizer.Direction) -> UISwipeGestureRecognizer {
       let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
       recognizer.direction = direction
+      // the sheet's own drag takes upward moves first; the cover's swipe is heard alongside it
+      recognizer.delegate = self
       return recognizer
     }
 
     artworkImage.isUserInteractionEnabled = true
-    artworkImage.addGestureRecognizer(swipe(.left))
-    lyricsView?.addGestureRecognizer(swipe(.right))
     visualizerHostingView?.hostingController?.view.isUserInteractionEnabled = true
-    visualizerHostingView?.hostingController?.view.addGestureRecognizer(swipe(.left))
+    for view in [artworkImage, visualizerHostingView?.hostingController?.view].compactMap({ $0 }) {
+      view.addGestureRecognizer(swipe(.left))
+      view.addGestureRecognizer(swipe(.right))
+      view.addGestureRecognizer(swipe(.up))
+    }
+    lyricsView?.onPulledPastTop = { [weak self] in
+      guard let self, self.displayElement == .lyrics else { return }
+      self.display(element: .artwork)
+    }
   }
 
   /// Whether the song playing has words on this phone: the lyrics screen is there only then.
@@ -287,10 +295,12 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   @objc
   private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
     switch gesture.direction {
-    case .left where displayElement != .lyrics && songHasWords:
+    case .left:
+      rootView?.controlView?.nextButtonPushed(self)
+    case .right:
+      rootView?.controlView?.previousButtonPushed(self)
+    case .up where displayElement != .lyrics && songHasWords:
       display(element: .lyrics)
-    case .right where displayElement == .lyrics:
-      display(element: .artwork)
     default:
       break
     }
@@ -646,3 +656,15 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
 // along with the popup rating view. Rating mutation moved entirely to the
 // EntityPreviewVC context-menu rating action; the local-then-server sync
 // pattern below is preserved there.
+
+// MARK: - UIGestureRecognizerDelegate
+
+extension LargeCurrentlyPlayingPlayerView {
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+  )
+    -> Bool {
+    gestureRecognizer is UISwipeGestureRecognizer
+  }
+}

@@ -40,6 +40,10 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
 
   public var onLyricSelected: ((LyricsLine) -> ())?
   public var onFollowingChanged: ((Bool) -> ())?
+  /// cassette (the founder, 2026-12-19): a pull down past the first line puts the cover back.
+  public var onPulledPastTop: (() -> ())?
+  /// How far past the first line a pull has to go, about a line and a half.
+  private static let pullToClose: CGFloat = 64
   /// Where the words start from the left, the cover's own edge (the player sets it).
   public var textInset: CGFloat = BasicTableCell.margin.right {
     didSet {
@@ -70,6 +74,8 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
     allowsSelection = true
 
     backgroundColor = .clear
+    // short words still pull, so the pull stays with the words and not the player's sheet
+    alwaysBounceVertical = true
   }
 
   override func layoutSubviews() {
@@ -183,6 +189,15 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
 
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
     if lyrics?.synced == true { following = false }
+  }
+
+  public func scrollViewWillEndDragging(
+    _ scrollView: UIScrollView,
+    withVelocity velocity: CGPoint,
+    targetContentOffset: UnsafeMutablePointer<CGPoint>
+  ) {
+    let pulled = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+    if pulled > Self.pullToClose { onPulledPastTop?() }
   }
 
   /// The follow key: back to the line being sung, and following again.
