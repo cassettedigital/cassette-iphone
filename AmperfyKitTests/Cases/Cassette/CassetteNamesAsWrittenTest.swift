@@ -161,6 +161,11 @@ final class CassetteNamesAsWrittenTest: XCTestCase {
     "Amperfy/Screens/ViewController/MixDetailVC.swift": [
       "the meta line (songs and length)",
     ],
+    // the night's flyer card copies the web's banner, set in capitals; the founder kept it as built (2026-12-19)
+    "Amperfy/Screens/ViewController/RadioNightCard.swift": [
+      "the flyer's mono lines in capitals (On air, Next up, Join, and the next show's name)",
+      "the flyer's show name in the banner's condensed capitals",
+    ],
     "Amperfy/Screens/ViewController/RadioStationVC.swift": [
       "the station's meta line: its network, city and Live (kept as it was, a meta line)",
     ],

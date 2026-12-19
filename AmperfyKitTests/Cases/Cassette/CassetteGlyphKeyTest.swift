@@ -73,6 +73,8 @@ final class CassetteGlyphKeyTest: XCTestCase {
     // the play key's own model
     "Amperfy/Screens/View/Rows/TrackRowCell.swift": "play key (over the row's artwork)",
     "Amperfy/SwiftUI/Mixtape/MixtapePreviewSheet.swift": "play key (the preview's disc, card #1519)",
+    // over moving words: the lyrics screen's Follow the song, a filled capsule as on Android (the founder kept it, 2026-12-19)
+    "Amperfy/Screens/Player/LargeCurrentlyPlayingPlayerView.swift": "Follow the song (over the lyrics as they scroll)",
     // not on the phone
     "Amperfy/Screens/Player/PlayerUIHandler.swift": "Mac (the mini player window's latched toggles)",
   ]
