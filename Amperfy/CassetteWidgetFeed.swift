@@ -41,6 +41,8 @@ final class CassetteWidgetFeed {
   /// What the cover files on the shelf were made from (a cover's path and its date, or a station's
   /// picture address), so a track change within one record writes no new files.
   private var coverSource: String?
+  /// Whose cover is on the shelf, so a stopped stream keeps its picture and a new one doesn't inherit it.
+  private var coverOwner: String?
   private var coverVersion = ""
   private var coverRungsOnShelf = [Int]()
   private var pending: Task<(), Never>?
@@ -134,7 +136,12 @@ final class CassetteWidgetFeed {
     if playable.isRadio {
       guard let picture = player?.currentRadioArtwork,
             let address = player?.currentRadioLive?.artworkURL
-      else { return clearCover() }
+      else {
+        // A stopped stream, or a gap between songs, lets go of the live picture: keep the last one
+        // while it is the same station.
+        if coverOwner != playable.id { clearCover() }
+        return
+      }
       source = .picture(picture, key: "radio|\(address)")
     } else {
       guard let account = playable.account?.info, let storage else { return clearCover() }
@@ -189,12 +196,14 @@ final class CassetteWidgetFeed {
     }.value
 
     coverSource = written.isEmpty ? nil : source.key
+    coverOwner = written.isEmpty ? nil : playable.id
     coverVersion = version
     coverRungsOnShelf = written
   }
 
   private func clearCover() {
     coverSource = nil
+    coverOwner = nil
     coverRungsOnShelf = []
   }
 
