@@ -326,35 +326,6 @@ extension AppDelegate: AlertDisplayable {
           let _ = UIApplication.shared.mainWindow
     else { return }
 
-    let banner = cassetteBanner(title: title, subtitle: subtitle, style: style)
-    banner.onTap = {
-      guard let topView = Self.topViewController(),
-            topView.presentedViewController == nil
-      else { return }
-      topView.present(popupVC, animated: true, completion: nil)
-    }
-
-    showCassetteBanner(banner, on: topView)
-  }
-
-  /// A short notice that must reach the person wherever they are, the open player
-  /// included (Find lyrics, #1840): the log banners above stay off while a sheet is
-  /// up, so this one is shown on the frontmost screen, replaces any banner already
-  /// showing, and opens nothing when tapped.
-  func displayNotice(title: String, subtitle: String) {
-    guard var front = UIApplication.shared.mainWindow?.rootViewController else { return }
-    while let presented = front.presentedViewController, !(presented is UIAlertController) {
-      front = presented
-    }
-    NotificationBannerQueue.default.dismissAllForced()
-    showCassetteBanner(cassetteBanner(title: title, subtitle: subtitle, style: .info), on: front)
-  }
-
-  private func cassetteBanner(
-    title: String,
-    subtitle: String,
-    style: LogEntryType
-  ) -> FloatingNotificationBanner {
     let banner = FloatingNotificationBanner(
       title: title,
       subtitle: subtitle,
@@ -377,10 +348,13 @@ extension AppDelegate: AlertDisplayable {
     // 4-second auto-dismiss; tap or swipe-up still dismiss instantly.
     banner.duration = 4
 
-    return banner
-  }
+    banner.onTap = {
+      guard let topView = Self.topViewController(),
+            topView.presentedViewController == nil
+      else { return }
+      topView.present(popupVC, animated: true, completion: nil)
+    }
 
-  private func showCassetteBanner(_ banner: FloatingNotificationBanner, on topView: UIViewController) {
     if UIDevice.current.userInterfaceIdiom == .pad {
       banner.bannerHeight = 80
     } else if UIDevice.current.userInterfaceIdiom == .phone {

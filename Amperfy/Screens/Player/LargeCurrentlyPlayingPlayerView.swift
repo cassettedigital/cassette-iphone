@@ -156,6 +156,13 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   weak var optionsButton: UIButton!
   /// Round Save: the bookmark in the title row.
   private var saveKey: NowPlayingSaveKey?
+  /// cassette (board #1840, round 2): the kit's picture-busy look over the cover while the computer
+  /// finds this song's lyrics, the key that brings the words back to the song, and a few words said in
+  /// the artist's line when none came.
+  private let coverBusy = CassettePictureBusyView()
+  private let followKey = UIButton(type: .system)
+  private var lyricsWorkingFor: String?
+  private var saying: (songId: String, words: String)?
 
   required init?(coder aDecoder: NSCoder) {
     super.init(coder: aDecoder)
@@ -204,11 +211,19 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     lyricsView!.onLyricSelected = { [weak self] lyric in
       self?.appDelegate.player.seek(toSecond: lyric.startTime.seconds)
     }
-    let lyricsTap = UITapGestureRecognizer(target: self, action: #selector(handleLyricsTap(_:)))
-    lyricsTap.cancelsTouchesInView = false
-    lyricsTap.delegate = self
-    lyricsView!.addGestureRecognizer(lyricsTap)
+    // the key comes out once the person scrolls the words away from the song, and goes when it brings
+    // them back (the founder, 2026-12-18, round 2: the follow key never sits on the words)
+    lyricsView!.onFollowingChanged = { [weak self] following in
+      self?.followKey.isHidden = following
+    }
     upperContainerView.addSubview(lyricsView!)
+    prepareFollowKey()
+
+    coverBusy.frame = artworkImage.bounds
+    coverBusy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    coverBusy.layer.cornerRadius = CassetteRadius.playerArtwork
+    coverBusy.isHidden = true
+    artworkImage.addSubview(coverBusy)
 
     visualizerHostingView = SwiftUIContentView()
     visualizerHostingView!.hostingController?.view.frame = upperContainerView.bounds
@@ -221,9 +236,15 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     }
 
     addSwipeGesturesToArtwork()
-    // cassette (board #1840): Find lyrics just put this song's words on the phone
+    // cassette (board #1840): Find lyrics working, its words landing on the phone, or none coming
     NotificationCenter.default.addObserver(
-      self, selector: #selector(lyricsLanded), name: CassetteFindLyrics.landed, object: nil
+      self, selector: #selector(lyricsLanded(_:)), name: CassetteFindLyrics.landed, object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(lyricsWorking(_:)), name: CassetteFindLyrics.working, object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(lyricsSaid(_:)), name: CassetteFindLyrics.said, object: nil
     )
 
     // cassette Patch 054 (Phase I): offline-mode observer removed; it only
@@ -238,65 +259,97 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   // bottom and details top now reads as breathing room rather than a
   // rating-stars hosting region.
 
-  @objc
-  private func handleLyricsTap(_ gesture: UITapGestureRecognizer) {
-    // Toggle back to artwork when lyrics are tapped
-    appDelegate.storage.settings.user.isPlayerLyricsDisplayed = false
-    display(element: .artwork)
-  }
-
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)
-    -> Bool {
-    guard let lyricsView = lyricsView,
-          gestureRecognizer is UITapGestureRecognizer
-    else { return true }
-    let location = touch.location(in: lyricsView)
-    return lyricsView.indexPathForRow(at: location) == nil
-  }
-
+  /// cassette (the founder, 2026-12-18, round 2, boards #1839 #1840): one lyrics screen on both phones,
+  /// Android's. A sideways swipe on the cover turns it to the song's words, which take the cover's place,
+  /// and a swipe back turns them to the cover. A song with no words doesn't swipe. The cover's old swipe
+  /// (next and previous song) gives way to it, as on Android, where the keys below skip.
   private func addSwipeGesturesToArtwork() {
-    func createLeftSwipe() -> UISwipeGestureRecognizer {
-      let swipeLeft = UISwipeGestureRecognizer(
-        target: self,
-        action: #selector(handleSwipe(_:))
-      )
-      swipeLeft.direction = .left
-      return swipeLeft
-    }
-
-    func createRightSwipe() -> UISwipeGestureRecognizer {
-      let swipeRight = UISwipeGestureRecognizer(
-        target: self,
-        action: #selector(handleSwipe(_:))
-      )
-      swipeRight.direction = .right
-      return swipeRight
+    func swipe(_ direction: UISwipeGestureRecognizer.Direction) -> UISwipeGestureRecognizer {
+      let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+      recognizer.direction = direction
+      return recognizer
     }
 
     artworkImage.isUserInteractionEnabled = true
-    artworkImage.addGestureRecognizer(createLeftSwipe())
-    artworkImage.addGestureRecognizer(createRightSwipe())
+    artworkImage.addGestureRecognizer(swipe(.left))
+    lyricsView?.addGestureRecognizer(swipe(.right))
     visualizerHostingView?.hostingController?.view.isUserInteractionEnabled = true
-    visualizerHostingView?.hostingController?.view.addGestureRecognizer(createRightSwipe())
-    visualizerHostingView?.hostingController?.view.addGestureRecognizer(createLeftSwipe())
+    visualizerHostingView?.hostingController?.view.addGestureRecognizer(swipe(.left))
   }
 
-  @objc
-  private func lyricsLanded() {
-    guard displayElement == .lyrics else { return }
-    initializeLyrics()
+  /// Whether the song playing has words on this phone: the lyrics screen is there only then.
+  private var songHasWords: Bool {
+    Cassette.lyricsEnabled &&
+      appDelegate.player.playerMode == .music &&
+      rootView?.player.currentlyPlaying?.asSong?.lyricsRelFilePath != nil
   }
 
   @objc
   private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
     switch gesture.direction {
-    case .left:
-      rootView?.controlView?.nextButtonPushed(self)
-    case .right:
-      rootView?.controlView?.previousButtonPushed(self)
+    case .left where displayElement != .lyrics && songHasWords:
+      display(element: .lyrics)
+    case .right where displayElement == .lyrics:
+      display(element: .artwork)
     default:
       break
     }
+  }
+
+  @objc
+  private func lyricsLanded(_ note: Notification) {
+    guard let songId = note.object as? String,
+          songId == rootView?.player.currentlyPlaying?.asSong?.id
+    else { return }
+    // the player turns to the words on its own (round 2: no notice)
+    display(element: .lyrics)
+  }
+
+  @objc
+  private func lyricsWorking(_ note: Notification) {
+    lyricsWorkingFor = note.object as? String
+    refreshCoverBusy()
+  }
+
+  private func refreshCoverBusy() {
+    let current = rootView?.player.currentlyPlaying?.asSong?.id
+    coverBusy.isHidden = lyricsWorkingFor == nil || lyricsWorkingFor != current
+  }
+
+  /// No words came: a few words in the artist's line under the title for four seconds, then the artist.
+  @objc
+  private func lyricsSaid(_ note: Notification) {
+    guard let songId = note.object as? String,
+          songId == rootView?.player.currentlyPlaying?.asSong?.id,
+          let words = note.userInfo?["words"] as? String
+    else { return }
+    saying = (songId, words)
+    artistLabel.text = words
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+      guard let self, self.saying?.songId == songId, self.saying?.words == words else { return }
+      self.saying = nil
+      self.refresh()
+    }
+  }
+
+  private func prepareFollowKey() {
+    var config = UIButton.Configuration.filled()
+    config.image = UIImage(systemName: "arrow.triangle.2.circlepath")
+    config.cornerStyle = .capsule
+    config.baseBackgroundColor = UIColor.cassette(.surfaceRaised)
+    config.baseForegroundColor = UIColor.cassette(.textPrimary)
+    followKey.configuration = config
+    followKey.accessibilityLabel = "Follow the song"
+    followKey.isHidden = true
+    followKey.translatesAutoresizingMaskIntoConstraints = false
+    followKey.addAction(UIAction { [weak self] _ in self?.lyricsView?.follow() }, for: .touchUpInside)
+    upperContainerView.addSubview(followKey)
+    NSLayoutConstraint.activate([
+      followKey.widthAnchor.constraint(equalToConstant: 48),
+      followKey.heightAnchor.constraint(equalToConstant: 48),
+      followKey.trailingAnchor.constraint(equalTo: upperContainerView.trailingAnchor, constant: -8),
+      followKey.bottomAnchor.constraint(equalTo: upperContainerView.bottomAnchor, constant: -8),
+    ])
   }
 
   func refreshLyricsTime(time: CMTime) {
@@ -318,7 +371,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
       return
     }
 
-    almostHideArtwork()
+    artworkImage.alpha = 0
     Task { @MainActor in do {
       let lyricsList = try await appDelegate.getMeta(account.info).librarySyncer
         .parseLyrics(relFilePath: lyricsRelFilePath)
@@ -381,7 +434,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
       showArtwork()
     case .lyrics:
       hideVisualizer()
-      almostHideArtwork()
+      artworkImage.alpha = 0
       initializeLyrics()
     case .visualizer:
       hideLyrics()
@@ -415,6 +468,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   private func hideLyrics() {
     lyricsView?.clear()
     lyricsView?.isHidden = true
+    followKey.isHidden = true
   }
 
   /// cassette (the founder, 2026-12-18, board #1840): a song with no words has no lyrics page,
@@ -422,6 +476,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   private func showLyricsAreNotAvailable() {
     hideLyrics()
     showArtwork()
+    if displayElement == .lyrics { displayElement = .artwork }
   }
 
   private func showLyrics(structuredLyrics: StructuredLyrics) {
@@ -538,6 +593,12 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     let isPlaying = rootView?.player.currentlyPlaying != nil
     titleLabel.text = isPlaying ? mixedCaseTitle.text : mixedCaseTitle.text?.uppercased()
     titleLabel.accessibilityLabel = mixedCaseTitle.text
+    if let saying, saying.songId == rootView?.player.currentlyPlaying?.asSong?.id {
+      artistLabel.text = saying.words
+    } else {
+      saying = nil
+    }
+    refreshCoverBusy()
     refreshStationRow()
     saveKey?.refresh()
     rootView?.refreshOptionButton(button: optionsButton, rootView: rootView)

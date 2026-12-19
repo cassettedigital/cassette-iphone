@@ -137,11 +137,9 @@ class EntityPreviewActionBuilder {
     if isShowArtist {
       gotoActions.append(createShowArtistAction())
     }
-    if isShowSongDetails,
-       let song = (entityContainer as? AbstractPlayable)?.asSong,
-       let lyricsShowAction = createShowLyricsAction(song: song) {
-      gotoActions.append(lyricsShowAction)
-    } else if isShowSongDetails, Cassette.lyricsEnabled,
+    // cassette (the founder, 2026-12-18, round 2, boards #1839 #1840): lyrics are read in the player, by
+    // swiping the cover, as on Android; the menu's still Lyrics sheet is gone. The menu only finds them.
+    if isShowSongDetails, Cassette.lyricsEnabled,
               let song = (entityContainer as? AbstractPlayable)?.asSong,
               song.lyricsRelFilePath == nil {
       gotoActions.append(createFindLyricsElement(song: song))
@@ -884,21 +882,6 @@ class EntityPreviewActionBuilder {
     }
   }
 
-  private func createShowLyricsAction(song: Song) -> UIAction? {
-    // cassette (UX review 2026-10-20): lyrics live in the overflow menu, and only when
-    // the hub sent a lyrics file for this song. The in-player lyrics toggle stays behind
-    // Cassette.lyricsEnabled.
-    guard let playable = entityContainer as? AbstractPlayable,
-          let song = playable.asSong,
-          let lyricsRelFilePath = song.lyricsRelFilePath,
-          let lyricsAccount = song.account
-    else { return nil }
-
-    return UIAction(title: "Lyrics", image: .lyrics) { action in
-      self.showLyrics(lyricsRelFilePath: lyricsRelFilePath, lyricsAccount: lyricsAccount)
-    }
-  }
-
   /// cassette (the founder, 2026-12-18, board #1840): Find lyrics, offered only when the song
   /// has no words and the person's computer answers right now (CassetteFindLyrics). The menu
   /// asks as it opens, so the row is there only when it will work.
@@ -923,40 +906,29 @@ class EntityPreviewActionBuilder {
     }
   }
 
+  /// The tap, quietly (the founder, 2026-12-18, round 2: quiet unless urgent): while the computer looks,
+  /// the player's cover wears the kit's picture-busy look; words that land turn the player to them; no
+  /// words is a few words in the player's artist line. CassetteFindLyrics posts each of these.
   private func findLyrics(song: Song, credentials: LoginCredentials?) {
     let songId = song.id
-    let notice = appDelegate.displayNotice
-    notice("Finding lyrics", "Asking your computer.")
+    NotificationCenter.default.post(name: CassetteFindLyrics.working, object: songId)
     Task { @MainActor in
       let answer = await CassetteFindLyrics.find(songId: songId, credentials: credentials)
       if answer == .added || answer == .had, let account = song.account {
         // read the new words onto this phone, as when the song starts playing
         try? await self.appDelegate.getMeta(account.info).librarySyncer.sync(song: song)
-        NotificationCenter.default.post(name: CassetteFindLyrics.landed, object: songId)
       }
+      NotificationCenter.default.post(name: CassetteFindLyrics.working, object: nil)
       switch answer {
       case .added, .had:
-        notice("Lyrics added", "They're in the song's menu.")
-      case .missed:
-        notice("No lyrics found", "LRCLIB has no lyrics for this song.")
-      case .kept, .passed:
-        notice("No lyrics added", "Cassette doesn't add files to this song's folder.")
-      case .busy:
-        notice("Already finding lyrics", "Try again when your computer is done.")
+        NotificationCenter.default.post(name: CassetteFindLyrics.landed, object: songId)
       default:
-        notice("Couldn't find lyrics", "Try again in a while.")
+        NotificationCenter.default.post(
+          name: CassetteFindLyrics.said, object: songId,
+          userInfo: ["words": CassetteFindLyrics.words(for: answer)]
+        )
       }
     }
-  }
-
-  private func showLyrics(lyricsRelFilePath: URL, lyricsAccount: Account) {
-    let lyricsVC = PlainDetailsVC()
-    lyricsVC.display(
-      lyricsRelFilePath: lyricsRelFilePath,
-      lyricsAccount: lyricsAccount,
-      on: rootView
-    )
-    rootView.present(lyricsVC, animated: true)
   }
 
   private func createCopyIdToClipboardAction() -> UIMenu {

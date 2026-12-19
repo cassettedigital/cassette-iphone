@@ -28,13 +28,26 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
   private var lyrics: StructuredLyrics? = nil
   private var lyricModels: [LyricTableCellModel] = []
   private var lastIndex: Int?
-  private var lineSpacing: CGFloat = 16
+  // cassette (round 2): lines sit as close as Android's (24 on a 29 line), a little air for a tap to seek
+  private var lineSpacing: CGFloat = 6
   private var hasLastLyricsLineAlreadyDisplayedOnce = false
   private var scrollAnimation = true
-  private var suppressAutoScrollUntil: Date?
-  private let autoScrollSuppressionInterval: TimeInterval = 5.0
+  /// cassette (the founder, 2026-12-18, round 2): the words follow the song until the person scrolls them
+  /// away; then the follow key comes out (the player draws it) and a tap on it brings them back.
+  private(set) var following = true {
+    didSet { if following != oldValue { onFollowingChanged?(following) } }
+  }
 
   public var onLyricSelected: ((LyricsLine) -> ())?
+  public var onFollowingChanged: ((Bool) -> ())?
+  /// Where the words start from the left, the cover's own edge (the player sets it).
+  public var textInset: CGFloat = BasicTableCell.margin.right {
+    didSet {
+      guard textInset != oldValue else { return }
+      LyricTableCell.textInset = textInset
+      reloadData()
+    }
+  }
 
   override init(frame: CGRect, style: UITableView.Style) {
     super.init(frame: frame, style: style)
@@ -67,17 +80,35 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
     layer.masksToBounds = true
   }
 
+  /// The words fade at the top and bottom edges over 48, Android's fading edge, and only where more words
+  /// are past that edge: plain words opened at their first line show it whole.
+  private static let fadeLength: CGFloat = 48
+
   private func visibilityMask() -> CAGradientLayer {
     let mask = CAGradientLayer()
     mask.frame = bounds
+    // the mask moves with the content, so it is laid in the visible room
+    mask.frame.origin = CGPoint(x: 0, y: contentOffset.y)
+    let height = max(bounds.height, 1)
+    let above = contentOffset.y + adjustedContentInset.top
+    let below = contentSize.height + adjustedContentInset.bottom - (contentOffset.y + bounds.height)
+    let top = min(Self.fadeLength, max(0, above)) / height
+    let bottom = min(Self.fadeLength, max(0, below)) / height
     mask.colors = [
-      UIColor.white.withAlphaComponent(0).cgColor,
+      UIColor.white.withAlphaComponent(top > 0 ? 0 : 1).cgColor,
       UIColor.white.cgColor,
       UIColor.white.cgColor,
-      UIColor.white.withAlphaComponent(0).cgColor,
+      UIColor.white.withAlphaComponent(bottom > 0 ? 0 : 1).cgColor,
     ]
-    mask.locations = [0, 0.2, 0.8, 1]
+    mask.locations = [0, NSNumber(value: Double(top)), NSNumber(value: Double(1 - bottom)), 1]
     return mask
+  }
+
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.mask = visibilityMask()
+    CATransaction.commit()
   }
 
   public func display(lyrics: StructuredLyrics, scrollAnimation: Bool) {
@@ -146,31 +177,26 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
           let lyric = model.lyric,
           lyric.start != nil
     else { return }
-    suppressAutoScrollUntil = Date().addingTimeInterval(autoScrollSuppressionInterval)
+    following = true
     onLyricSelected?(lyric)
   }
 
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-    suppressAutoScrollUntil = Date().addingTimeInterval(autoScrollSuppressionInterval)
+    if lyrics?.synced == true { following = false }
   }
 
-  public func scrollViewDidEndDragging(
-    _ scrollView: UIScrollView,
-    willDecelerate decelerate: Bool
-  ) {
-    if !decelerate {
-      suppressAutoScrollUntil = Date().addingTimeInterval(autoScrollSuppressionInterval)
-    }
-  }
-
-  public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-    suppressAutoScrollUntil = Date().addingTimeInterval(autoScrollSuppressionInterval)
+  /// The follow key: back to the line being sung, and following again.
+  public func follow() {
+    following = true
+    guard let lastIndex, lyricModels.indices.contains(lastIndex) else { return }
+    scrollToRow(at: IndexPath(row: lastIndex, section: 0), at: .middle, animated: scrollAnimation)
   }
 
   private func reloadViewModels() {
     lyricModels.removeAll()
     lastIndex = nil
     hasLastLyricsLineAlreadyDisplayedOnce = false
+    following = true
     reloadInsets()
 
     guard let lyrics = lyrics else {
@@ -179,17 +205,24 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
     }
 
     for lyric in lyrics.line {
-      let model = LyricTableCellModel(lyric: lyric)
+      let model = LyricTableCellModel(lyric: lyric, plain: !lyrics.synced)
       lyricModels.append(model)
     }
     reloadData()
+    // plain words open at their first line (round 2); timed ones go to the line being sung
+    if !lyrics.synced {
+      layoutIfNeeded()
+      setContentOffset(CGPoint(x: 0, y: -adjustedContentInset.top), animated: false)
+    }
   }
 
+  /// Timed words keep the sung line in the middle of the room; plain ones start at its top.
   func reloadInsets() {
+    let middle = lyrics?.synced == false ? 0 : frame.height / 2
     contentInset = UIEdgeInsets(
-      top: frame.height / 2,
+      top: middle,
       left: 0,
-      bottom: frame.height / 2,
+      bottom: lyrics?.synced == false ? 0 : frame.height / 2,
       right: 0
     )
   }
@@ -200,10 +233,7 @@ class LyricsView: UITableView, UITableViewDataSource, UITableViewDelegate {
           lyrics.synced // if the lyrics are not synced -> only display
     else { return }
 
-    let isAutoScrollAllowed: Bool = {
-      guard let suppressUntil = suppressAutoScrollUntil else { return true }
-      return Date() >= suppressUntil
-    }()
+    let isAutoScrollAllowed = following
 
     guard let indexOfNextLine = lyrics.line.firstIndex(where: { $0.startTime >= time }) else {
       if !hasLastLyricsLineAlreadyDisplayedOnce {

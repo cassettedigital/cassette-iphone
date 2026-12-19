@@ -52,23 +52,34 @@ class LyricTableCellModel {
     }
   }
 
-  init(lyric: LyricsLine) {
+  /// cassette (the founder, 2026-12-18, round 2, board #1840): one lyrics screen on both phones, Android's
+  /// swiped view. Every line in the condensed face at 24, bold, set from the left; the line being sung in
+  /// the first ink, the rest in the second, so they read on both papers; plain words all in the first ink.
+  /// A blank line between verses keeps one line's room.
+  static let face = UIFont.cassetteDisplay(size: 24, weight: .bold)
+
+  init(lyric: LyricsLine, plain: Bool = false) {
     self.lyric = lyric
     self.isActiveLine = false
+    let room = NSMutableParagraphStyle()
+    room.alignment = .natural
+    let shown = lyric.value.isEmpty ? " " : lyric.value
     self.attributedString = NSAttributedString(
-      string: lyric.value,
+      string: shown,
       attributes:
       [
-        .font: UIFont.systemFont(ofSize: 20),
-        .foregroundColor: UIColor.cassette(.textTertiary),
+        .font: Self.face,
+        .foregroundColor: UIColor.cassette(plain ? .textPrimary : .textSecondary),
+        .paragraphStyle: room,
       ]
     )
     self.highlightedAttributedString = NSAttributedString(
-      string: lyric.value,
+      string: shown,
       attributes:
       [
-        .font: UIFont.boldSystemFont(ofSize: 20),
+        .font: Self.face,
         .foregroundColor: UIColor.cassette(.textPrimary),
+        .paragraphStyle: room,
       ]
     )
   }
@@ -102,8 +113,11 @@ class LyricTableCell: UITableViewCell {
   private var lyricLabel: UILabel!
   override var layoutMargins: UIEdgeInsets { get { BasicTableCell.margin } set {} }
 
+  /// The words start where the cover starts (LyricsView.textInset), as on Android.
+  static var textInset: CGFloat = BasicTableCell.margin.right
+
   static func adjustContainerWidthForMargins(containerWidth: CGFloat) -> CGFloat {
-    containerWidth - (2 * BasicTableCell.margin.right)
+    containerWidth - (2 * textInset)
   }
 
   public override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -118,12 +132,12 @@ class LyricTableCell: UITableViewCell {
 
   private func commonInit() {
     lyricLabel = UILabel(frame: CGRect(
-      x: layoutMargins.left,
+      x: Self.textInset,
       y: 0,
-      width: bounds.width - (2 * layoutMargins.right),
+      width: bounds.width - (2 * Self.textInset),
       height: bounds.height
     ))
-    lyricLabel.textAlignment = .center
+    lyricLabel.textAlignment = .natural
     lyricLabel.lineBreakMode = .byWordWrapping
     lyricLabel.numberOfLines = 5
     selectionStyle = .none
@@ -134,9 +148,9 @@ class LyricTableCell: UITableViewCell {
   override func layoutSubviews() {
     super.layoutSubviews()
     lyricLabel.frame = CGRect(
-      x: layoutMargins.left,
+      x: Self.textInset,
       y: 0,
-      width: bounds.width - (2 * layoutMargins.right),
+      width: bounds.width - (2 * Self.textInset),
       height: bounds.height
     )
   }

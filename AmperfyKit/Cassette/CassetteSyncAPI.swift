@@ -2796,6 +2796,20 @@ public enum CassetteFindLyrics {
 
   /// Posted with the song's id as `object` once its words are on this phone.
   public static let landed = Notification.Name("cassette.lyrics.landed")
+  /// The song the computer is finding words for (object: its id), or nil once it answered.
+  public static let working = Notification.Name("cassette.lyrics.working")
+  /// No words came for a song (object: its id; userInfo "words": a few words for the artist line).
+  public static let said = Notification.Name("cassette.lyrics.said")
+
+  /// The few words the player shows in its artist line when no words came: short, one line, readable.
+  public static func words(for answer: Answer) -> String {
+    switch answer {
+    case .missed: return "LRCLIB has no lyrics"
+    case .kept, .passed: return "This folder stays as it is"
+    case .busy: return "Your computer is busy"
+    default: return "Couldn't reach your computer"
+    }
+  }
 
   static let doorPath = "/api/lyrics/song"
   private static let missedPrefix = "cassette.lyricsMissed."

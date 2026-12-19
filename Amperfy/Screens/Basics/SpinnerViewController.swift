@@ -77,3 +77,78 @@ class SpinnerViewController: UIViewController {
     }
   }
 }
+
+// MARK: - CassettePictureBusyView
+
+/// The kit's PictureBusy (packages/cassette-kit/src/PictureChoice.tsx, choice.module.css `.busy`) on the
+/// iPhone: a picture still on its way, shown over the picture itself. A soft shade over the whole picture,
+/// and in its middle a round of deep glass (at most 72, 46% of the picture) with a 1 rim, holding the
+/// loading mark (a three-quarter ring, 54% of the round, the kit's `loading` glyph) turning once each
+/// `glide` (900 ms on its 0.65 0 0.35 1 curve). Under Reduce Motion the mark stands still. The colours are
+/// the website's `--over-*`, the same on both papers; Android draws the same (CassettePictureBusy.kt).
+///
+/// First caller: the player's cover while the computer finds a song's lyrics (the founder, 2026-12-18,
+/// board #1840). Place it over the picture with the picture's frame and corner radius.
+final class CassettePictureBusyView: UIView {
+  private let face = UIView()
+  private let mark = CAShapeLayer()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+    clipsToBounds = true
+    backgroundColor = UIColor(red: 10 / 255, green: 8 / 255, blue: 6 / 255, alpha: 0.16)
+    face.backgroundColor = UIColor(red: 18 / 255, green: 15 / 255, blue: 12 / 255, alpha: 0.74)
+    face.layer.borderWidth = 1
+    face.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
+    face.layer.shadowColor = UIColor.black.cgColor
+    face.layer.shadowOpacity = 0.22
+    face.layer.shadowOffset = CGSize(width: 0, height: 4)
+    face.layer.shadowRadius = 7
+    addSubview(face)
+    mark.fillColor = UIColor.clear.cgColor
+    mark.strokeColor = UIColor.white.cgColor
+    mark.lineCap = .round
+    face.layer.addSublayer(mark)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let side = min(72, 0.46 * min(bounds.width, bounds.height))
+    face.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
+    face.layer.cornerRadius = side / 2
+    // the kit's loading glyph in a room of 24: a ring of 8.5 drawn with a 2 line, from the top round to the right
+    let unit = side * 0.54 / 24
+    mark.frame = face.bounds
+    mark.lineWidth = 2 * unit
+    mark.path = UIBezierPath(
+      arcCenter: CGPoint(x: side / 2, y: side / 2), radius: 8.5 * unit,
+      startAngle: -.pi / 2, endAngle: 0, clockwise: false
+    ).cgPath
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    turn()
+  }
+
+  override var isHidden: Bool {
+    didSet { turn() }
+  }
+
+  private func turn() {
+    mark.removeAnimation(forKey: "turn")
+    guard window != nil, !isHidden, !UIAccessibility.isReduceMotionEnabled else { return }
+    let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+    spin.fromValue = 0
+    spin.toValue = 2 * Double.pi
+    spin.duration = 0.9
+    spin.timingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+    spin.repeatCount = .infinity
+    mark.add(spin, forKey: "turn")
+  }
+}
