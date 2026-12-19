@@ -78,10 +78,11 @@ struct DiagnosticsSettingsView: View {
 
         Section(
           footer: Text(
-            "When on, crash and hang reports upload automatically to help fix problems. When you're signed in, a report is tied to your account, and it can include the names of songs you played. Turn this off to keep crash reports on this device."
+            "Sends crash and problem reports automatically to help fix them. A report you send yourself always goes. When you're signed in, a report is tied to your account and can include the names of songs you played."
           )
         ) {
-          Toggle("Automatically send crash reports", isOn: $autoUploadEnabled)
+          // the account's diagnostics_consent, named as on the website and the computer (the founder, 2026-12-19)
+          Toggle("Send problem reports", isOn: $autoUploadEnabled)
             .onChange(of: autoUploadEnabled) { _, newValue in
               // Set the device-local toggle immediately, then sync the choice UP
               // to the account so it rides the same cross-device rail as
