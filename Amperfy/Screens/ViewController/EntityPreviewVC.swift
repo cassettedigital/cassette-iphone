@@ -141,6 +141,10 @@ class EntityPreviewActionBuilder {
        let song = (entityContainer as? AbstractPlayable)?.asSong,
        let lyricsShowAction = createShowLyricsAction(song: song) {
       gotoActions.append(lyricsShowAction)
+    } else if isShowSongDetails, Cassette.lyricsEnabled,
+              let song = (entityContainer as? AbstractPlayable)?.asSong,
+              song.lyricsRelFilePath == nil {
+      gotoActions.append(createFindLyricsElement(song: song))
     }
     if isShowPodcastDetails,
        let podcastEpisode = (entityContainer as? AbstractPlayable)?.asPodcastEpisode {
@@ -892,6 +896,56 @@ class EntityPreviewActionBuilder {
 
     return UIAction(title: "Lyrics", image: .lyrics) { action in
       self.showLyrics(lyricsRelFilePath: lyricsRelFilePath, lyricsAccount: lyricsAccount)
+    }
+  }
+
+  /// cassette (the founder, 2026-12-18, board #1840): Find lyrics, offered only when the song
+  /// has no words and the person's computer answers right now (CassetteFindLyrics). The menu
+  /// asks as it opens, so the row is there only when it will work.
+  private func createFindLyricsElement(song: Song) -> UIMenuElement {
+    let songId = song.id
+    return UIDeferredMenuElement.uncached { [weak self] completion in
+      Task { @MainActor in
+        guard let self, let account = song.account else {
+          completion([])
+          return
+        }
+        let credentials = self.appDelegate.storage.settings.accounts.getSetting(account.info).read
+          .loginCredentials
+        guard await CassetteFindLyrics.shouldOffer(songId: songId, credentials: credentials) else {
+          completion([])
+          return
+        }
+        completion([UIAction(title: "Find lyrics", image: .lyrics) { [weak self] _ in
+          self?.findLyrics(song: song, credentials: credentials)
+        }])
+      }
+    }
+  }
+
+  private func findLyrics(song: Song, credentials: LoginCredentials?) {
+    let songId = song.id
+    let notice = appDelegate.displayNotice
+    notice("Finding lyrics", "Asking your computer.")
+    Task { @MainActor in
+      let answer = await CassetteFindLyrics.find(songId: songId, credentials: credentials)
+      if answer == .added || answer == .had, let account = song.account {
+        // read the new words onto this phone, as when the song starts playing
+        try? await self.appDelegate.getMeta(account.info).librarySyncer.sync(song: song)
+        NotificationCenter.default.post(name: CassetteFindLyrics.landed, object: songId)
+      }
+      switch answer {
+      case .added, .had:
+        notice("Lyrics added", "They're in the song's menu.")
+      case .missed:
+        notice("No lyrics found", "LRCLIB has no lyrics for this song.")
+      case .kept, .passed:
+        notice("No lyrics added", "Cassette doesn't add files to this song's folder.")
+      case .busy:
+        notice("Already finding lyrics", "Try again when your computer is done.")
+      default:
+        notice("Couldn't find lyrics", "Try again in a while.")
+      }
     }
   }
 

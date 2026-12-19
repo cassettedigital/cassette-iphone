@@ -2775,3 +2775,128 @@ public enum CassetteHubTrust {
   /// One shared session for single requests to the computer (covers, the reachability check).
   public static let session = URLSession(configuration: .default, delegate: Delegate(), delegateQueue: nil)
 }
+
+// MARK: - CassetteFindLyrics
+
+/// "Find lyrics" on a song's ⋯ menu (the founder, 2026-12-18, board #1840). On the person's tap
+/// the phone asks their own computer, the computer asks LRCLIB and saves a lyrics file beside the
+/// song exactly as its own Find lyrics does (board #1829: never the song file, never replacing
+/// words, never a folder Cassette plays where it is), and the words reach the phone the way all
+/// lyrics do, through getLyricsBySongId. Nothing goes through our servers.
+///
+/// Offered only when sure (the founder's rule): the computer answers right now, says the song has
+/// no words, and has the door for it (a GET answers 405, POST only; a computer from before answers
+/// 404). A song LRCLIB had nothing for is said once and not offered again for a month, as the
+/// computer itself remembers it.
+public enum CassetteFindLyrics {
+  /// What the computer said, its `result` (the hub's lyricsOneAnswer).
+  public enum Answer: String {
+    case added, had, missed, kept, passed, busy, away, spare, nosong, unreachable
+  }
+
+  /// Posted with the song's id as `object` once its words are on this phone.
+  public static let landed = Notification.Name("cassette.lyrics.landed")
+
+  static let doorPath = "/api/lyrics/song"
+  private static let missedPrefix = "cassette.lyricsMissed."
+  private static let missAge: TimeInterval = 30 * 24 * 60 * 60
+
+  public static func missedRecently(_ songId: String) -> Bool {
+    let at = UserDefaults.standard.double(forKey: missedPrefix + songId)
+    return at > 0 && Date().timeIntervalSince1970 - at < missAge
+  }
+
+  public static func markMissed(_ songId: String) {
+    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: missedPrefix + songId)
+  }
+
+  /// An address on the computer, signed the way `SubsonicServerApi` signs `/rest` calls. nil
+  /// unless the address in use is https (the computer's key is known).
+  static func hubURL(
+    path: String,
+    credentials: LoginCredentials,
+    extra: [URLQueryItem] = [],
+    salt: String = String.generateRandomString(ofLength: 16)
+  ) -> URL? {
+    guard !credentials.username.isEmpty, !credentials.password.isEmpty,
+          var parts = URLComponents(string: credentials.activeBackendServerUrl),
+          parts.scheme?.lowercased() == "https",
+          let host = parts.host, !host.isEmpty
+    else { return nil }
+    parts.path = path
+    parts.fragment = nil
+    parts.queryItems = [
+      URLQueryItem(name: "u", value: credentials.username),
+      URLQueryItem(name: "t", value: StringHasher.md5Hex(dataString: credentials.password + salt)),
+      URLQueryItem(name: "s", value: salt),
+      URLQueryItem(name: "v", value: "1.16.1"),
+      URLQueryItem(name: "c", value: "Amperfy"),
+    ] + extra
+    return parts.url
+  }
+
+  /// Whether to show Find lyrics for the song now.
+  public static func shouldOffer(songId: String, credentials: LoginCredentials?) async -> Bool {
+    guard !songId.isEmpty, !missedRecently(songId), let credentials,
+          let lyricsURL = hubURL(
+            path: "/rest/getLyricsBySongId.view",
+            credentials: credentials,
+            extra: [URLQueryItem(name: "id", value: songId), URLQueryItem(name: "f", value: "json")]
+          ),
+          var door = URLComponents(url: lyricsURL, resolvingAgainstBaseURL: false)
+    else { return false }
+    var lyricsRequest = URLRequest(url: lyricsURL)
+    lyricsRequest.timeoutInterval = 8
+    guard let (data, response) = try? await CassetteHubTrust.session.data(for: lyricsRequest),
+          (response as? HTTPURLResponse)?.statusCode == 200,
+          let words = hasWords(lyricsJSON: data), !words
+    else { return false }
+    door.path = doorPath
+    door.queryItems = nil
+    guard let doorURL = door.url else { return false }
+    var doorRequest = URLRequest(url: doorURL)
+    doorRequest.timeoutInterval = 8
+    guard let (_, doorResponse) = try? await CassetteHubTrust.session.data(for: doorRequest)
+    else { return false }
+    return (doorResponse as? HTTPURLResponse)?.statusCode == 405
+  }
+
+  /// Whether a getLyricsBySongId answer holds any words; nil when it isn't one.
+  static func hasWords(lyricsJSON data: Data) -> Bool? {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let body = json["subsonic-response"] as? [String: Any],
+          (body["status"] as? String) == "ok"
+    else { return nil }
+    let list = (body["lyricsList"] as? [String: Any])?["structuredLyrics"] as? [[String: Any]] ?? []
+    for lyrics in list {
+      for line in lyrics["line"] as? [[String: Any]] ?? [] {
+        if let value = line["value"] as? String,
+           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  /// The tap: asks the computer to find and save the song's words.
+  public static func find(songId: String, credentials: LoginCredentials?) async -> Answer {
+    guard let credentials,
+          let url = hubURL(
+            path: doorPath,
+            credentials: credentials,
+            extra: [URLQueryItem(name: "id", value: songId)]
+          )
+    else { return .unreachable }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 35
+    guard let (data, _) = try? await CassetteHubTrust.session.data(for: request),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let result = json["result"] as? String,
+          let answer = Answer(rawValue: result)
+    else { return .unreachable }
+    if answer == .missed || answer == .kept || answer == .passed { markMissed(songId) }
+    return answer
+  }
+}

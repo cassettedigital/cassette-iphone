@@ -221,6 +221,10 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     }
 
     addSwipeGesturesToArtwork()
+    // cassette (board #1840): Find lyrics just put this song's words on the phone
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(lyricsLanded), name: CassetteFindLyrics.landed, object: nil
+    )
 
     // cassette Patch 054 (Phase I): offline-mode observer removed; it only
     // toggled the popup rating view's interactive state, and the view
@@ -278,6 +282,12 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
   }
 
   @objc
+  private func lyricsLanded() {
+    guard displayElement == .lyrics else { return }
+    initializeLyrics()
+  }
+
+  @objc
   private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
     switch gesture.direction {
     case .left:
@@ -308,6 +318,7 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
       return
     }
 
+    almostHideArtwork()
     Task { @MainActor in do {
       let lyricsList = try await appDelegate.getMeta(account.info).librarySyncer
         .parseLyrics(relFilePath: lyricsRelFilePath)
@@ -406,14 +417,11 @@ class LargeCurrentlyPlayingPlayerView: UIView, UIGestureRecognizerDelegate {
     lyricsView?.isHidden = true
   }
 
+  /// cassette (the founder, 2026-12-18, board #1840): a song with no words has no lyrics page,
+  /// so the cover stays as it is, never a "No Lyrics" line in its place.
   private func showLyricsAreNotAvailable() {
-    var notAvailableLyrics = StructuredLyrics()
-    notAvailableLyrics.synced = false
-    var line = LyricsLine()
-    line.value = "No Lyrics"
-    notAvailableLyrics.line.append(line)
-    showLyrics(structuredLyrics: notAvailableLyrics)
-    lyricsView?.highlightAllLyrics()
+    hideLyrics()
+    showArtwork()
   }
 
   private func showLyrics(structuredLyrics: StructuredLyrics) {
