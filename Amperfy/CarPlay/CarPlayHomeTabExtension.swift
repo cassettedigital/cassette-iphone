@@ -431,8 +431,9 @@ extension CarPlaySceneDelegate {
       var artwork: Artwork?
       var entity: AbstractLibraryEntity?
       if let libEntity = item.playableContainable as? AbstractLibraryEntity {
+        // an artist without a photo of their own shows one of their records (D46)
         image = LibraryEntityImage.coverImage(
-          libraryEntity: libEntity,
+          libraryEntity: CarPlayStyle.pictureSource(of: libEntity),
           artworkDisplayPreference: getPreference(activeAccountInfo).artworkDisplayPreference,
           useCache: true
         )

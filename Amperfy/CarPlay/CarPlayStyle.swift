@@ -74,7 +74,7 @@ struct CarPlayStyle {
 
   // MARK: Glyphs and numbers
 
-  /// A row glyph (Shuffle, All Songs, browse buckets): Lucide or SF Symbol source.
+  /// A row glyph (Shuffle, All Songs, Saved songs): Lucide or SF Symbol source.
   func glyph(_ source: UIImage, size: ArtworkIconSizeType = .small) -> UIImage {
     perAppearance { style in
       UIImage.carPlayGlyph(
@@ -104,7 +104,7 @@ struct CarPlayStyle {
     -> UIImage {
     artwork(
       LibraryEntityImage.coverImage(
-        libraryEntity: entity,
+        libraryEntity: Self.pictureSource(of: entity),
         artworkDisplayPreference: artworkDisplayPreference,
         useCache: true
       ),
@@ -113,6 +113,15 @@ struct CarPlayStyle {
       circle: entity is Artist,
       slot: slot
     )
+  }
+
+  /// Whose picture an entity shows. An artist is their own photo, else one of their records,
+  /// never a letter (D46, the phone's rule in `Artist.getArtworkCollection`); every CarPlay
+  /// artist picture (Artists rows and shelves, Home's circles) reads it here. Only an artist with
+  /// neither falls to the placeholder.
+  static func pictureSource(of entity: AbstractLibraryEntity) -> AbstractLibraryEntity {
+    guard let artist = entity as? Artist else { return entity }
+    return artist.getArtworkCollection(theme: .defaultValue).singleImageEntity ?? artist
   }
 
   /// A row image for a playable: its track number when the list shows numbers, else its cover.

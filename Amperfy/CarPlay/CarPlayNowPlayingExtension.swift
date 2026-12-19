@@ -355,15 +355,25 @@ extension CarPlaySceneDelegate: MusicPlayable {
 // MARK: - CarPlaySceneDelegate + CPSessionConfigurationDelegate
 
 extension CarPlaySceneDelegate: CPSessionConfigurationDelegate {
-  /// The car started or stopped limiting lists. Pages already on screen keep their form;
-  /// the next page opened is built for the new state (see `isDriving`).
+  /// The car started or stopped limiting lists. Albums and Artists change form at once
+  /// (founder, 2026-12-19: shelves while driving, straight into A to Z when stopped); other
+  /// pages keep their form and the next one opened is built for the new state (`isDriving`).
   nonisolated func sessionConfiguration(
     _ sessionConfiguration: CPSessionConfiguration,
     limitedUserInterfacesChanged limitedUserInterfaces: CPLimitableUserInterface
   ) {
     let driving = limitedUserInterfaces.contains(.lists)
     MainActor.assumeIsolated {
-      DiagnosticLog.shared.log(.carplay, "CarPlay lists limited", context: ["driving": String(driving)])
+      DiagnosticLog.shared.log(
+        .carplay,
+        "CarPlay lists limited",
+        context: [
+          "driving": String(driving),
+          "maxItems": String(CPListTemplate.maximumItemCount),
+          "maxSections": String(CPListTemplate.maximumSectionCount),
+        ]
+      )
+      carListLimitChanged()
     }
   }
 }

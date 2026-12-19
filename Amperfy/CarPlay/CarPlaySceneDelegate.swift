@@ -45,6 +45,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     visibility: .always,
     assistantAction: .playMedia
   )
+  /// CarPlay's own Siri row on Albums and Artists, only while the car limits lists: a tap
+  /// sends what is said to Cassette, never another app, and the open tab steers the match
+  /// (`CarPlaySiriFocus`). Its words are CarPlay's.
+  static let shelvesAssistantConfig = CPAssistantCellConfiguration(
+    position: .top,
+    visibility: .whileLimitedUIActive,
+    assistantAction: .playMedia
+  )
   var isOfflineMode: Bool {
     appDelegate.storage.settings.user.isOfflineMode
   }
@@ -309,6 +317,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       return
     }
     activeAccount = appDelegate.storage.main.library.getAccount(info: accountInfo)
+    teachSiriNames()
     // One Home: the car draws the cloud's Home from the instance the phone's Home reads (no
     // Home of its own any more), and redraws when its rows change.
     cloudHome = CloudHome.shared(
@@ -347,6 +356,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       // and interfaceController whenever CarPlay connected with no active account. Every
       // removal below is idempotent, so run them regardless of account state.
       self.interfaceController = nil
+      CarPlaySiriFocus.category = nil
       appDelegate.notificationHandler.remove(self, name: .fetchControllerSortChanged, object: nil)
       appDelegate.notificationHandler.remove(self, name: .offlineModeChanged, object: nil)
       appDelegate.notificationHandler.remove(
@@ -450,7 +460,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     let playlistTab = CPListTemplate(title: "Playlists", sections: [CPListSection]())
     playlistTab.tabImage = UIImage.playlist
     // A browse list since Wave 1 of the design-system audit: it pages past the budget.
-    playlistTab.userInfo = CarPlayBrowseDescriptor(kind: .playlists, bucket: nil)
+    playlistTab.userInfo = CarPlayBrowseDescriptor(kind: .playlists)
     playlistTab.emptyViewTitleVariants = ["No playlists on this phone yet"]
     return playlistTab
   }()
@@ -499,6 +509,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     /// early-out (Weekday Evenings becomes Weekday Nights with the same albums; the reaching
     /// row turns from one shelf to another).
     var homeLayout: String?
+    /// The driving shelves on Albums and Artists as last drawn (their names and ids), so a
+    /// fetch burst that changes nothing on them draws nothing; and each tile by the artwork it
+    /// waits for, so a cover that lands is drawn into it.
+    var shownShelves: [CarPlayBrowseKind: String] = [:]
+    var shelfArtwork: [CarPlayBrowseKind: CarShelfTiles] = [:]
     /// Resume's tile as last worked out, and what it was worked out from (Home's rows, the song on
     /// now and the queue's name), so a redraw asks the queue's source once, not once per pass over
     /// the rows (BUG-1382).
@@ -525,7 +540,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     // cassette (Job 3): promoted to a top-level CarPlay tab.
     template.tabImage = UIImage.artist
     // cassette (BUG-337): the tab is a browse list; its descriptor lives in userInfo.
-    template.userInfo = CarPlayBrowseDescriptor(kind: .artists, bucket: nil)
+    template.userInfo = CarPlayBrowseDescriptor(kind: .artists)
+    template.assistantCellConfiguration = Self.shelvesAssistantConfig
     template.emptyViewTitleVariants = ["No artists on this phone yet"]
     return template
   }()
@@ -537,7 +553,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     // cassette (Job 3): promoted to a top-level CarPlay tab.
     template.tabImage = UIImage.album
     // cassette (BUG-337): the tab is a browse list; its descriptor lives in userInfo.
-    template.userInfo = CarPlayBrowseDescriptor(kind: .albums, bucket: nil)
+    template.userInfo = CarPlayBrowseDescriptor(kind: .albums)
+    template.assistantCellConfiguration = Self.shelvesAssistantConfig
     template.emptyViewTitleVariants = ["No albums on this phone yet"]
     return template
   }()
@@ -571,9 +588,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   }
 
   private func resetBrowsePages() {
-    albumsSection.userInfo = CarPlayBrowseDescriptor(kind: .albums, bucket: nil)
-    artistsSection.userInfo = CarPlayBrowseDescriptor(kind: .artists, bucket: nil)
-    playlistTab.userInfo = CarPlayBrowseDescriptor(kind: .playlists, bucket: nil)
+    albumsSection.userInfo = CarPlayBrowseDescriptor(kind: .albums)
+    artistsSection.userInfo = CarPlayBrowseDescriptor(kind: .artists)
+    playlistTab.userInfo = CarPlayBrowseDescriptor(kind: .playlists)
   }
 
   @objc
@@ -587,6 +604,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     if session.moodAwaitedArtworkIDs.contains(downloadNotification.id) {
       session.moodLandings.landed { [weak self] in self?.redrawMoodRowForArrivedCovers() }
     }
+
+    // the driving shelves on Albums and Artists
+    refreshShelfArtwork(downloadID: downloadNotification.id)
 
     // refresh Home image rows
     // cassette (BUG-338): the pushed shelf detail is a plain CPListTemplate of library rows
@@ -729,6 +749,18 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     )
     resetFetchController()
     refreshOfflineMode()
+    teachSiriNames()
+  }
+
+  /// The names on this phone, taught to Siri so a name said through CarPlay's Siri row is heard
+  /// right (`SiriVocabulary`).
+  private func teachSiriNames() {
+    guard let activeAccount else { return }
+    SiriVocabulary.teach(
+      library: appDelegate.storage.main.library,
+      storage: appDelegate.storage,
+      account: activeAccount
+    )
   }
 
   /// phone-taste: the Mixtape beta flag changed, so the doors appear or go (the Mood row's
@@ -788,11 +820,6 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       createAlbumsFetchController()
       renderBrowseList(albumsSection)
     }
-    // cassette (BUG-337): every pushed range list re-renders from its own keys against the
-    // rebuilt fetch controller (grew past the budget -> pages; keys reaped -> empty view).
-    // Unconditional; each no-ops when no list of that kind is on the stack.
-    refreshPushedBrowseLists(kind: .artists, in: templates)
-    refreshPushedBrowseLists(kind: .albums, in: templates)
     if let playlistDetailSection = playlistDetailSection, templates.contains(playlistDetailSection),
        let playlistDetailFetchController = playlistDetailFetchController {
       os_log("CarPlay: OfflineModeChanged: playlistDetailSection", log: self.log, type: .info)
@@ -827,11 +854,6 @@ extension CarPlaySceneDelegate: @preconcurrency NSFetchedResultsControllerDelega
         )
         renderBrowseList(artistsSection)
       }
-      // cassette (BUG-337): pushed Artists range lists refresh on the FRC identity alone.
-      if let artistsFetchController,
-         controller == artistsFetchController.fetchResultsController {
-        refreshPushedBrowseLists(kind: .artists, in: templates)
-      }
       if isSelectedRootTab(albumsSection),
          let albumsFetchController = albumsFetchController,
          controller == albumsFetchController.fetchResultsController {
@@ -841,11 +863,6 @@ extension CarPlaySceneDelegate: @preconcurrency NSFetchedResultsControllerDelega
           type: .info
         )
         renderBrowseList(albumsSection)
-      }
-      // cassette (BUG-337): pushed Albums range lists refresh on the FRC identity alone.
-      if let albumsFetchController,
-         controller == albumsFetchController.fetchResultsController {
-        refreshPushedBrowseLists(kind: .albums, in: templates)
       }
       if let playlistDetailSection = playlistDetailSection,
          templates.contains(playlistDetailSection),
@@ -876,9 +893,11 @@ extension CarPlaySceneDelegate: CPInterfaceControllerDelegate {
         playerQueueSection.updateSections(createPlayerQueueSections())
       } else if aTemplate == homeTab {
         os_log("CarPlay: templateWillAppear: homeTab", log: self.log, type: .info)
+        CarPlaySiriFocus.category = nil
         self.updateHomeSections()
       } else if aTemplate == playlistTab {
         os_log("CarPlay: templateWillAppear playlistTab", log: self.log, type: .info)
+        CarPlaySiriFocus.category = .playlist
         Task { @MainActor in do {
           try await self.appDelegate.getMeta(activeAccountInfo).librarySyncer
             .syncDownPlaylistsWithoutSongs()
@@ -897,11 +916,13 @@ extension CarPlaySceneDelegate: CPInterfaceControllerDelegate {
           log: self.log,
           type: .info
         )
+        CarPlaySiriFocus.category = .artist
         if artistsFetchController ==
           nil { createArtistsFetchController() }
         renderBrowseList(artistsSection)
       } else if aTemplate == albumsSection {
         os_log("CarPlay: templateWillAppear albumsSection", log: self.log, type: .info)
+        CarPlaySiriFocus.category = .album
         if albumsFetchController == nil { createAlbumsFetchController() }
         renderBrowseList(albumsSection)
       } else if aTemplate == playlistDetailSection,
@@ -925,12 +946,6 @@ extension CarPlaySceneDelegate: CPInterfaceControllerDelegate {
           .updateSections(
             [CPListSection(items: createPlaylistDetailItems(from: playlistDetailFetchController))]
           )
-      } else if let list = aTemplate as? CPListTemplate,
-                let d = list.userInfo as? CarPlayBrowseDescriptor, d.bucket != nil {
-        // cassette (BUG-337): a pushed range list re-renders from its own keys on push and
-        // on every pop back to it (an album or artist detail closed after a mid-drive change).
-        os_log("CarPlay: templateWillAppear browse range list", log: self.log, type: .info)
-        renderBrowseList(list)
       }
     }
   }

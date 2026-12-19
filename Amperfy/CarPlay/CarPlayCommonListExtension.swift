@@ -41,37 +41,19 @@ enum CarPlayBrowseKind: Sendable {
     }
   }
 
-  func noun(_ n: Int) -> String {
-    switch self {
-    case .albums: return n == 1 ? "album" : "albums"
-    case .artists: return n == 1 ? "artist" : "artists"
-    case .playlists: return n == 1 ? "playlist" : "playlists"
-    }
-  }
-
-  @MainActor
-  var glyph: UIImage {
-    switch self {
-    case .albums: return UIImage.lucideAlbums
-    case .artists: return UIImage.lucideArtists
-    case .playlists: return UIImage.lucidePlaylists
-    }
-  }
-
-  /// Albums and Artists split into alphabetic ranges when they outgrow the budget. Playlists
-  /// follow the person's own sort, which may not be alphabetic, so they page in order instead.
+  /// Albums and Artists are the library A to Z when parked and shelves while driving
+  /// (founder, 2026-12-19). Playlists follow the person's own sort, which may not be
+  /// alphabetic, so they page in order instead.
   var packsAlphabetically: Bool { self != .playlists }
 }
 
 // MARK: - CarPlayBrowseDescriptor
 
-/// cassette (BUG-337): the only state a browse list carries, stored in `CPTemplate.userInfo`
-/// of the two tabs and of every pushed range list. The live template stack is the registry;
-/// nothing on the delegate remembers a pushed list.
+/// cassette (BUG-337): the only state a browse tab carries, stored in its
+/// `CPTemplate.userInfo`. (The letter-range lists it once pushed went with the parked A to Z,
+/// 2026-12-19.)
 struct CarPlayBrowseDescriptor: Sendable {
   let kind: CarPlayBrowseKind
-  /// nil = the tab itself; a pushed range list renders this bucket's keys and never re-plans.
-  let bucket: AlphabeticBucket?
   /// Only meaningful while the list pages; clamped on every render.
   var page: Int = 0
   /// Signature of the last "CarPlay browse render" log line, so FRC bursts log once per change.
@@ -199,34 +181,6 @@ extension CarPlaySceneDelegate {
     }
   }
 
-  /// The index row for one bucket: glyph, label, "21 albums", disclosure. The handler pushes
-  /// the range list; it runs at stack count 1 (the tab bar only), so the push is always
-  /// allowed. Captures only Sendable values, never a managed object. No `userInfo`, so the
-  /// artwork walk skips it.
-  private func makeBrowseBucketRow(
-    kind: CarPlayBrowseKind,
-    bucket: AlphabeticBucket,
-    label: String
-  )
-    -> CPListItem {
-    let item = CPListItem(
-      text: label,
-      detailText: "\(bucket.itemCount) \(kind.noun(bucket.itemCount))",
-      image: style.glyph(kind.glyph),
-      accessoryImage: nil,
-      accessoryType: .disclosureIndicator
-    )
-    item.handler = { [weak self] _, completion in
-      guard let self = self else { completion(); return }
-      pushTemplateIfAllowed(
-        makeBrowseRangeTemplate(kind: kind, bucket: bucket, label: label),
-        animated: true
-      )
-      completion()
-    }
-    return item
-  }
-
   /// The "More" / "Back to the start" row of a paged list. Turning the page is an
   /// `updateSections` on the same template, never a push, so paging never deepens the stack.
   /// No image, no `userInfo`.
@@ -301,125 +255,53 @@ extension CarPlaySceneDelegate {
     return sections
   }
 
-  /// Build a range list, populated before the push from the live fetch controller. Depth is
-  /// always 1 (tab bar only) when this runs; `templateWillAppear` renders it again on push
-  /// and on every pop back to it (the playlist detail's double render).
-  func makeBrowseRangeTemplate(
-    kind: CarPlayBrowseKind,
-    bucket: AlphabeticBucket,
-    label: String
-  )
-    -> CPListTemplate {
-    let template = CPListTemplate(title: "\(kind.tabTitle) \(label)", sections: [])
-    template.userInfo = CarPlayBrowseDescriptor(kind: kind, bucket: bucket)
-    template.emptyViewTitleVariants = ["Nothing here any more"]
-    renderBrowseList(template)
-    return template
-  }
-
-  /// THE render entry point for the two browse tabs and every pushed range list. Reads the
-  /// descriptor from `userInfo`, plans a tab (flat, index, or paged index) at the current
-  /// budget, renders a pushed range from ITS keys against the live fetch controller (never
-  /// re-plans, never re-titles; pages in place when the range outgrew the budget), and writes
-  /// the descriptor back. No-op without a descriptor, an account, or an interface controller.
+  /// THE render entry point for the three browse tabs. Albums and Artists take the car's
+  /// state (founder, 2026-12-19): while the car limits lists they are shelves
+  /// (`renderDrivingShelves`); otherwise the whole library A to Z, filed by the phone's own
+  /// letters ("The Bends" under B), at the car's own row count, paging in place past it.
+  /// Playlists follow the person's own sort and page at the browse budget. Writes the
+  /// descriptor back. No-op without a descriptor, an account, or an interface controller.
   /// Idempotent: running twice for one event has no visible effect.
   func renderBrowseList(_ template: CPListTemplate) {
     guard interfaceController != nil,
           var descriptor = template.userInfo as? CarPlayBrowseDescriptor,
           let frcSections = ensureBrowseFetchController(descriptor.kind) else { return }
-    let budget = carPlayBrowseItemBudget
+    let kind = descriptor.kind
+    if kind.packsAlphabetically, isDriving,
+       renderDrivingShelves(template, kind: kind, sections: frcSections) {
+      return
+    }
+    // the list is on screen now, so the shelves are drawn afresh next time
+    session.shownShelves[kind] = nil
+    session.shelfArtwork[kind] = nil
+    // parked, Albums and Artists take as many rows as the car says it shows; while driving
+    // with nothing for a shelf yet (no plays, no dates), the car's driving limit
+    let budget = kind.packsAlphabetically && !isDriving
+      ? carPlayLimits.parkedBrowseItems
+      : carPlayBrowseItemBudget
     let sectionBudget = carPlayBrowseSectionBudget
     let onlyCached = isOfflineMode
-    let counts = frcSections
-      .map { AlphabeticSectionCount(name: $0.name, count: $0.numberOfObjects) }
-    let total = counts.reduce(0) { $0 + $1.count }
+    let total = frcSections.reduce(0) { $0 + $1.numberOfObjects }
+    var entities = browseEntities(kind: kind, in: frcSections, sectionNames: nil)
+    if kind.packsAlphabetically { entities = libraryOrder(entities) }
+    let bounds = AlphabeticBucketPacker.pageBounds(
+      rowCount: entities.count,
+      budget: budget,
+      page: descriptor.page
+    )
+    descriptor.page = bounds.page
+    let pageCount = bounds.pageCount
     var rows = [(key: String?, item: CPListItem)]()
-    var mode = "flat"
-    var pageCount = 1
-    var pageRange = 0 ..< 0
-    var pagedRowCount = 0
-
-    // Rows for `entities` at the current page, paging in place past the budget. A section
-    // without a name (a list not grouped alphabetically) gives rows no index key.
-    func renderPaged(_ entities: [(key: String, object: NSManagedObject)]) {
-      let bounds = AlphabeticBucketPacker.pageBounds(
-        rowCount: entities.count,
-        budget: budget,
-        page: descriptor.page
-      )
-      descriptor.page = bounds.page
-      pageCount = bounds.pageCount
-      pageRange = bounds.range
-      pagedRowCount = entities.count
-      for entity in entities[bounds.range] {
-        if let item = browseRow(
-          kind: descriptor.kind,
-          object: entity.object,
-          onlyCached: onlyCached
-        ) {
-          rows.append((key: entity.key.isEmpty ? nil : entity.key, item: item))
-        }
+    for entity in entities[bounds.range] {
+      if let item = browseRow(kind: kind, object: entity.object, onlyCached: onlyCached) {
+        rows.append((key: entity.key.isEmpty ? nil : entity.key, item: item))
       }
     }
-
-    if let bucket = descriptor.bucket {
-      // A pushed range: render ITS keys against the live FRC. Never re-plan, never re-title.
-      var entities = browseEntities(
-        kind: descriptor.kind,
-        in: frcSections,
-        sectionNames: bucket.sectionNames
-      )
-      if let chunk = bucket.chunk {
-        // Even split of the CURRENT letter count into the PLANNED number of chunks, so a
-        // letter that moved by a few entries shifts a boundary by one or two and never
-        // drops an entry; a slice that outgrew the budget pages below like any range.
-        let slice = AlphabeticBucketPacker.chunkRange(
-          count: entities.count,
-          chunks: chunk.count,
-          index: chunk.index
-        )
-        entities = slice.map { Array(entities[$0.clamped(to: 0 ..< entities.count)]) } ?? []
-      }
-      renderPaged(entities)
-      mode = pageCount > 1 ? "leafPaged" : "leaf"
-    } else if !descriptor.kind.packsAlphabetically {
-      // Playlists: the person's own order, paged in place.
-      renderPaged(browseEntities(kind: descriptor.kind, in: frcSections, sectionNames: nil))
-      mode = pageCount > 1 ? "flatPaged" : "flat"
-      // round Save (the founder, 12-05): "Saved songs" pinned first, as on the phone
-      if descriptor.kind == .playlists, descriptor.page == 0, let saved = createSavedSongsRow() {
-        rows.insert((key: nil, item: saved), at: 0)
-      }
-    } else {
-      let buckets = AlphabeticBucketPacker.pack(
-        sections: counts,
-        itemBudget: budget,
-        sectionBudget: sectionBudget
-      )
-      if buckets.isEmpty {
-        descriptor.page = 0
-        renderPaged(browseEntities(kind: descriptor.kind, in: frcSections, sectionNames: nil))
-        mode = "flat"
-      } else {
-        let bounds = AlphabeticBucketPacker.pageBounds(
-          rowCount: buckets.count,
-          budget: budget,
-          page: descriptor.page
-        )
-        descriptor.page = bounds.page
-        pageCount = bounds.pageCount
-        pageRange = bounds.range
-        pagedRowCount = buckets.count
-        for bucket in buckets[bounds.range] {
-          let label = AlphabeticBucketPacker.label(for: bucket)
-          rows.append((
-            key: nil,
-            item: makeBrowseBucketRow(kind: descriptor.kind, bucket: bucket, label: label)
-          ))
-        }
-        mode = pageCount > 1 ? "indexPaged" : "index"
-      }
+    // round Save (the founder, 12-05): "Saved songs" pinned first, as on the phone
+    if kind == .playlists, descriptor.page == 0, let saved = createSavedSongsRow() {
+      rows.insert((key: nil, item: saved), at: 0)
     }
+    let mode = (kind.packsAlphabetically ? "parked" : "flat") + (pageCount > 1 ? "Paged" : "")
 
     var sections = browseSections(from: rows, reservingSections: pageCount > 1 ? 1 : 0)
     if pageCount > 1 {
@@ -427,9 +309,9 @@ extension CarPlaySceneDelegate {
         template: template,
         page: descriptor.page,
         pageCount: pageCount,
-        first: pageRange.lowerBound + 1,
-        last: pageRange.upperBound,
-        total: pagedRowCount
+        first: bounds.range.lowerBound + 1,
+        last: bounds.range.upperBound,
+        total: entities.count
       )
       if sections.count < sectionBudget {
         sections.append(CPListSection(items: [navigationRow], header: nil, sectionIndexTitle: nil))
@@ -450,7 +332,7 @@ extension CarPlaySceneDelegate {
       descriptor: &descriptor,
       mode: mode,
       total: total,
-      sectionCount: counts.count,
+      sectionCount: frcSections.count,
       budget: budget,
       built: rows.count + (pageCount > 1 ? 1 : 0),
       pageCount: pageCount
@@ -458,14 +340,49 @@ extension CarPlaySceneDelegate {
     template.userInfo = descriptor // persists the log signature
   }
 
-  /// Re-render every pushed range list of `kind` found in `templates` (the array the caller
-  /// already read; no second IPC read).
-  func refreshPushedBrowseLists(kind: CarPlayBrowseKind, in templates: [CPTemplate]) {
-    for case let list as CPListTemplate in templates {
-      if let descriptor = list.userInfo as? CarPlayBrowseDescriptor,
-         descriptor.kind == kind, descriptor.bucket != nil {
-        renderBrowseList(list)
+  /// The phone's Library order (`AlbumsCollectionVC.librarySnapshot`): by `librarySortKey`, filed
+  /// under `libraryLetter` in "#", A to Z order, so the car and the phone agree on where a
+  /// record lives (board #260). The stored section initial is not read.
+  private func libraryOrder(
+    _ entities: [(key: String, object: NSManagedObject)]
+  )
+    -> [(key: String, object: NSManagedObject)] {
+    let keyed: [(sortKey: String, object: NSManagedObject)] = entities.map { entity in
+      let name: String
+      switch entity.object {
+      case let album as AlbumMO: name = Album(managedObject: album).name
+      case let artist as ArtistMO: name = Artist(managedObject: artist).name
+      default: name = ""
       }
+      return (name.librarySortKey, entity.object)
+    }
+    let sorted = keyed.sorted { lhs, rhs in
+      switch lhs.sortKey.localizedStandardCompare(rhs.sortKey) {
+      case .orderedAscending: return true
+      case .orderedDescending: return false
+      case .orderedSame:
+        return lhs.object.objectID.uriRepresentation().absoluteString
+          < rhs.object.objectID.uriRepresentation().absoluteString
+      }
+    }
+    var buckets = [String: [(key: String, object: NSManagedObject)]]()
+    for entry in sorted {
+      let letter = String.libraryLetter(forSortKey: entry.sortKey)
+      buckets[letter, default: []].append((letter, entry.object))
+    }
+    return String.libraryLetters.flatMap { buckets[$0] ?? [] }
+  }
+
+  /// The car started or stopped limiting lists: Albums and Artists change form at once (shelves
+  /// while driving, A to Z when stopped), from the first page.
+  func carListLimitChanged() {
+    guard interfaceController != nil else { return }
+    for tab in [albumsSection, artistsSection] {
+      guard var descriptor = tab.userInfo as? CarPlayBrowseDescriptor else { continue }
+      descriptor.page = 0
+      tab.userInfo = descriptor
+      let built = descriptor.kind == .albums ? albumsFetchController != nil : artistsFetchController != nil
+      if built { renderBrowseList(tab) }
     }
   }
 

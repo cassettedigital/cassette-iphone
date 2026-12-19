@@ -517,6 +517,161 @@ public struct CarPlayLimits: Sendable, Equatable {
   public func leafItems(reserved: Int) -> Int {
     max(0, min(LibraryStorage.carPlayMaxElements, trustedItems - reserved))
   }
+
+  /// Rows in the parked A to Z of Albums and Artists, paging row included (founder,
+  /// 2026-12-19: parked opens straight into the whole library). The car's own report, within
+  /// our `carPlayMaxElements` ceiling; past it the list pages in place. The 24 ceiling
+  /// (`browseItems`) is for the lists the car may cut while moving, which these are not.
+  public var parkedBrowseItems: Int {
+    max(2, min(trustedItems, LibraryStorage.carPlayMaxElements))
+  }
+}
+
+// MARK: - CarShelves
+
+/// One album or artist as the car's driving shelves see it (founder, 2026-12-19: while the car
+/// limits lists, Albums and Artists are shelves that get you to what you want in a glance or
+/// two). Plain values, so the planner is pure and unit-tested; the app folds the phone's play
+/// history into these.
+public struct CarShelfEntry: Sendable, Equatable {
+  public let id: String
+  public let name: String
+  /// The newest play of any of its songs.
+  public let lastPlayed: Date?
+  /// The plays of its songs, summed.
+  public let playCount: Int
+  /// The newest arrival of any of its songs.
+  public let added: Date?
+  /// Its genre, nil or empty for none.
+  public let genre: String?
+  /// For an album, its artist's key (one shelf per artist you play most); nil for an artist.
+  public let artistKey: String?
+  /// For an album, its artist's name as the shelf's title.
+  public let artistName: String?
+  public let year: Int
+
+  public init(
+    id: String,
+    name: String,
+    lastPlayed: Date?,
+    playCount: Int,
+    added: Date?,
+    genre: String?,
+    artistKey: String? = nil,
+    artistName: String? = nil,
+    year: Int = 0
+  ) {
+    self.id = id
+    self.name = name
+    self.lastPlayed = lastPlayed
+    self.playCount = playCount
+    self.added = added
+    self.genre = genre
+    self.artistKey = artistKey
+    self.artistName = artistName
+    self.year = year
+  }
+}
+
+/// One driving shelf: what it is and the ids it holds, in order.
+public struct CarShelf: Sendable, Equatable {
+  public enum Kind: Sendable, Equatable {
+    case lately
+    case mostPlayed
+    case justAdded
+    /// One artist's albums (Albums only), by the artist's key.
+    case artist(key: String, name: String)
+    case genre(String)
+  }
+
+  public let kind: Kind
+  public let ids: [String]
+
+  public var title: String {
+    switch kind {
+    case .lately: return "Lately"
+    case .mostPlayed: return "Most played"
+    case .justAdded: return "Just added"
+    case let .artist(_, name): return name
+    case let .genre(name): return name
+    }
+  }
+}
+
+/// The shelves Albums and Artists show while the car limits lists, most useful first, because
+/// the car cuts the list at its own limit: Lately, Most played, Just added, then (Albums) the
+/// artists you play most, each with their albums, then the genres you play most. Each shelf
+/// counts as one row against that limit, so `maxShelves` is the car's driving budget.
+public enum CarShelves {
+  /// Tiles a shelf is handed; the car shows as many as fit its width.
+  public static let perShelf = 12
+  public static let artistShelfCount = 5
+  public static let genreShelfCount = 3
+  /// An artist shelf needs two albums, a genre shelf three, or it is not a shelf.
+  public static let artistShelfMinimum = 2
+  public static let genreShelfMinimum = 3
+
+  public static func plan(_ entries: [CarShelfEntry], maxShelves: Int) -> [CarShelf] {
+    guard maxShelves > 0, !entries.isEmpty else { return [] }
+    var shelves = [CarShelf]()
+    func add(_ kind: CarShelf.Kind, _ ordered: [CarShelfEntry]) {
+      let ids = ordered.prefix(perShelf).map(\.id)
+      if !ids.isEmpty { shelves.append(CarShelf(kind: kind, ids: Array(ids))) }
+    }
+    let byName: (CarShelfEntry, CarShelfEntry) -> Bool = {
+      let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+      return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+    }
+
+    add(.lately, entries.filter { $0.lastPlayed != nil }.sorted {
+      $0.lastPlayed! != $1.lastPlayed! ? $0.lastPlayed! > $1.lastPlayed! : byName($0, $1)
+    })
+    add(.mostPlayed, entries.filter { $0.playCount > 0 }.sorted {
+      $0.playCount != $1.playCount ? $0.playCount > $1.playCount : byName($0, $1)
+    })
+    add(.justAdded, entries.filter { $0.added != nil }.sorted {
+      $0.added! != $1.added! ? $0.added! > $1.added! : byName($0, $1)
+    })
+
+    // The artists you play most, each with their albums newest first.
+    let byArtist = Dictionary(grouping: entries.filter { $0.artistKey?.isEmpty == false }) {
+      $0.artistKey!
+    }
+    let artists = byArtist
+      .map { (key: $0.key, albums: $0.value, plays: $0.value.reduce(0) { $0 + $1.playCount }) }
+      .filter { $0.plays > 0 && $0.albums.count >= artistShelfMinimum }
+      .sorted { $0.plays != $1.plays ? $0.plays > $1.plays : $0.key < $1.key }
+      .prefix(artistShelfCount)
+    for artist in artists {
+      let name = artist.albums.compactMap(\.artistName).first ?? artist.key
+      add(.artist(key: artist.key, name: name), artist.albums.sorted {
+        $0.year != $1.year ? $0.year > $1.year : byName($0, $1)
+      })
+    }
+
+    // The genres you play most (by size while nothing is played yet), most played first.
+    let byGenre = Dictionary(grouping: entries.compactMap { entry -> (String, CarShelfEntry)? in
+      guard let genre = entry.genre?.trimmingCharacters(in: .whitespaces), !genre.isEmpty
+      else { return nil }
+      return (genre, entry)
+    }) { $0.0 }
+    let genres = byGenre
+      .map { (name: $0.key, items: $0.value.map(\.1)) }
+      .map { (name: $0.name, items: $0.items, plays: $0.items.reduce(0) { $0 + $1.playCount }) }
+      .filter { $0.items.count >= genreShelfMinimum }
+      .sorted {
+        if $0.plays != $1.plays { return $0.plays > $1.plays }
+        if $0.items.count != $1.items.count { return $0.items.count > $1.items.count }
+        return $0.name < $1.name
+      }
+      .prefix(genreShelfCount)
+    for genre in genres {
+      add(.genre(genre.name), genre.items.sorted {
+        $0.playCount != $1.playCount ? $0.playCount > $1.playCount : byName($0, $1)
+      })
+    }
+    return Array(shelves.prefix(maxShelves))
+  }
 }
 
 extension Dictionary where Value: Equatable {

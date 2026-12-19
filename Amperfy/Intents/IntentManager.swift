@@ -185,10 +185,13 @@ public class IntentManager {
       // "play radio <blub>" => mediaType: 16; mediaName: blub; artistNames: -
       if mediaSearch.mediaType == .music {
         os_log("Play Music", log: self.log, type: .info)
-        let playableElements = library.getRandomSongs(
+        // cassette (CarPlay, 2026-12-19): only songs on this phone (OneTapPlay's rule); the
+        // random pick is made among them, so "play music" never queues a song that isn't here.
+        let playableElements: [AbstractPlayable] = Array(OneTapPlay.playables(library.getRandomSongs(
           for: account,
+          count: Int.max,
           onlyCached: storage.settings.user.isOfflineMode
-        )
+        ))[randomPick: Self.randomSongCount])
         result = AmperfyMediaIntentItemResult(
           playableElements: playableElements,
           item: INMediaItem(
@@ -315,138 +318,9 @@ public class IntentManager {
           }
         }
         if result == nil {
-          os_log("Search implicitly in playlists: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .playlist,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.playlist,
-                artwork: nil
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log("Search implicitly in artists: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .artist,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.artist,
-                artwork: nil
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log("Search implicitly in podcasts: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .podcast,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.podcastShow,
-                artwork: nil
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log("Search implicitly in albums: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .album,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.album,
-                artwork: nil
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log("Search implicitly in songs: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .song,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.song,
-                artwork: nil,
-                artist: playableContainer.subtitle
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log("Search implicitly in radios: <%s>", log: self.log, type: .info, mediaName)
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .radio,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.radioStation,
-                artwork: nil,
-                artist: nil
-              )
-            )
-          }
-        }
-        if result == nil {
-          os_log(
-            "Search implicitly in podcastEpisodes: <%s>",
-            log: self.log,
-            type: .info,
-            mediaName
-          )
-          if let playableContainer = getPlayableContainer(
-            searchTerm: mediaName,
-            searchCategory: .podcastEpisode,
-            account: account
-          ) {
-            result = AmperfyMediaIntentItemResult(
-              playableContainer: playableContainer,
-              item: INMediaItem(
-                identifier: nil,
-                title: playableContainer.name,
-                type: INMediaItemType.podcastEpisode,
-                artwork: nil,
-                artist: playableContainer.subtitle
-              )
-            )
-          }
+          // cassette (CarPlay, 2026-12-19): the best match across every kind, the open
+          // CarPlay tab's kind first, only among what is on this phone.
+          result = implicitMatch(mediaName, account: account)
         }
       } else if let genres = mediaSearch.genreNames {
         os_log(
@@ -515,55 +389,99 @@ public class IntentManager {
   )
     -> PlayableContainable? {
     guard let searchCategory else { return nil }
-    var playableContainer: PlayableContainable?
+    return bestMatch(searchTerm, in: searchCategory, account: account)?.item
+  }
 
+  /// Songs "play music" queues.
+  static let randomSongCount = 100
+
+  /// The kinds a bare name ("play Kid A") is looked for in, in the order a tie goes.
+  static let implicitCategories: [PlayableContainerTypeAppEnum] = [
+    .playlist, .artist, .podcast, .album, .song, .radio, .podcastEpisode,
+  ]
+
+  /// How much closer another kind's match has to be before it wins over the open CarPlay
+  /// tab's kind (Fuse scores run from 0, exact, to 1).
+  static let focusAllowance = 0.1
+
+  /// cassette (CarPlay, 2026-12-19): a bare name goes to the best match among every kind, not
+  /// to the first kind with any match at all (a loose playlist match used to beat the album
+  /// that was asked for). The open CarPlay tab's kind (`CarPlaySiriFocus`) is looked at first
+  /// and wins unless another kind matches clearly better.
+  private func implicitMatch(_ mediaName: String, account: Account) -> AmperfyMediaIntentItemResult? {
+    let focus = CarPlaySiriFocus.category
+    var order = Self.implicitCategories
+    if let focus, let index = order.firstIndex(of: focus) {
+      order.remove(at: index)
+      order.insert(focus, at: 0)
+    }
+    var best: (item: PlayableContainable, score: Double, category: PlayableContainerTypeAppEnum)?
+    var focused: (item: PlayableContainable, score: Double)?
+    for category in order {
+      guard let match = bestMatch(mediaName, in: category, account: account) else { continue }
+      if category == focus { focused = match }
+      if best == nil || match.score < best!.score {
+        best = (match.item, match.score, category)
+      }
+    }
+    os_log(
+      "Search implicitly: <%s> best %s, focus %s",
+      log: self.log,
+      type: .info,
+      mediaName,
+      best?.category.description ?? "none",
+      focus?.description ?? "none"
+    )
+    let pick: (item: PlayableContainable, category: PlayableContainerTypeAppEnum)
+    if let focused, let focus, focused.score <= (best?.score ?? 1) + Self.focusAllowance {
+      pick = (focused.item, focus)
+    } else if let best {
+      pick = (best.item, best.category)
+    } else {
+      return nil
+    }
+    return AmperfyMediaIntentItemResult(
+      playableContainer: pick.item,
+      item: INMediaItem(
+        identifier: nil,
+        title: pick.item.name,
+        type: pick.category.mediaItemType,
+        artwork: nil,
+        artist: pick.category == .song || pick.category == .podcastEpisode ? pick.item.subtitle : nil
+      )
+    )
+  }
+
+  /// The closest match for `searchTerm` among one kind, with its score. In on-device mode only
+  /// what is on this phone is looked at (OneTapPlay's rule), so Siri never picks a record that
+  /// has nothing here to play.
+  private func bestMatch(
+    _ searchTerm: String,
+    in searchCategory: PlayableContainerTypeAppEnum,
+    account: Account
+  )
+    -> (item: PlayableContainable, score: Double)? {
+    let onPhone = HomeManager.makeOnPhoneCheck(storage: storage)
+    let candidates: [PlayableContainable]
     switch searchCategory {
     case .song:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getSongs(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getSongs(for: account).filter { onPhone.contains($0) }
     case .artist:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getArtists(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getArtists(for: account).filter { onPhone($0) }
     case .podcastEpisode:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getPodcastEpisodes(for: account),
-        search: searchTerm
-      ).first
+      candidates = library.getPodcastEpisodes(for: account)
     case .playlist:
-      playableContainer = FuzzySearcher
-        .findBestMatch(in: library.getPlaylists(for: account), search: searchTerm).first
+      candidates = library.getPlaylists(for: account).filter { onPhone($0) }
     case .album:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getAlbums(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getAlbums(for: account).filter { onPhone($0) }
     case .genre:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getGenres(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getGenres(for: account)
     case .podcast:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getPodcasts(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getPodcasts(for: account)
     case .radio:
-      playableContainer = FuzzySearcher.findBestMatch(
-        in: library.getRadios(for: account),
-        search: searchTerm
-      )
-      .first
+      candidates = library.getRadios(for: account)
     }
-    return playableContainer
+    return FuzzySearcher.findBestMatchWithScore(in: candidates, search: searchTerm)
   }
 
   private func getSong(
@@ -572,8 +490,9 @@ public class IntentManager {
     artistName: String
   )
     -> PlayableContainable? {
+    let onPhone = HomeManager.makeOnPhoneCheck(storage: storage)
     let foundPlayables = FuzzySearcher.findBestMatch(
-      in: library.getSongs(for: account),
+      in: library.getSongs(for: account).filter { onPhone.contains($0) },
       search: songName
     )
     let foundSongs = foundPlayables.compactMap { $0 as? Song }
@@ -722,8 +641,12 @@ public class IntentManager {
     } catch {
       // do nothing
     }
+    // cassette (CarPlay, 2026-12-19): only the songs of it on this phone (OneTapPlay's rule),
+    // as every other tap-to-play does; nothing here means nothing plays.
+    let playables = OneTapPlay.playables(of: container)
+    guard !playables.isEmpty else { return false }
     return play(
-      context: PlayContext(containable: container),
+      context: PlayContext(containable: container, playables: playables),
       shuffleOption: shuffleOption,
       repeatOption: repeatOption
     )
@@ -740,7 +663,60 @@ public class IntentManager {
   }
 }
 
+// MARK: - SiriVocabulary
+
+/// cassette (CarPlay, 2026-12-19): the names Siri is taught so it hears them right, said
+/// through CarPlay's Siri row or anywhere else: the artists on this phone and the playlists
+/// with a song here, most played first. Apple lets an app teach artist names and playlist
+/// titles (`INVocabularyStringType`), not album titles. Replaces what was taught before.
+@MainActor
+enum SiriVocabulary {
+  static let artistLimit = 1000
+  static let playlistLimit = 200
+
+  static func teach(library: LibraryStorage, storage: PersistentStorage, account: Account) {
+    let onPhone = HomeManager.makeOnPhoneCheck(storage: storage)
+    let artists = library.getArtists(for: account)
+      .filter { onPhone($0) && !$0.name.isEmpty }
+      .sorted { $0.playCount != $1.playCount ? $0.playCount > $1.playCount : $0.name < $1.name }
+      .prefix(artistLimit)
+      .map(\.name)
+    let playlists = library.getPlaylists(for: account)
+      .filter { onPhone($0) && !$0.name.isEmpty }
+      .prefix(playlistLimit)
+      .map(\.name)
+    let vocabulary = INVocabulary.shared()
+    vocabulary.setVocabularyStrings(NSOrderedSet(array: Array(artists)), of: .mediaMusicArtistName)
+    vocabulary.setVocabularyStrings(NSOrderedSet(array: Array(playlists)), of: .mediaPlaylistTitle)
+  }
+}
+
+// MARK: - CarPlaySiriFocus
+
+/// cassette (CarPlay, 2026-12-19): the kind the open CarPlay tab is about (albums on Albums,
+/// artists on Artists, playlists on Playlists; none on Home), so a bare name said through
+/// CarPlay's Siri row looks there first. Set by the CarPlay scene as tabs appear, cleared when
+/// the car goes.
+@MainActor
+enum CarPlaySiriFocus {
+  static var category: PlayableContainerTypeAppEnum?
+}
+
 extension PlayableContainerTypeAppEnum {
+  /// What Siri is told it is playing.
+  var mediaItemType: INMediaItemType {
+    switch self {
+    case .artist: return .artist
+    case .song: return .song
+    case .podcastEpisode: return .podcastEpisode
+    case .playlist: return .playlist
+    case .album: return .album
+    case .genre: return .genre
+    case .podcast: return .podcastShow
+    case .radio: return .radioStation
+    }
+  }
+
   public var description: String {
     switch self {
     case .artist:

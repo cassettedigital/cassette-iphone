@@ -320,6 +320,84 @@ class UtilitiesTest: XCTestCase {
     // Never negative, and a browse list always has room for one row beside the paging row.
     XCTAssertEqual(CarPlayLimits(reportedItems: 4, reportedSections: 1).leafItems(reserved: 9), 0)
     XCTAssertEqual(CarPlayLimits(reportedItems: 4, reportedSections: 1).browseItems, 4)
+
+    // Parked, Albums and Artists take what the car reports, within the 200 ceiling.
+    XCTAssertEqual(big.parkedBrowseItems, LibraryStorage.carPlayMaxElements)
+    XCTAssertEqual(small.parkedBrowseItems, 12)
+    XCTAssertEqual(unreported.parkedBrowseItems, 24)
+  }
+
+  // MARK: Car shelves (founder, 2026-12-19)
+
+  private static let day: TimeInterval = 86400
+  private static func date(_ days: Double) -> Date { Date(timeIntervalSince1970: days * day) }
+
+  private static func album(
+    _ id: String,
+    played: Double? = nil,
+    plays: Int = 0,
+    added: Double? = nil,
+    genre: String? = nil,
+    artist: String? = nil,
+    year: Int = 0
+  ) -> CarShelfEntry {
+    CarShelfEntry(
+      id: id,
+      name: id,
+      lastPlayed: played.map(date),
+      playCount: plays,
+      added: added.map(date),
+      genre: genre,
+      artistKey: artist,
+      artistName: artist.map { "Name of \($0)" },
+      year: year
+    )
+  }
+
+  func testCarShelvesOrderAndTitles() {
+    let entries = [
+      Self.album("a", played: 3, plays: 2, added: 1, genre: "Jazz", artist: "x", year: 1999),
+      Self.album("b", played: 5, plays: 9, added: 2, genre: "Jazz", artist: "x", year: 2004),
+      Self.album("c", plays: 0, added: 9, genre: "Jazz", artist: "y"),
+      Self.album("d", played: 1, plays: 1, genre: "Rock", artist: "y"),
+    ]
+    let shelves = CarShelves.plan(entries, maxShelves: 20)
+    XCTAssertEqual(shelves.map(\.title), ["Lately", "Most played", "Just added", "Name of x", "Name of y", "Jazz"])
+    XCTAssertEqual(shelves[0].ids, ["b", "a", "d"]) // newest play first
+    XCTAssertEqual(shelves[1].ids, ["b", "a", "d"]) // most plays first, unplayed left out
+    XCTAssertEqual(shelves[2].ids, ["c", "b", "a"]) // newest arrival first
+    XCTAssertEqual(shelves[3].ids, ["b", "a"]) // the artist's albums, newest year first
+    XCTAssertEqual(shelves[5].ids, ["b", "a", "c"]) // the genre, most played first
+  }
+
+  func testCarShelvesCutToTheCarsBudget() {
+    let entries = (0 ..< 40).map {
+      Self.album("e\($0)", played: Double($0), plays: $0 + 1, added: Double($0), genre: "G\($0 % 4)", artist: "A\($0 % 8)")
+    }
+    let shelves = CarShelves.plan(entries, maxShelves: 6)
+    XCTAssertEqual(shelves.count, 6)
+    XCTAssertEqual(shelves.prefix(3).map(\.title), ["Lately", "Most played", "Just added"])
+    XCTAssertTrue(shelves.allSatisfy { $0.ids.count <= CarShelves.perShelf })
+    // five artist shelves and three genre shelves at most, with room
+    let all = CarShelves.plan(entries, maxShelves: 50)
+    XCTAssertEqual(all.filter { if case .artist = $0.kind { return true }; return false }.count, 5)
+    XCTAssertEqual(all.filter { if case .genre = $0.kind { return true }; return false }.count, 3)
+  }
+
+  func testCarShelvesLeaveOutThinShelves() {
+    // nothing played: no Lately, no Most played, no artist shelf; one album is no artist shelf,
+    // two albums of a genre are no genre shelf
+    let entries = [
+      Self.album("a", added: 1, genre: "Folk", artist: "x"),
+      Self.album("b", added: 2, genre: "Folk", artist: "x"),
+    ]
+    XCTAssertEqual(CarShelves.plan(entries, maxShelves: 20).map(\.title), ["Just added"])
+    XCTAssertEqual(CarShelves.plan([], maxShelves: 20), [])
+    XCTAssertEqual(CarShelves.plan(entries, maxShelves: 0), [])
+    // an unplayed library still gets its genre shelves, biggest first
+    let unplayed = (0 ..< 4).map { Self.album("f\($0)", genre: "Soul") }
+      + (0 ..< 3).map { Self.album("g\($0)", genre: " ") }
+    XCTAssertEqual(CarShelves.plan(unplayed, maxShelves: 20).map(\.title), ["Soul"])
   }
 
   // MARK: Library letters (phone-taste data.ts sortKey / letterOf)

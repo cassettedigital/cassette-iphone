@@ -50,4 +50,21 @@ public class FuzzySearcher {
     let sortedMatches = matches.sorted(by: { $0.score < $1.score })
     return sortedMatches.compactMap { $0.item }
   }
+
+  /// The closest match and its score (0 exact, up to 1), or nil when nothing matches. For
+  /// comparing matches across kinds (Siri's bare names).
+  public static func findBestMatchWithScore(
+    in items: [PlayableContainable],
+    search: String
+  )
+    -> (item: PlayableContainable, score: Double)? {
+    let fuse = Fuse()
+    let pattern = fuse.createPattern(from: search)
+    var best: (item: PlayableContainable, score: Double)?
+    for item in items {
+      guard let result = fuse.search(pattern, in: item.name) else { continue }
+      if best == nil || result.score < best!.score { best = (item, result.score) }
+    }
+    return best
+  }
 }
