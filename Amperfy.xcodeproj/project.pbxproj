@@ -7,6 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CA5E1D9E000000310000CAFE /* CassetteWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000010000CAFE /* CassetteWidgetBundle.swift */; };
+		CA5E1D9E000000320000CAFE /* PlayingNowWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000020000CAFE /* PlayingNowWidget.swift */; };
+		CA5E1D9E000000330000CAFE /* CassetteNowCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000030000CAFE /* CassetteNowCard.swift */; };
+		CA5E1D9E000000340000CAFE /* PlayingNowKeyIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000040000CAFE /* PlayingNowKeyIntent.swift */; };
+		CA5E1D9E000000350000CAFE /* CassetteKitTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA55E0E3000000010000CAFE /* CassetteKitTokens.swift */; };
+		CA5E1D9E000000360000CAFE /* CassettePlayDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000080000CAFE /* CassettePlayDrawing.swift */; };
+		CA5E1D9E000000370000CAFE /* CassetteNowCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000030000CAFE /* CassetteNowCard.swift */; };
+		CA5E1D9E000000380000CAFE /* PlayingNowKeyIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000040000CAFE /* PlayingNowKeyIntent.swift */; };
+		CA5E1D9E000000390000CAFE /* CassetteWidgetFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000070000CAFE /* CassetteWidgetFeed.swift */; };
+		CA5E1D9E0000003A0000CAFE /* CassettePlayDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000080000CAFE /* CassettePlayDrawing.swift */; };
+		CA5E1D9E0000003B0000CAFE /* BarlowCondensed-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CA55F011000000040000CAFE /* BarlowCondensed-ExtraBold.ttf */; };
+		CA5E1D9E0000003C0000CAFE /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CA55F011000000060000CAFE /* DMMono-Medium.ttf */; };
+		CA5E1D9E0000003D0000CAFE /* LaunchLogo.png in Resources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E0000000A0000CAFE /* LaunchLogo.png */; };
+		CA5E1D9E0000003E0000CAFE /* LaunchLogo-light.png in Resources */ = {isa = PBXBuildFile; fileRef = CA5E1D9E0000000B0000CAFE /* LaunchLogo-light.png */; };
+		CA5E1D9E0000003F0000CAFE /* CassetteWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CA5E1D9E000000090000CAFE /* CassetteWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CA57A7000000000000000200 /* TrackRowCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000100 /* TrackRowCell.swift */; };
 		CA57A7000000000000000201 /* ArtistRowCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000101 /* ArtistRowCell.swift */; };
 		CA57A7000000000000000202 /* PlaylistRowCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA57A7000000000000000102 /* PlaylistRowCell.swift */; };
@@ -654,6 +669,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		CA5E1D9E000000540000CAFE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 508385DC21C5965B00C4BB32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CA5E1D9E000000500000CAFE;
+			remoteInfo = CassetteWidget;
+		};
 		50C9D610284FA847007F18D0 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 508385DC21C5965B00C4BB32 /* Project object */;
@@ -684,6 +706,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
+				CA5E1D9E0000003F0000CAFE /* CassetteWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -711,6 +734,17 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CA5E1D9E000000010000CAFE /* CassetteWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteWidgetBundle.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000020000CAFE /* PlayingNowWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayingNowWidget.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000030000CAFE /* CassetteNowCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteNowCard.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000040000CAFE /* PlayingNowKeyIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayingNowKeyIntent.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000050000CAFE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CA5E1D9E000000060000CAFE /* CassetteWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CassetteWidget.entitlements; sourceTree = "<group>"; };
+		CA5E1D9E000000070000CAFE /* CassetteWidgetFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteWidgetFeed.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000080000CAFE /* CassettePlayDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePlayDrawing.swift; sourceTree = "<group>"; };
+		CA5E1D9E000000090000CAFE /* CassetteWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CassetteWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA5E1D9E0000000A0000CAFE /* LaunchLogo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = LaunchLogo.png; path = AmperfyKit/Assets/Assets.xcassets/LaunchLogo.imageset/LaunchLogo.png; sourceTree = SOURCE_ROOT; };
+		CA5E1D9E0000000B0000CAFE /* LaunchLogo-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "LaunchLogo-light.png"; path = "AmperfyKit/Assets/Assets.xcassets/LaunchLogo.imageset/LaunchLogo-light.png"; sourceTree = SOURCE_ROOT; };
 		CA57A7000000000000000100 /* TrackRowCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRowCell.swift; sourceTree = "<group>"; };
 		CA57A7000000000000000101 /* ArtistRowCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtistRowCell.swift; sourceTree = "<group>"; };
 		CA57A7000000000000000102 /* PlaylistRowCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistRowCell.swift; sourceTree = "<group>"; };
@@ -1399,6 +1433,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		CA5E1D9E000000410000CAFE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		508385E121C5965B00C4BB32 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -1441,6 +1482,29 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CA5E1D9E000000200000CAFE /* CassetteWidget */ = {
+			isa = PBXGroup;
+			children = (
+				CA5E1D9E000000010000CAFE /* CassetteWidgetBundle.swift */,
+				CA5E1D9E000000020000CAFE /* PlayingNowWidget.swift */,
+				CA5E1D9E000000210000CAFE /* Shared */,
+				CA5E1D9E000000050000CAFE /* Info.plist */,
+				CA5E1D9E000000060000CAFE /* CassetteWidget.entitlements */,
+				CA5E1D9E0000000A0000CAFE /* LaunchLogo.png */,
+				CA5E1D9E0000000B0000CAFE /* LaunchLogo-light.png */,
+			);
+			path = CassetteWidget;
+			sourceTree = "<group>";
+		};
+		CA5E1D9E000000210000CAFE /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				CA5E1D9E000000030000CAFE /* CassetteNowCard.swift */,
+				CA5E1D9E000000040000CAFE /* PlayingNowKeyIntent.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		CA57A7000000000000000301 /* Rows */ = {
 			isa = PBXGroup;
 			children = (
@@ -1724,6 +1788,7 @@
 		508385DB21C5965B00C4BB32 = {
 			isa = PBXGroup;
 			children = (
+				CA5E1D9E000000200000CAFE /* CassetteWidget */,
 				4C44F47230378D70006EED5B /* HomeShelfEngine.swift */,
 				C0FFEE01CA5E77E000000013 /* ListeningShelves.swift */,
 				C0FFEE01CA5E77E000000017 /* LibraryMoods.swift */,
@@ -1744,6 +1809,7 @@
 		508385E521C5965B00C4BB32 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				CA5E1D9E000000090000CAFE /* CassetteWidget.appex */,
 				508385E421C5965B00C4BB32 /* Amperfy.app */,
 				50C9D605284FA847007F18D0 /* AmperfyKit.framework */,
 				50C9D60E284FA847007F18D0 /* AmperfyKitTests.xctest */,
@@ -1754,6 +1820,7 @@
 		508385E621C5965B00C4BB32 /* Amperfy */ = {
 			isa = PBXGroup;
 			children = (
+				CA5E1D9E000000070000CAFE /* CassetteWidgetFeed.swift */,
 				508385E721C5965B00C4BB32 /* AppDelegate.swift */,
 				CA55F00A010000000002CAFE /* PerfProbe.swift */,
 				5059A31B28A9ED680068E4D2 /* SceneDelegate.swift */,
@@ -2536,6 +2603,7 @@
 		CA55E0E1000000F00000CAFE /* Cassette */ = {
 			isa = PBXGroup;
 			children = (
+				CA5E1D9E000000080000CAFE /* CassettePlayDrawing.swift */,
 				CA55E0E1000000010000CAFE /* CassetteFileStorage.swift */,
 				CA55E0E1000000020000CAFE /* DeviceOwnershipManager.swift */,
 				C0FFEE01CA5E77E000000011 /* PhoneRemoval.swift */,
@@ -2590,6 +2658,23 @@
 /* End PBXHeadersBuildPhase section */
 
 /* Begin PBXNativeTarget section */
+		CA5E1D9E000000500000CAFE /* CassetteWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA5E1D9E000000510000CAFE /* Build configuration list for PBXNativeTarget "CassetteWidget" */;
+			buildPhases = (
+				CA5E1D9E000000400000CAFE /* Sources */,
+				CA5E1D9E000000410000CAFE /* Frameworks */,
+				CA5E1D9E000000420000CAFE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CassetteWidget;
+			productName = CassetteWidget;
+			productReference = CA5E1D9E000000090000CAFE /* CassetteWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		508385E321C5965B00C4BB32 /* Amperfy */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5083860C21C5965E00C4BB32 /* Build configuration list for PBXNativeTarget "Amperfy" */;
@@ -2604,6 +2689,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				CA5E1D9E000000550000CAFE /* PBXTargetDependency */,
 				50C9D619284FA847007F18D0 /* PBXTargetDependency */,
 			);
 			name = Amperfy;
@@ -2683,6 +2769,9 @@
 				LastUpgradeCheck = 2600;
 				ORGANIZATIONNAME = "Maximilian Bauer";
 				TargetAttributes = {
+					CA5E1D9E000000500000CAFE = {
+						CreatedOnToolsVersion = 27.2;
+					};
 					508385E321C5965B00C4BB32 = {
 						CreatedOnToolsVersion = 10.1;
 						LastSwiftMigration = 1020;
@@ -2727,11 +2816,23 @@
 				508385E321C5965B00C4BB32 /* Amperfy */,
 				50C9D604284FA847007F18D0 /* AmperfyKit */,
 				50C9D60D284FA847007F18D0 /* AmperfyKitTests */,
+				CA5E1D9E000000500000CAFE /* CassetteWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		CA5E1D9E000000420000CAFE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA5E1D9E0000003B0000CAFE /* BarlowCondensed-ExtraBold.ttf in Resources */,
+				CA5E1D9E0000003C0000CAFE /* DMMono-Medium.ttf in Resources */,
+				CA5E1D9E0000003D0000CAFE /* LaunchLogo.png in Resources */,
+				CA5E1D9E0000003E0000CAFE /* LaunchLogo-light.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		508385E221C5965B00C4BB32 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2844,10 +2945,26 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		CA5E1D9E000000400000CAFE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA5E1D9E000000310000CAFE /* CassetteWidgetBundle.swift in Sources */,
+				CA5E1D9E000000320000CAFE /* PlayingNowWidget.swift in Sources */,
+				CA5E1D9E000000330000CAFE /* CassetteNowCard.swift in Sources */,
+				CA5E1D9E000000340000CAFE /* PlayingNowKeyIntent.swift in Sources */,
+				CA5E1D9E000000350000CAFE /* CassetteKitTokens.swift in Sources */,
+				CA5E1D9E000000360000CAFE /* CassettePlayDrawing.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		508385E021C5965B00C4BB32 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA5E1D9E000000370000CAFE /* CassetteNowCard.swift in Sources */,
+				CA5E1D9E000000380000CAFE /* PlayingNowKeyIntent.swift in Sources */,
+				CA5E1D9E000000390000CAFE /* CassetteWidgetFeed.swift in Sources */,
 				638920F02C8C8E9000932EE8 /* SettingsList.swift in Sources */,
 				50B136FA2EFC36D500738475 /* PlayableContainerTypeAppEnum.swift in Sources */,
 				50B136FB2EFC36D500738475 /* PlayIDIntent.swift in Sources */,
@@ -3084,6 +3201,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA5E1D9E0000003A0000CAFE /* CassettePlayDrawing.swift in Sources */,
 				50C9D68E284FAA6C007F18D0 /* MusicFolderMO+CoreDataClass.swift in Sources */,
 				50C9D684284FAA6C007F18D0 /* LogEntryMO+CoreDataClass.swift in Sources */,
 				50C9D6C9284FAB0C007F18D0 /* EventNotificationHandler.swift in Sources */,
@@ -3426,6 +3544,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		CA5E1D9E000000550000CAFE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = CA5E1D9E000000500000CAFE /* CassetteWidget */;
+			targetProxy = CA5E1D9E000000540000CAFE /* PBXContainerItemProxy */;
+		};
 		50C9D611284FA847007F18D0 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 50C9D604284FA847007F18D0 /* AmperfyKit */;
@@ -3455,6 +3579,69 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		CA5E1D9E000000520000CAFE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CassetteWidget/CassetteWidget.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = RJ96LRVLDN;
+				INFOPLIST_FILE = CassetteWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = digital.cassette.player.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CA5E1D9E000000530000CAFE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CassetteWidget/CassetteWidget.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = RJ96LRVLDN;
+				INFOPLIST_FILE = CassetteWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = digital.cassette.player.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		5083860A21C5965E00C4BB32 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -3834,6 +4021,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		CA5E1D9E000000510000CAFE /* Build configuration list for PBXNativeTarget "CassetteWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA5E1D9E000000520000CAFE /* Debug */,
+				CA5E1D9E000000530000CAFE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		508385DF21C5965B00C4BB32 /* Build configuration list for PBXProject "Amperfy" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

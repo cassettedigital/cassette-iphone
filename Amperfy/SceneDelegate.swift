@@ -375,9 +375,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // related).
   }
 
-  // The cassette:// scheme only carries sign-in back from the browser, and the sign-in sheet
-  // catches that itself. The old x-callback remote-control links (play, pause, search and play,
-  // and so on) are gone; Siri and Shortcuts do the same through the app's own actions.
+  // The cassette:// scheme carries sign-in back from the browser, which the sign-in sheet catches
+  // itself, and the Playing now widget's tap, which opens Now Playing. The old x-callback
+  // remote-control links (play, pause, search and play, and so on) are gone; Siri and Shortcuts do
+  // the same through the app's own actions.
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    guard URLContexts.contains(where: { $0.url == CassetteWidgetShelf.nowPlayingURL })
+    else { return }
+    // Before the library is ready (a cold start) the app simply opens where it would.
+    guard let tabs = AppDelegate.mainWindowHostVC as? TabBarVC, let miniPlayer = tabs.miniPlayer,
+          appDelegate.player.currentlyPlaying != nil,
+          (tabs.presentedViewController as? PopupPlayerVC) == nil
+    else { return }
+    miniPlayer.openPlayerView()
+  }
 
   // This is the NSUserActivity that will be used to restore state when the Scene reconnects.
   // It can be the same activity used for handoff or spotlight, or it can be a separate activity

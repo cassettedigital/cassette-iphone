@@ -297,6 +297,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // cassette (keep playing): what the queue carries on with obeys the same "on this
     // phone" rule as every one-tap play.
     KeepPlaying.shared.playableFilter = { OneTapPlay.playables($0) }
+    // The Playing now widget's key runs in this process, maybe in a launch it caused, so it is wired
+    // before anything that can return early.
+    CassetteWidgetFeed.shared.installKey()
 
     configureDefaultNavigationBarStyle()
     configureBatteryMonitoring()
@@ -384,6 +387,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       player.addNotifier(notifier: self)
     }
     RadioLiveFeed.shared.start(player: player)
+    CassetteWidgetFeed.shared.start()
     startSaves()
   }
 
@@ -396,6 +400,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     isAlreadyRegisteredToPlayer = true
     player.addNotifier(notifier: self)
     RadioLiveFeed.shared.start(player: player)
+    CassetteWidgetFeed.shared.start()
     startSaves()
   }
 
