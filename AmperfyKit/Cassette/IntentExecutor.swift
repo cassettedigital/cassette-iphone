@@ -1321,6 +1321,9 @@ public final class IntentExecutor {
       let account = try await api.getAccount()
       lastAccountRefreshAt = Date()
       print("Cassette poll: account refreshed (\(account.name ?? account.email))")
+      // the privacy ladder (card #1825): a Clear or a move made on another device drops this
+      // phone's copies of the listening that no longer fits. Quiet on any failure.
+      await CassettePrivacyCheck.checkIn(storage: AmperKit.shared.storage)
     } catch {
       // Leave lastAccountRefreshAt unchanged so the next poll retries.
       print("Cassette poll: account fetch failed - \(error.localizedDescription)")

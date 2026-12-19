@@ -57,6 +57,8 @@ final class HomeVC: UICollectionViewController {
   private var appliedMadeForYouHeading: String?
   /// Whether the reaching row was last laid out as Deep dive's big card (see applySnapshot).
   private var appliedReachIsDeepDive: Bool?
+  /// Whether Resume was last laid out as Lately's first tile (card #1822) or the wide card.
+  private var appliedLatelyIsTiles: Bool?
   /// Each row's name as last drawn ("SHOUT|answer"), so a renamed row gets its header redrawn.
   private var shownHeadings: [HomeSection: String] = [:]
   /// BUG-899: the first-run computer card, Home's lead row until the phone's music is in.
@@ -472,6 +474,7 @@ final class HomeVC: UICollectionViewController {
       return Self.sectionLayout(
         for: section,
         reachIsDeepDive: self?.sharedHome.reachShelf?.isDeepDive ?? false,
+        latelyIsTiles: self?.sharedHome.latelyIsTiles ?? false,
         computerCardHeight: self?.computerCardHeight ?? 260
       )
     }
@@ -480,6 +483,7 @@ final class HomeVC: UICollectionViewController {
   private static func sectionLayout(
     for section: HomeSection?,
     reachIsDeepDive: Bool = false,
+    latelyIsTiles: Bool = false,
     computerCardHeight: CGFloat = 260
   )
     -> NSCollectionLayoutSection? {
@@ -563,7 +567,8 @@ final class HomeVC: UICollectionViewController {
 
     // Patch 110 (3b): album/artist shelves use the shared carousel layout —
     // the same component the artist detail embeds (one carousel, two callers).
-    guard section == .resume else {
+    // card #1822 (pick A): Lately is a sideways row of square tiles under its name, Resume first
+    guard section == .resume, !latelyIsTiles else {
       return AlbumCarousel.makeShelfSection(
         itemWidth: itemWidth,
         estimatedHeight: shelfEstimatedHeight,
@@ -677,6 +682,11 @@ final class HomeVC: UICollectionViewController {
       ResumeCardCell.self,
       forCellWithReuseIdentifier: ResumeCardCell.typeName
     )
+    // card #1822 (pick A): Resume as Lately's first square tile
+    collectionView.register(
+      ResumeTileCell.self,
+      forCellWithReuseIdentifier: ResumeTileCell.typeName
+    )
     // cassette 2026-10-13: the Radio shelf's station card (programmatic).
     collectionView.register(
       RadioShelfCell.self,
@@ -720,9 +730,11 @@ final class HomeVC: UICollectionViewController {
       // phone-taste: every cover plays in one tap (approved phone mock 2026-10-20). The
       // Resume card's disc resumes; each album, playlist and artist tile below carries the
       // 34pt play disc, and its body still opens the page. Radio tiles tune in on a tap.
-      if section == .resume {
+      // Resume's card (the wide one, or Lately's first tile); the records after it in Lately are
+      // album tiles, below
+      if section == .resume, item.section == .resume {
         let cell = collectionView.dequeueReusableCell(
-          withReuseIdentifier: ResumeCardCell.typeName,
+          withReuseIdentifier: sharedHome.latelyIsTiles ? ResumeTileCell.typeName : ResumeCardCell.typeName,
           for: indexPath
         ) as! ResumeCardCell
         // BUG-1382: a made-for-you mix's queue names the mix: its name and picture on the card,
@@ -762,7 +774,9 @@ final class HomeVC: UICollectionViewController {
         }
         return cell
       }
-      if section == .reach, let mixID = item.mixID {
+      // Nostalgia's mix among the reaching row's records, and made for you after your playlists
+      // in the Playlists row (card #1822)
+      if section == .reach || section == .yourPlaylists, let mixID = item.mixID {
         let cell = collectionView.dequeueReusableCell(
           withReuseIdentifier: ReachMixCell.typeName,
           for: indexPath
@@ -891,6 +905,7 @@ final class HomeVC: UICollectionViewController {
       // presentational (handler nil → chevron hides). One Home: the reaching row and the
       // All shelves link open All shelves.
       header.tapHandler = self?.tapHandler(for: snapshotSection)
+      header.menuProvider = { [weak self] in self?.rowMenu(for: snapshotSection) }
       return header
     }
   }
@@ -922,6 +937,61 @@ final class HomeVC: UICollectionViewController {
     case .moodDoors: return ("PLAYLISTS", "made for you")
     default: return (section.title.uppercased(), nil)
     }
+  }
+
+  // MARK: - Home's choices (card #1822)
+
+  /// A row's name, long-pressed: Move up, Move down, Hide this row, whichever the row allows (Lately
+  /// stays first and can't be hidden, your playlists can't be hidden, Radio stays last). Each is
+  /// saved in the cloud and shows when Home comes back from it; nothing changes here if the cloud
+  /// can't keep it.
+  private func rowMenu(for section: HomeSection) -> UIMenu? {
+    guard sharedHome.latelyIsTiles, let id = sharedHome.cloudRowIDs[section],
+          let answer = HomeStore.shared.answer
+    else { return nil }
+    let rows = answer.rows.map { (id: $0.id, joins: $0.joins) }
+    let drawn = Set(dataSource.snapshot().sectionIdentifiers.compactMap { sharedHome.cloudRowIDs[$0] })
+    var actions = [UIMenuElement]()
+    if id != HomePrefsEdit.radio {
+      if let order = HomePrefsEdit.moved(id, by: -1, rows: rows, drawn: drawn) {
+        actions.append(UIAction(title: "Move up") { _ in
+          Task { await HomePrefsSave.save { HomePrefsEdit.ordering(order, in: $0) } }
+        })
+      }
+      if let order = HomePrefsEdit.moved(id, by: 1, rows: rows, drawn: drawn) {
+        actions.append(UIAction(title: "Move down") { _ in
+          Task { await HomePrefsSave.save { HomePrefsEdit.ordering(order, in: $0) } }
+        })
+      }
+    }
+    if HomePrefsEdit.canHide(id) {
+      actions.append(UIAction(title: "Hide this row") { _ in
+        Task { await HomePrefsSave.save { HomePrefsEdit.hiding(id, in: $0) } }
+      })
+    }
+    return actions.isEmpty ? nil : UIMenu(children: actions)
+  }
+
+  /// An album's Home choices, long-pressed: Not in Lately on Lately's records (never Resume's own
+  /// card), Less like this on the finding rows' (Deeper in your groove, Out of your groove,
+  /// Haven't played in a while, Give it a full listen, Never played).
+  private func albumHomeChoices(item: HomeItem, section: HomeSection) -> [UIMenuElement] {
+    guard sharedHome.latelyIsTiles, let album = item.playableContainable as? Album else { return [] }
+    var actions = [UIMenuElement]()
+    if section == .resume, item.section != .resume,
+       let key = sharedHome.recordKey(of: album, in: item.section) {
+      actions.append(UIAction(title: "Not in Lately") { _ in
+        Task { await HomePrefsSave.save { HomePrefsEdit.notInLately(key, in: $0) } }
+      })
+    }
+    if let id = sharedHome.cloudRowIDs[section], HomePrefsEdit.findingRows.contains(id),
+       let key = sharedHome.recordKey(of: album, in: section) {
+      actions.append(UIAction(title: "Less like this") { _ in
+        let now = Date()
+        Task { await HomePrefsSave.save { HomePrefsEdit.lessLike(record: key, at: now, in: $0) } }
+      })
+    }
+    return actions
   }
 
   // MARK: - Made for you
@@ -1042,8 +1112,9 @@ final class HomeVC: UICollectionViewController {
     // read from HomeManager, so this is cheap. Only items already on screen are
     // reconfigured; a new one is configured as it is inserted.
     if snapshot.sectionIdentifiers.contains(.resume) {
+      // the card only: Lately's records after it keep their tiles
       let shown = snapshot.itemIdentifiers(inSection: .resume)
-        .filter { current.indexOfItem($0) != nil }
+        .filter { $0.section == .resume && current.indexOfItem($0) != nil }
       if !shown.isEmpty { snapshot.reconfigureItems(shown) }
     }
     // phone-taste: the Mood row is SwiftUI hosted in a header, so it only picks up a new
@@ -1066,7 +1137,8 @@ final class HomeVC: UICollectionViewController {
       return "\(heading.shout)|\(heading.answer ?? "")"
     }
     let renamed = snapshot.sectionIdentifiers.filter { section in
-      section != .moodDoors && section != .resume && current.sectionIdentifiers.contains(section)
+      section != .moodDoors && (section != .resume || sharedHome.latelyIsTiles)
+        && current.sectionIdentifiers.contains(section)
         && shownHeadings[section] != nil && headingKey(section) != shownHeadings[section]
     }
     if !renamed.isEmpty { snapshot.reloadSections(renamed) }
@@ -1076,12 +1148,22 @@ final class HomeVC: UICollectionViewController {
     // The reaching row turning into Deep dive's big card (or back) is a new layout and new
     // cells, even for a record it keeps.
     let reachIsDeepDive = sharedHome.reachShelf?.isDeepDive ?? false
-    let relayout = appliedReachIsDeepDive != nil && appliedReachIsDeepDive != reachIsDeepDive
+    var relayout = appliedReachIsDeepDive != nil && appliedReachIsDeepDive != reachIsDeepDive
     appliedReachIsDeepDive = reachIsDeepDive
     if relayout, snapshot.sectionIdentifiers.contains(.reach), current.sectionIdentifiers.contains(.reach),
        !renamed.contains(.reach) {
       snapshot.reloadSections([.reach])
     }
+    // Resume turning from the wide card into Lately's tile (or back) is a new layout and new cells
+    let latelyIsTiles = sharedHome.latelyIsTiles
+    if appliedLatelyIsTiles != nil, appliedLatelyIsTiles != latelyIsTiles {
+      relayout = true
+      if snapshot.sectionIdentifiers.contains(.resume), current.sectionIdentifiers.contains(.resume),
+         !renamed.contains(.resume) {
+        snapshot.reloadSections([.resume])
+      }
+    }
+    appliedLatelyIsTiles = latelyIsTiles
     // cassette (CarPlay off-window crash): never run the animated diff while Home is
     // off-window (CarPlay is the active scene). An animated apply against a collection
     // view that is not in any window is the production SIGTRAP; a non-animated apply
@@ -1316,6 +1398,8 @@ extension HomeVC {
     -> UIContextMenuConfiguration? {
     guard let item = dataSource.itemIdentifier(for: indexPath), item.mixID == nil else { return nil }
     let containable = item.playableContainable
+    let homeChoices = dataSource.snapshot().sectionIdentifiers.element(at: indexPath.section)
+      .map { albumHomeChoices(item: item, section: $0) } ?? []
 
     let identifier = NSString(string: TableViewPreviewInfo(
       playableContainerIdentifier: containable.containerIdentifier,
@@ -1349,11 +1433,21 @@ extension HomeVC {
           playables: OneTapPlay.playables(of: containable)
         )
       }
-      return EntityPreviewActionBuilder(
+      let menu = EntityPreviewActionBuilder(
         container: containable,
         on: self,
         playContextCb: playIndexCB
       ).createMenu()
+      guard !homeChoices.isEmpty else { return menu }
+      // the Home choices first, then the record's own menu as it was, both inline: a menu nested as is would draw
+      // as an untitled row that opens a second menu
+      return UIMenu(
+        title: menu.title,
+        children: [
+          UIMenu(options: .displayInline, children: homeChoices),
+          UIMenu(options: .displayInline, children: menu.children),
+        ]
+      )
     }
   }
 
@@ -1375,6 +1469,17 @@ extension HomeVC {
 }
 
 // MARK: - SectionHeaderView
+
+extension SectionHeaderView: UIContextMenuInteractionDelegate {
+  func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    configurationForMenuAtLocation location: CGPoint
+  )
+    -> UIContextMenuConfiguration? {
+    guard let menu = menuProvider?() else { return nil }
+    return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+  }
+}
 
 final class SectionHeaderView: UICollectionReusableView {
   static let reuseID = "SectionHeaderView"
@@ -1498,9 +1603,25 @@ final class SectionHeaderView: UICollectionReusableView {
     setupSubviews()
   }
 
+  /// Home's choices for the row, on a long press of its name (card #1822: Move up, Move down,
+  /// Hide this row); nil offers none.
+  var menuProvider: (() -> UIMenu?)? {
+    didSet { installMenuIfNeeded() }
+  }
+
+  private var menuInteraction: UIContextMenuInteraction?
+
+  private func installMenuIfNeeded() {
+    guard menuProvider != nil, menuInteraction == nil else { return }
+    let interaction = UIContextMenuInteraction(delegate: self)
+    addInteraction(interaction)
+    menuInteraction = interaction
+  }
+
   override func prepareForReuse() {
     super.prepareForReuse()
     tapHandler = nil
+    menuProvider = nil
     setRefreshHandler(nil)
     showsRefreshButton = false
     titleLabel.attributedText = nil

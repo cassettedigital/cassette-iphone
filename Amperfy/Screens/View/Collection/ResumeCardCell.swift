@@ -24,7 +24,15 @@ import UIKit
 
 // MARK: - ResumeCardCell
 
-final class ResumeCardCell: BasicCollectionCell {
+class ResumeCardCell: BasicCollectionCell {
+  /// Lately's first tile (card #1822, the phones' pick A): a square cover the size of the row's
+  /// other tiles with the play key on it, the name under it, the artist in the record's colour and
+  /// the progress line. The wide card (false) is drawn while the cloud's Home doesn't join rows.
+  class var isTile: Bool { false }
+  private var isTile: Bool { type(of: self).isTile }
+  /// The cover's side: the card's, or the row's tile width.
+  private var coverSide: CGFloat { isTile ? AlbumCarousel.mockItemWidth : Self.cover }
+
   /// The cover and its padding.
   static let cardHeight: CGFloat = 136
   /// The card's padding round the cover, and the gap to the words.
@@ -114,8 +122,18 @@ final class ResumeCardCell: BasicCollectionCell {
   /// The played share, 0 to 1; nil while the card doesn't know where the song is.
   private var progress: Double?
 
+  /// The tile's name: one line, in the type the row's album tiles draw theirs.
+  private let tileNameLabel: UILabel = {
+    let label = UILabel()
+    label.numberOfLines = 1
+    label.lineBreakMode = .byTruncatingTail
+    label.font = UIFont.cassette(.rowTitle)
+    label.textColor = UIColor.cassette(.textPrimary)
+    return label
+  }()
+
   private lazy var textStack: UIStackView = {
-    let stack = UIStackView(arrangedSubviews: [nameLabel, artistLabel, progressTrack])
+    let stack = UIStackView(arrangedSubviews: [isTile ? tileNameLabel : nameLabel, artistLabel, progressTrack])
     stack.translatesAutoresizingMaskIntoConstraints = false
     stack.axis = .vertical
     stack.alignment = .fill
@@ -127,7 +145,8 @@ final class ResumeCardCell: BasicCollectionCell {
 
   /// The card's play key (the kit's PlayKey, card job, alone on the card's wash): play, pause while the record plays.
   private lazy var playButton: CassettePlayKey = {
-    let button = CassettePlayKey(job: .card, on: .calm)
+    // the tile's key sits on its cover, as the row's album tiles carry theirs
+    let button = isTile ? CassettePlayKey(job: .row, on: .picture) : CassettePlayKey(job: .card, on: .calm)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.discTapped() }, for: .touchUpInside)
     return button
@@ -288,6 +307,10 @@ final class ResumeCardCell: BasicCollectionCell {
   }
 
   private func setupSubviews() {
+    if isTile {
+      setupTile()
+      return
+    }
     contentView.backgroundColor = .clear
     contentView.addSubview(cardView)
     cardView.addSubview(washView)
@@ -352,6 +375,66 @@ final class ResumeCardCell: BasicCollectionCell {
     applyTint(.neutral)
   }
 
+  /// The tile: the cover on top, square, with the key on it; the words under it, as an album
+  /// tile's; no card and no wash, the record's colour is in the artist line and the progress line.
+  private func setupTile() {
+    contentView.backgroundColor = .clear
+    contentView.addSubview(cardView)
+    cardView.backgroundColor = .clear
+    cardView.layer.cornerRadius = 0
+    cardView.clipsToBounds = false
+    washView.isHidden = true
+    cardView.addSubview(artworkView)
+    cardView.addSubview(textStack)
+    cardView.addSubview(playButton)
+    cardView.addSubview(checkingStack)
+    progressTrack.addSubview(progressFill)
+    // As AlbumCollectionCell.xib lays a Home row's album tile: the cover centred in the space over a 41pt words
+    // block (title 22, gap 4, artist 16), so the Resume tile's cover and words line up with the tiles beside it.
+    // The progress line hangs under the artist line, below the block.
+    textStack.setCustomSpacing(4, after: tileNameLabel)
+    textStack.setCustomSpacing(4, after: artistLabel)
+    let coverBox = UILayoutGuide()
+    cardView.addLayoutGuide(coverBox)
+    let inset = CassetteKitTokens.Component.PlayDisc.inset
+    NSLayoutConstraint.activate([
+      coverBox.topAnchor.constraint(equalTo: cardView.topAnchor),
+      coverBox.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -41),
+      coverBox.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
+      coverBox.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
+      tileNameLabel.heightAnchor.constraint(equalToConstant: 22),
+      artistLabel.heightAnchor.constraint(equalToConstant: 16),
+
+      cardView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      cardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+
+      artworkView.centerYAnchor.constraint(equalTo: coverBox.centerYAnchor),
+      artworkView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
+      artworkView.widthAnchor.constraint(equalToConstant: coverSide),
+      artworkView.heightAnchor.constraint(equalToConstant: coverSide),
+      artworkView.trailingAnchor.constraint(lessThanOrEqualTo: cardView.trailingAnchor),
+
+      checkingStack.centerXAnchor.constraint(equalTo: artworkView.centerXAnchor),
+      checkingStack.centerYAnchor.constraint(equalTo: artworkView.centerYAnchor),
+
+      textStack.topAnchor.constraint(equalTo: coverBox.bottomAnchor),
+      textStack.leadingAnchor.constraint(equalTo: artworkView.leadingAnchor),
+      textStack.trailingAnchor.constraint(equalTo: artworkView.trailingAnchor),
+
+      progressTrack.heightAnchor.constraint(equalToConstant: Self.progressHeight),
+
+      playButton.trailingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: -inset),
+      playButton.bottomAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: -inset),
+    ])
+    progressTrack.cassetteOnAppearanceChange {
+      $0.backgroundColor = UIColor.cassette(.textPrimary)
+        .withAlphaComponent(ResumeCardCell.progressTrack)
+    }
+    applyTint(.neutral)
+  }
+
   override func layoutSubviews() {
     super.layoutSubviews()
     // the card lays the progress line out in its own pass, after this one: size it first
@@ -401,6 +484,7 @@ final class ResumeCardCell: BasicCollectionCell {
     showMixArt(false)
     // HomeVC sets the card again on every apply: the label cuts again only when the name changes
     nameLabel.name = container.name
+    tileNameLabel.text = container.name
     artistLabel.isHidden = Self.artistName(of: container) == nil
     nameLabel.numberOfLines = ResumeCardName.lines(withArtist: !artistLabel.isHidden)
     let setting = appDelegate.storage.settings.accounts.getSetting(container.account?.info).read
@@ -439,6 +523,7 @@ final class ResumeCardCell: BasicCollectionCell {
   /// on every apply, so the picture changes only when the mix or its covers do.
   func display(mix: HomeManager.MadeForYouMix, coverPaths: [String]) {
     nameLabel.name = mix.title
+    tileNameLabel.text = mix.title
     shownArtist = nil
     artistLabel.isHidden = true
     nameLabel.numberOfLines = ResumeCardName.lines(withArtist: false)
@@ -448,8 +533,9 @@ final class ResumeCardCell: BasicCollectionCell {
     if containerID != displayedContainerID {
       let isNewMix = displayedContainerID?.hasPrefix("mix-\(mix.id)|") != true
       displayedContainerID = containerID
+      let side = coverSide
       let art = UIHostingConfiguration {
-        MadeForYouArt(mix: mix, coverPaths: coverPaths, side: Self.cover)
+        MadeForYouArt(mix: mix, coverPaths: coverPaths, side: side)
           .clipShape(RoundedRectangle(cornerRadius: Self.artworkCorner.asCGFloat))
       }
       .margins(.all, 0)
@@ -717,15 +803,28 @@ final class ResumeCardCell: BasicCollectionCell {
   private func applyTint(_ tint: CoverTint) {
     self.tint = tint
     if let shownArtist {
-      artistLabel.attributedText = NSAttributedString.cassette(
-        shownArtist,
-        .answerCompact,
-        color: tint.text
-      )
+      if isTile {
+        // the row's album tiles' second line, in the record's colour
+        artistLabel.attributedText = NSAttributedString(
+          string: shownArtist,
+          attributes: [.font: UIFont.cassette(.cardSubtitle), .foregroundColor: tint.text]
+        )
+      } else {
+        artistLabel.attributedText = NSAttributedString.cassette(
+          shownArtist,
+          .answerCompact,
+          color: tint.text
+        )
+      }
     }
     progressFill.backgroundColor = tint.text
     washView.setTint(tint)
   }
+}
+
+/// Lately's first tile (card #1822, pick A): ResumeCardCell's tile form.
+final class ResumeTileCell: ResumeCardCell {
+  override class var isTile: Bool { true }
 }
 
 // MARK: - WholeWordNameLabel

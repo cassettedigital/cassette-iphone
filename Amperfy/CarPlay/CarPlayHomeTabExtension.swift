@@ -51,8 +51,10 @@ extension CarPlaySceneDelegate {
   private var carPlayHomeRows: [HomeSection] {
     guard let cloudHome else { return [] }
     var sections = [HomeSection]()
-    for row in cloudHome.rows {
-      let section = row.section == .resume ? HomeSection.onRepeat : row.section
+    // card #1822: a row drawn inside another (made for you in Playlists, On repeat in Lately) is
+    // that row's second half, as on the phone
+    for row in cloudHome.rows where row.joins == nil || row.joins == .resume {
+      let section = row.section == .resume || row.joins == .resume ? HomeSection.onRepeat : row.section
       if !sections.contains(section) { sections.append(section) }
     }
     return sections
@@ -96,10 +98,21 @@ extension CarPlaySceneDelegate {
         )
       }
     }
+    if section == .yourPlaylists {
+      // Playlists (card #1822): yours, then the made-for-you mixes drawn inside the row
+      let mixes = cloudHome.joined(into: .yourPlaylists).flatMap(\.mixes)
+      return items(.yourPlaylists) + mixes.compactMap { mix -> HomeItem? in
+        guard let art = mix.leadAlbums.first else { return nil }
+        return HomeItem(section: .yourPlaylists, stableID: "mix-\(mix.id)", playableContainable: art, mixID: mix.id)
+      }
+    }
     guard section == .onRepeat else { return items(section) }
     let resume = carResume(items(.resume))
-    let shown = Set(resume.map(\.stableID))
-    return resume + items(.onRepeat).filter { !shown.contains($0.stableID) }
+    var shown = Set(resume.map(\.stableID))
+    // Lately: Resume's tile, then every row drawn inside it (On repeat), else On repeat as before
+    let joined = cloudHome.joined(into: .resume).map(\.section)
+    let tail = (joined.isEmpty ? [.onRepeat] : joined).flatMap { items($0) }
+    return resume + tail.filter { shown.insert($0.stableID).inserted }
   }
 
   /// Resume's tile names what the queue was started from while a song is on, by the phone's own
@@ -196,7 +209,9 @@ extension CarPlaySceneDelegate {
   /// A row's name as the car shows it: the cloud's two voices in one line, in title case
   /// ("From Your Mixes", "On Repeat Lately").
   private func carPlayTitle(_ section: HomeSection) -> String {
-    guard let row = cloudHome?.row(section) ?? (section == .onRepeat ? cloudHome?.row(.resume) : nil)
+    // Lately carries Resume's name when On repeat is drawn inside it (card #1822)
+    let lately = section == .onRepeat && (cloudHome?.row(.onRepeat).map { $0.joins == .resume } ?? true)
+    guard let row = lately ? cloudHome?.row(.resume) ?? cloudHome?.row(section) : cloudHome?.row(section)
     else { return section.title }
     return Self.titleCase([row.shout, row.answer].filter { !$0.isEmpty }.joined(separator: " "))
   }

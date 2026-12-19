@@ -95,6 +95,22 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
   // because HomeSection is stored by ordinal (`accountSettings.homeSections`) and only ever grows.
   // Ordinal 25.
   case saved
+  // cassette 2026-12-18 (card #1822, BUG card #1826): a records row the cloud sends under an id this
+  // build has no row of its own for (Deeper in your groove, Out of your groove, Haven't played in a
+  // while, Never played, and any later one) is drawn as a plain records shelf under the cloud's
+  // name, in the next free one of these places (HomeLineUp). Never in the stand-in or the editor.
+  // Ordinals 26 to 31.
+  case cloudRecords1
+  case cloudRecords2
+  case cloudRecords3
+  case cloudRecords4
+  case cloudRecords5
+  case cloudRecords6
+
+  /// The places for records rows this build has no row of its own for, in the order they fill.
+  public static let cloudRecordsSlots: [HomeSection] = [
+    .cloudRecords1, .cloudRecords2, .cloudRecords3, .cloudRecords4, .cloudRecords5, .cloudRecords6,
+  ]
 
   // cassette redesign (Surface 4): Resume leads the Home IA again - a
   // single full-width card sourced from the lastPlayedDate FRCs.
@@ -161,6 +177,8 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .allShelves: return "All Shelves"
     case .computer: return "Your Computer"
     case .saved: return "Saved"
+    case .cloudRecords1, .cloudRecords2, .cloudRecords3, .cloudRecords4, .cloudRecords5, .cloudRecords6:
+      return "Records"
     }
   }
 
@@ -196,6 +214,8 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .allShelves: return false
     case .computer: return false
     case .saved: return false
+    case .cloudRecords1, .cloudRecords2, .cloudRecords3, .cloudRecords4, .cloudRecords5, .cloudRecords6:
+      return false
     }
   }
 }

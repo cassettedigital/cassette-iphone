@@ -1187,6 +1187,24 @@ public final class CassetteSyncAPI: @unchecked Sendable {
     for folder in ["CassetteHome", "CassetteMoods", "cassette-pictures"] {
       try? FileManager.default.removeItem(at: base.appendingPathComponent(folder))
     }
+    // the privacy ladder's notes (card #1825)
+    CassettePrivacyCheck.forgetNotes()
+  }
+
+  /// Sign-out, the part on the main actor (BUG-619, card #1825): the copies already in hand go too
+  /// (`forgetAccount` takes them off disk), and every song's and playlist's last-played time, which
+  /// the cloud reconciler and the playlist bridge filled from the person's other devices. Kept music
+  /// stays; whoever signs in next starts with no one else's listening on it.
+  @MainActor
+  public static func forgetListening(storage: PersistentStorage) {
+    try? HomeStore.shared.forgetHeld()
+    try? MadeForYouStore.shared.forgetHeld()
+    try? LibraryMoods.shared.forgetProfile()
+    do {
+      try CassettePrivacyCheck.forgetPlayTimes(upTo: nil, playlists: true, context: storage.main.context)
+    } catch {
+      print("Cassette sign-out: play times could not be cleared - \(error.localizedDescription)")
+    }
   }
 
   /// Store the fetched account so the menu can render it without a network
@@ -1528,6 +1546,30 @@ public final class CassetteSyncAPI: @unchecked Sendable {
     let tz = timeZone.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "UTC"
     let data = try await get(path: "/api/sync/home?tz=\(tz)")
     return try JSONDecoder().decode(HomeAnswer.self, from: data)
+  }
+
+  /// What the person chose about their Home (GET /api/sync/home/prefs, card #1822), as the cloud
+  /// keeps it: the whole `prefs` object, kept raw so a save sends back every part this build
+  /// doesn't know untouched.
+  public func getHomePrefs() async throws -> [String: Any] {
+    let data = try await get(path: "/api/sync/home/prefs", timeout: 10)
+    guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let prefs = body["prefs"] as? [String: Any]
+    else { throw CassetteSyncError.invalidResponse }
+    return prefs
+  }
+
+  /// Keep Home's choices whole (PUT /api/sync/home/prefs). The cloud answers 503 until its table
+  /// is there; any failure throws and nothing is kept.
+  public func putHomePrefs(_ prefs: [String: Any]) async throws {
+    _ = try await send(method: "PUT", path: "/api/sync/home/prefs", json: ["prefs": prefs])
+  }
+
+  /// The privacy ladder (GET /api/account/privacy, card #1825): the rung and the newest change.
+  /// Not live before the ladder ships (404), which the caller reads as nothing to do.
+  public func getPrivacy() async throws -> CassettePrivacyAnswer {
+    let data = try await get(path: "/api/account/privacy", timeout: 10)
+    return try JSONDecoder().decode(CassettePrivacyAnswer.self, from: data)
   }
 
   /// The shared "lately" profile from every device's plays (GET /api/sync/taste-lately),
@@ -2615,6 +2657,7 @@ public enum CloudPlayReconciler {
     guard !plays.isEmpty else { return false }
 
     let ownership = DeviceOwnershipManager(context: storage.main.context)
+    let clearedBefore = CassettePrivacyCheck.clearedBefore
     var changed = false
     // Funnel counters: how many plays survive each resolution step.
     var fromOtherDevice = 0, ownedMatch = 0, hadSubsonicId = 0, songResolved = 0, advanced = 0
@@ -2634,6 +2677,9 @@ public enum CloudPlayReconciler {
       songResolved += 1
       // Advance-only: never move a Song's recency backwards, never bump count.
       if let current = song.lastTimePlayed, current >= play.playedAt { continue }
+      // never a play from before a Clear this phone acted on (card #1825): a page fetched just
+      // before the Clear must not put back what it took
+      if let cleared = clearedBefore, play.playedAt <= cleared { continue }
       song.lastTimePlayed = play.playedAt
       advanced += 1
       changed = true

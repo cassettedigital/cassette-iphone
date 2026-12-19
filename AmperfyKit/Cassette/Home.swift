@@ -104,10 +104,14 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
     public let shout: String
     public let answer: String
     public let content: Content
+    /// The id of the row this one is drawn with, as its second half, under that row's name (card
+    /// #1822: one Lately row, Resume then On repeat; one Playlists row, yours then made for you).
+    /// Optional, so a build that doesn't read it draws two rows as before.
+    public let joins: String?
 
     private enum Keys: String, CodingKey {
       case id, kind, shout, answer, record, song, playlist, records, mixes, playlists, stations,
-           shelf, artists, count
+           shelf, artists, count, joins
     }
 
     /// Lenient: a part of a row that does not read leaves that part empty instead of losing
@@ -117,6 +121,7 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
       id = (try? c.decode(String.self, forKey: .id)) ?? ""
       shout = (try? c.decode(String.self, forKey: .shout)) ?? ""
       answer = (try? c.decode(String.self, forKey: .answer)) ?? ""
+      joins = (try? c.decodeIfPresent(String.self, forKey: .joins)).flatMap { $0?.isEmpty == false ? $0 : nil }
       let kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
       switch kind {
       case "resume":
@@ -153,6 +158,7 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
       try c.encode(id, forKey: .id)
       try c.encode(shout, forKey: .shout)
       try c.encode(answer, forKey: .answer)
+      try c.encodeIfPresent(joins, forKey: .joins)
       switch content {
       case let .resume(record, song, playlist):
         try c.encode("resume", forKey: .kind)
@@ -226,6 +232,191 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
   }
 }
 
+// MARK: - HomeLineUp
+
+/// Where each of the cloud's rows is drawn on this phone (and in the car): its Home section, and
+/// whether it is drawn inside another row as that row's second half (`joins`). Pure, so the
+/// mapping is tested on its own (HomeLineUpTest).
+public enum HomeLineUp {
+  public struct Placed: Equatable, Sendable {
+    /// The cloud's row id ("on-repeat").
+    public let id: String
+    public let section: HomeSection
+    /// The section of the row this one is drawn inside, after that row's own; nil on its own.
+    public let joins: HomeSection?
+  }
+
+  /// The records rows this build has a row of its own for. Any other records row takes the next
+  /// free `HomeSection.cloudRecordsSlots` place, under the cloud's name (BUG card #1826).
+  public static let ownRecordsRows: [String: HomeSection] = [
+    "on-repeat": .onRepeat,
+    "around-now": .aroundNow,
+    "from-your-mixes": .fromYourMixes,
+    "recently-added": .recentlyAdded,
+  ]
+
+  /// Every row this build draws, in the cloud's order. A kind it doesn't know, a second row for a
+  /// section already taken, and a records row past the last free place are left out. A row that
+  /// `joins` another is drawn inside it when the pair is one this build draws as one (records
+  /// inside Resume: Lately; made for you inside your playlists: Playlists) and the row it joins is
+  /// in the answer; otherwise it is drawn on its own, as older builds draw it.
+  public static func place(_ rows: [HomeAnswer.Row]) -> [Placed] {
+    var placed = [Placed]()
+    var taken = Set<HomeSection>()
+    var freeSlots = HomeSection.cloudRecordsSlots[...]
+    var sectionByID = [String: HomeSection]()
+    for row in rows {
+      var section: HomeSection?
+      switch row.content {
+      case .resume: section = .resume
+      case .mixes: section = .moodDoors
+      case .playlists: section = .yourPlaylists
+      case .stations: section = .radios
+      case .reach: section = .reach
+      case .artists: section = .recentlyPlayedArtists
+      case .allShelves: section = .allShelves
+      case .records:
+        if let own = ownRecordsRows[row.id] {
+          section = own
+        } else if let slot = freeSlots.first {
+          freeSlots = freeSlots.dropFirst()
+          section = slot
+        }
+      case .unknown: section = nil
+      }
+      guard let section, taken.insert(section).inserted else { continue }
+      sectionByID[row.id] = section
+      placed.append(Placed(id: row.id, section: section, joins: nil))
+    }
+    // the joins, once every row has its place (a row may name one further down)
+    return placed.map { item in
+      guard let row = rows.first(where: { $0.id == item.id }), let target = row.joins,
+            target != row.id, let into = sectionByID[target], drawsJoined(row.content, into: into)
+      else { return item }
+      return Placed(id: item.id, section: item.section, joins: into)
+    }
+  }
+
+  /// The two pairs this build draws as one row.
+  static func drawsJoined(_ content: HomeAnswer.Content, into: HomeSection) -> Bool {
+    switch (content, into) {
+    case (.records, .resume), (.mixes, .yourPlaylists): return true
+    default: return false
+    }
+  }
+
+  /// Whether the answer is the line-up of card #1822 (it joins rows): Resume is then drawn as
+  /// Lately's first tile instead of the wide card.
+  public static func joinsRows(_ answer: HomeAnswer) -> Bool {
+    answer.rows.contains { $0.joins != nil }
+  }
+}
+
+// MARK: - Home's choices (card #1822)
+
+/// Editing what the person chose about their Home, the phone's way (long-press a row's name, or
+/// an album). The choices are kept in the cloud (GET/PUT /api/sync/home/prefs) and the composer
+/// holds the locks (lib/home/prefs.ts); the phone sends the whole set back with its one change,
+/// and every part it doesn't know untouched. Pure, so the rules are tested on their own.
+public enum HomePrefsEdit {
+  /// Lately's rows: first on every Home, never moved or hidden.
+  public static let latelyRows: Set<String> = ["resume", "on-repeat"]
+  /// Rows no choice can hide.
+  public static let unhideable: Set<String> = ["resume", "on-repeat", "playlists"]
+  /// Below every music row, wherever it is put.
+  public static let radio = "radio"
+  /// The rows "Less like this" reaches (compose.ts `finding`).
+  public static let findingRows: Set<String> = [
+    "deeper-near", "deeper-far", "a-while", "from-your-mixes", "never-played",
+  ]
+
+  /// The rows the person can order, in the answer's order: everything but Lately's, Radio and a
+  /// row drawn inside another (it goes where that row goes).
+  public static func orderable(_ rows: [(id: String, joins: String?)]) -> [String] {
+    rows.filter { !latelyRows.contains($0.id) && $0.id != radio && $0.joins == nil }.map(\.id)
+  }
+
+  /// The order with `id` one drawn row up (`step` -1) or down (+1), past any row the phone isn't
+  /// drawing, or nil when it can't go that way. `drawn` holds the rows the phone shows.
+  public static func moved(
+    _ id: String,
+    by step: Int,
+    rows: [(id: String, joins: String?)],
+    drawn: Set<String>
+  )
+    -> [String]? {
+    var order = orderable(rows)
+    guard step == 1 || step == -1, let from = order.firstIndex(of: id) else { return nil }
+    var to = from + step
+    while order.indices.contains(to), !drawn.contains(order[to]) { to += step }
+    guard order.indices.contains(to) else { return nil }
+    order.remove(at: from)
+    order.insert(id, at: to)
+    return order
+  }
+
+  public static func canHide(_ id: String) -> Bool {
+    !unhideable.contains(id)
+  }
+
+  /// `prefs` with its order replaced.
+  public static func ordering(_ order: [String], in prefs: [String: Any]) -> [String: Any] {
+    var out = prefs
+    out["order"] = order
+    return out
+  }
+
+  /// `prefs` with the row left off Home.
+  public static func hiding(_ id: String, in prefs: [String: Any]) -> [String: Any] {
+    adding(id, to: "hidden", in: prefs)
+  }
+
+  /// `prefs` with a record left out of Lately's records (Resume still shows it).
+  public static func notInLately(_ key: String, in prefs: [String: Any]) -> [String: Any] {
+    adding(key, to: "notInLately", in: prefs)
+  }
+
+  /// `prefs` with a record the finding rows leave out from now on.
+  public static func lessLike(record key: String, at: Date, in prefs: [String: Any]) -> [String: Any] {
+    var out = prefs
+    var less = (prefs["less"] as? [[String: Any]]) ?? []
+    less.removeAll { ($0["kind"] as? String) == "record" && ($0["key"] as? String) == key }
+    let stamp = ISO8601DateFormatter()
+    stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    less.append(["kind": "record", "key": key, "at": stamp.string(from: at)])
+    out["less"] = less
+    return out
+  }
+
+  private static func adding(_ value: String, to list: String, in prefs: [String: Any]) -> [String: Any] {
+    var out = prefs
+    var values = (prefs[list] as? [String]) ?? []
+    if !values.contains(value) { values.append(value) }
+    out[list] = values
+    return out
+  }
+}
+
+/// Saves one of Home's choices: reads the whole set from the cloud, changes the one part, sends it
+/// back, then asks for Home again so the change shows. Any failure (the route not there yet, its
+/// table not applied: 503, offline) changes nothing, here or in the cloud, and says nothing.
+@MainActor
+public enum HomePrefsSave {
+  @discardableResult
+  public static func save(_ change: @escaping @Sendable ([String: Any]) -> [String: Any]) async -> Bool {
+    guard CassetteSyncAPI.bearerToken != nil else { return false }
+    do {
+      let held = try await CassetteSyncAPI.shared.getHomePrefs()
+      try await CassetteSyncAPI.shared.putHomePrefs(change(held))
+    } catch {
+      print("Cassette home prefs: not saved - \(error.localizedDescription)")
+      return false
+    }
+    await HomeStore.shared.refresh(force: true)
+    return true
+  }
+}
+
 extension Notification.Name {
   /// Posted on the main actor when the Home answer held on the phone changes.
   public static let cassetteHomeChanged = Notification.Name("cassette.homeChanged")
@@ -270,9 +461,23 @@ public final class HomeStore {
 
   /// Ask now (the app came to the front, or plays just reached the cloud), unless an ask went
   /// out in the last minute.
-  public func refresh(now: Date = Date()) async {
+  public func refresh(now: Date = Date(), force: Bool = false) async {
     startTimer()
+    if force { triedAt = .distantPast }
     await fetch(now: now)
+  }
+
+  /// The privacy ladder (card #1825) and sign-out: the answer held goes, on disk and in hand, so
+  /// the phone's own Home stands in until the cloud's next answer. Throws when the file is there
+  /// and could not go.
+  public func forgetHeld() throws {
+    answer = nil
+    revision += 1
+    fetchedAt = .distantPast
+    triedAt = .distantPast
+    if FileManager.default.fileExists(atPath: Self.fileURL.path) {
+      try FileManager.default.removeItem(at: Self.fileURL)
+    }
   }
 
   /// The half-hour ask while the app is open. A timer on the main run loop only fires while

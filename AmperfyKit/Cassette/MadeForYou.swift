@@ -90,7 +90,8 @@ public final class MadeForYouStore {
 
   /// Fetch when the set held is not this moment's, or half an hour after the last fetch; at
   /// most once a minute. A failure keeps what is held.
-  public func refreshIfDue(now: Date = Date()) async {
+  public func refreshIfDue(now: Date = Date(), force: Bool = false) async {
+    if force { triedAt = .distantPast; fetchedAt = .distantPast }
     let stale = feed(for: now) == nil
     guard !fetching, now.timeIntervalSince(triedAt) > 60,
           stale || now.timeIntervalSince(fetchedAt) > 30 * 60
@@ -116,6 +117,18 @@ public final class MadeForYouStore {
       print("Cassette made for you: \(fresh.mixes.count) playlists for \(fresh.day) \(fresh.slot)")
     } catch {
       print("Cassette made for you: fetch failed - \(error.localizedDescription)")
+    }
+  }
+
+  /// The privacy ladder (card #1825) and sign-out: the set held goes, on disk and in hand. Throws
+  /// when the file is there and could not go.
+  public func forgetHeld() throws {
+    feed = nil
+    revision += 1
+    fetchedAt = .distantPast
+    triedAt = .distantPast
+    if FileManager.default.fileExists(atPath: Self.fileURL.path) {
+      try FileManager.default.removeItem(at: Self.fileURL)
     }
   }
 

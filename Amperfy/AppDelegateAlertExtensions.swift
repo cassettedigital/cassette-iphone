@@ -93,6 +93,9 @@ extension AppDelegate {
     }
     storage.settings.cassetteBearerToken = nil
     CassetteSyncAPI.forgetAccount()
+    // what the phone holds of the person's listening: the copies in hand and the play times the
+    // cloud filled in (card #1825), which kept music used to carry over to the next sign-in
+    CassetteSyncAPI.forgetListening(storage: storage)
     RadioSaved.shared.forget()
     CassetteSaves.shared.forget()
     let site = WKWebsiteDataStore.default()

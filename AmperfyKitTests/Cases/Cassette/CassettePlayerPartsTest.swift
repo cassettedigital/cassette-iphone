@@ -369,7 +369,8 @@ final class CassettePlayerPartsTest: XCTestCase {
       // calm: the triangle alone
       "Amperfy/Screens/Player/PlayerControlView.swift": ["player calm"],
       "Amperfy/Screens/Player/MiniPlayerView.swift": ["card calm"],
-      "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["card calm"],
+      // Lately's Resume: the card's key, and the tile's on its cover (the founder's phones A, card #1822)
+      "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["row picture", "card calm"],
       "Amperfy/Screens/ViewController/HomeReach.swift": ["card calm"],
       "Amperfy/Screens/ViewController/SearchVC.swift": ["card calm"],
       "Amperfy/Screens/ViewController/SavedVC.swift": ["row calm"],
@@ -428,6 +429,7 @@ final class CassettePlayerPartsTest: XCTestCase {
       "Amperfy/SwiftUI/Mixtape/MoodDoorRow.swift": "key's glass",
       "Amperfy/SwiftUI/Settings/MacDeviceView.swift": "key's glass",
       "Amperfy/Screens/ViewController/RadiosVC.swift": "key's glass",
+      "Amperfy/Screens/View/Collection/ResumeCardCell.swift": "key's glass",
       // the mini player: its pill is glass it makes, around a calm key
       "Amperfy/Screens/Player/MiniPlayerView.swift": "paper glass",
       // a record's and an artist's bar Play, beside the ⋯

@@ -38,8 +38,14 @@ final class CloudHome: NSObject {
     let section: HomeSection
     let shout: String
     let answer: String
+    /// The section of the row this one is drawn inside, as its second half (card #1822: On repeat
+    /// in Lately, made for you in Playlists); nil when it is drawn on its own (HomeLineUp).
+    var joins: HomeSection?
     /// Records, playlists, stations or artists on the phone, in the cloud's order.
     var items: [PlayableContainable] = []
+    /// Each record's album key (`HomeRecord.key`) by the album found for it, for the choices made
+    /// on an album (Not in Lately, Less like this).
+    var recordKeys: [String: String] = [:]
     /// The made-for-you row's playlists, Lately first.
     var mixes: [HomeManager.MadeForYouMix] = []
     /// Resume: the song of the record played last, when it is on the phone.
@@ -90,6 +96,22 @@ final class CloudHome: NSObject {
 
   /// The rows the phone can fill, in order.
   var drawnRows: [Row] { rows.filter(\.isFilled) }
+
+  /// Whether the answer is card #1822's line-up (it joins rows): Resume is then Lately's first
+  /// tile, not the wide card.
+  private(set) var joinsRows = false
+
+  /// The rows drawn inside `section`, in order (On repeat inside Resume, made for you inside your
+  /// playlists).
+  func joined(into section: HomeSection) -> [Row] {
+    rows.filter { $0.joins == section }
+  }
+
+  /// The row whose name a drawn row carries: its own, or for a row drawn inside another, that one's.
+  func namingRow(_ section: HomeSection) -> Row? {
+    guard let row = row(section) else { return nil }
+    return row.joins.flatMap { self.row($0) } ?? row
+  }
 
   /// Whether the cloud's Home is drawn: an answer is held and the phone holds something of
   /// it. Otherwise the phone's own Home stands in (a first launch offline, or music still on
@@ -174,9 +196,11 @@ final class CloudHome: NSObject {
   func refresh() {
     let store = HomeStore.shared
     guard let answer = store.answer else {
+      joinsRows = false
       publish([], [])
       return
     }
+    joinsRows = HomeLineUp.joinsRows(answer)
     let isOnPhone = HomeManager.makeOnPhoneCheck(storage: storage)
     let radios = RadioDial.radios(for: account, storage: storage)
     heldSignature =
@@ -210,7 +234,7 @@ final class CloudHome: NSObject {
 
   private static func signature(_ rows: [Row], _ shelves: [Shelf]) -> [String] {
     rows.map { row in
-      ([row.id, row.shout, row.answer, row.song?.id ?? "", String(row.shelfCount)]
+      ([row.id, row.shout, row.answer, row.song?.id ?? "", String(row.shelfCount), "\(row.joins?.rawValue ?? -1)"]
         + row.items.map(HomeManager.stableID(for:))
         + row.mixes.map { ([$0.id, $0.title, $0.coverVariant ?? ""] + $0.songs.map(\.id)).joined(separator: ",") }
         + (row.shelf.map { [$0.id] + $0.albums.map(\.id) } ?? []))
@@ -326,12 +350,29 @@ final class CloudHome: NSObject {
       }.filter { seen.insert($0.id).inserted }
     }
 
+    func keys(_ records: [HomeAnswer.Record]) -> [String: String] {
+      var out = [String: String]()
+      for record in records {
+        if let album = album(record), out[album.id] == nil { out[album.id] = record.key }
+      }
+      return out
+    }
+
     var rows = [Row]()
-    for cloudRow in answer.rows {
-      guard let section = Self.section(of: cloudRow) else { continue }
-      var row = Row(id: cloudRow.id, section: section, shout: cloudRow.shout, answer: cloudRow.answer)
+    let rowByID = Dictionary(answer.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    for placed in HomeLineUp.place(answer.rows) {
+      guard let cloudRow = rowByID[placed.id] else { continue }
+      var row = Row(
+        id: cloudRow.id,
+        section: placed.section,
+        shout: cloudRow.shout,
+        answer: cloudRow.answer,
+        joins: placed.joins
+      )
       switch cloudRow.content {
-      case let .records(records): row.items = albums(records)
+      case let .records(records):
+        row.items = albums(records)
+        row.recordKeys = keys(records)
       case let .mixes(mixes): row.mixes = mixes.compactMap(mix)
       case let .stations(slugs): row.items = stations(slugs, radios: radios)
       case let .reach(cloudShelf): row.shelf = shelf(cloudShelf)
@@ -348,28 +389,6 @@ final class CloudHome: NSObject {
       rows[index].shelfCount = shelves.count
     }
     return (rows, shelves)
-  }
-
-  /// The Home section a cloud row is drawn in. A row this build does not know is not drawn.
-  private static func section(of row: HomeAnswer.Row) -> HomeSection? {
-    switch row.content {
-    case .resume: return .resume
-    case .mixes: return .moodDoors
-    case .playlists: return .yourPlaylists
-    case .stations: return .radios
-    case .reach: return .reach
-    case .artists: return .recentlyPlayedArtists
-    case .allShelves: return .allShelves
-    case .records:
-      switch row.id {
-      case "on-repeat": return .onRepeat
-      case "around-now": return .aroundNow
-      case "from-your-mixes": return .fromYourMixes
-      case "recently-added": return .recentlyAdded
-      default: return nil
-      }
-    case .unknown: return nil
-    }
   }
 
   /// A reaching shelf is drawn on Home with its Deep dive record, or with two records (or

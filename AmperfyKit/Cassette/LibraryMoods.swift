@@ -168,6 +168,15 @@ public final class LibraryMoods {
     }
   }
 
+  /// The privacy ladder (card #1825) and sign-out: the lately profile (built from plays) goes, on
+  /// disk and in hand. The songs' mood tags stay: they come from the library, not from listening.
+  public func forgetProfile() throws {
+    sharedProfile = [:]
+    if FileManager.default.fileExists(atPath: Self.profileURL.path) {
+      try FileManager.default.removeItem(at: Self.profileURL)
+    }
+  }
+
   private static var profileURL: URL {
     fileURL.deletingLastPathComponent().appendingPathComponent("lately-profile.json")
   }

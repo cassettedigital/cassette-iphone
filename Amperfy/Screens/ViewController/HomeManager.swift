@@ -219,6 +219,12 @@ class HomeManager: NSObject {
   private(set) var reachShelf: CloudHome.Shelf?
   /// How many of today's shelves All shelves holds; 0 hides its link.
   private(set) var allShelvesCount = 0
+  /// Card #1822's line-up (the phones' pick A): Resume is Lately's first square tile, the records
+  /// it joins after it in the same sideways row, under Lately's name. False draws the wide card.
+  private(set) var latelyIsTiles = false
+  /// The cloud's row id for each section drawn, for the choices on a row's name (Move up, Move
+  /// down, Hide this row).
+  private(set) var cloudRowIDs: [HomeSection: String] = [:]
   /// Resume: the song to start the record at when the player is not already in it (the
   /// newest play of it, on any device).
   private(set) var resumeStartSong: Song?
@@ -345,6 +351,9 @@ class HomeManager: NSObject {
 
   /// The Lately mix's leading moods ("Wistful · Contemplative") for its page, kept with it.
   private var latelyDescription: String?
+  /// The cloud's name for the made-for-you mix that was "Lately" ("Right now" since card #1822);
+  /// nil while the phone's own playlists stand in.
+  private var latelyMixTitle: String?
 
   /// phone-taste (founder, 2026-10-21): a playlist Home makes for you. Lately is one; the
   /// rest (this part of the day, Been a While and the mood mixes) are ListeningShelves'
@@ -389,7 +398,7 @@ class HomeManager: NSObject {
     if let latelyMix, !latelyMix.songs.isEmpty {
       all.append(MadeForYouMix(
         kind: .lately,
-        title: "Lately",
+        title: latelyMixTitle ?? "Lately",
         subtitle: latelyDescription,
         songs: latelyMix.songs,
         leadAlbums: latelyMix.leadAlbums
@@ -811,18 +820,43 @@ class HomeManager: NSObject {
   /// already kept each record to one row, so nothing here trims one row against another.
   /// Returns false when there is nothing of it to draw: the phone's own rows stand in.
   private func applyCloudHome() -> Bool {
-    guard cloudHome.isDrawn else { return false }
+    guard cloudHome.isDrawn else {
+      latelyIsTiles = false
+      cloudRowIDs = [:]
+      return false
+    }
     let isOnPhone = makeOnPhoneCheck()
     var sections = [HomeSection]()
     var headings = [HomeSection: (shout: String, answer: String)]()
+    var rowIDs = [HomeSection: String]()
     data = [:]
     reachShelf = nil
     allShelvesCount = 0
     resumeStartSong = nil
+    latelyIsTiles = cloudHome.joinsRows
     var mixes = [MadeForYouMix]()
-    for row in cloudHome.drawnRows where !sections.contains(row.section) {
+    // card #1822: a row drawn inside another (On repeat in Lately, made for you in Playlists) is
+    // that row's second half, under its name; the row it joins shows when either half has anything
+    var latelyTail = [HomeItem]()
+    var playlistMixes = [MadeForYouMix]()
+    for row in cloudHome.rows where row.joins == nil && !sections.contains(row.section) {
+      let tail = cloudHome.joined(into: row.section).filter(\.isFilled)
+      guard row.isFilled || !tail.isEmpty else { continue }
       sections.append(row.section)
       headings[row.section] = (row.shout, row.answer)
+      rowIDs[row.section] = row.id
+      for joined in tail {
+        switch row.section {
+        case .resume:
+          latelyTail += joined.items.map {
+            HomeItem(section: joined.section, stableID: Self.stableID(for: $0), playableContainable: $0)
+          }
+        case .yourPlaylists:
+          playlistMixes += joined.mixes
+        default:
+          break
+        }
+      }
       switch row.section {
       case .moodDoors:
         mixes = row.mixes
@@ -841,12 +875,39 @@ class HomeManager: NSObject {
         resumeStartSong = row.song
       }
     }
+    // made for you inside Playlists: the mixes after your playlists, as tiles in the same row
+    if !playlistMixes.isEmpty {
+      mixes = playlistMixes
+      data[.yourPlaylists, default: []] += playlistMixes.compactMap(Self.playlistsRowItem)
+    }
     // the mixes first: Resume names the mix a queue was started from (BUG-1382)
     applyCloudMixes(mixes)
     preferPlayerForResume(sections: &sections, isOnPhone: isOnPhone)
+    // Lately: Resume's card, then the records it joins, Resume's record never twice
+    if !latelyTail.isEmpty {
+      let card = data[.resume] ?? []
+      let shown = Set(card.map(\.stableID))
+      var seen = Set<String>()
+      data[.resume] = card + latelyTail.filter { !shown.contains($0.stableID) && seen.insert($0.stableID).inserted }
+    }
     orderedVisibleSections = sections
     cloudHeadings = headings
+    cloudRowIDs = rowIDs
     return true
+  }
+
+  /// A made-for-you mix as a tile in the Playlists row (card #1822), drawn as the made-for-you row
+  /// draws it; `playableContainable` is its first record, for the car's art.
+  private static func playlistsRowItem(_ mix: MadeForYouMix) -> HomeItem? {
+    guard let art = mix.leadAlbums.first ?? mix.songs.lazy.compactMap({ $0.asSong?.album }).first else { return nil }
+    return HomeItem(section: .yourPlaylists, stableID: "mix-\(mix.id)", playableContainable: art, mixID: mix.id)
+  }
+
+  /// The record key the cloud sent for an album in a row, for Not in Lately and Less like this.
+  func recordKey(of album: Album, in section: HomeSection) -> String? {
+    if let key = cloudHome.row(section)?.recordKeys[album.id] { return key }
+    // Lately's records come from the rows it joins
+    return cloudHome.joined(into: section).lazy.compactMap { $0.recordKeys[album.id] }.first
   }
 
   /// The player wins (I-S10): Resume never names one record while the mini player holds
@@ -1051,6 +1112,7 @@ class HomeManager: NSObject {
     otherMixesKey = nil
     let lately = mixes.first { $0.kind == .lately }
     latelyDescription = lately?.subtitle
+    latelyMixTitle = lately?.title
     if let lately {
       publishLatelyMix(lately.songs)
     } else if latelyMix != nil {
