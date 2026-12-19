@@ -366,8 +366,9 @@ final class CassettePlayerPartsTest: XCTestCase {
       "Amperfy/SwiftUI/Settings/MacDeviceView.swift": ["row picture"],
       // RadioStationCell (the dial's and Search's rows), RadioOnAirCard (On now), RadioShelfCell (stations, logos)
       "Amperfy/Screens/ViewController/RadiosVC.swift": ["row calm", "card calm", "row picture"],
+      // Now Playing's transport: the lead key, a disc in the record's colour (card 1804)
+      "Amperfy/Screens/Player/PlayerControlView.swift": ["player lead"],
       // calm: the triangle alone
-      "Amperfy/Screens/Player/PlayerControlView.swift": ["player calm"],
       "Amperfy/Screens/Player/MiniPlayerView.swift": ["card calm"],
       // Lately's Resume: the card's key, and the tile's on its cover (the founder's phones A, card #1822)
       "Amperfy/Screens/View/Collection/ResumeCardCell.swift": ["row picture", "card calm"],
