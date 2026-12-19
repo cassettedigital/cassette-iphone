@@ -125,6 +125,16 @@ public enum PrivacyWipe {
     }
   }
 
+  /// While the level is Totals only, every check-in trims the play times older than 60 days, as the
+  /// cloud trims its own each night: acted on once at the change, the phone grew an old history
+  /// again. Nil when there is nothing to trim: no answer, not ready, another level, or a change still
+  /// running (it may be leaving Totals; the next check-in sees where it landed).
+  public static func standingTrim(answer: CassettePrivacyAnswer?, now: Date = Date()) -> Date? {
+    guard let answer, answer.ready, answer.level == "totals" else { return nil }
+    if let last = answer.last, !last.isDone { return nil }
+    return now.addingTimeInterval(-totalsKeeps)
+  }
+
   static func parseDate(_ s: String) -> Date? {
     let withFrac = ISO8601DateFormatter()
     withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -168,6 +178,14 @@ public enum CassettePrivacyCheck {
     defer { running = false }
     let answer = try? await CassetteSyncAPI.shared.getPrivacy()
     let action = PrivacyWipe.decide(answer: answer, actedOn: actedOn)
+    if case .totals = action {} else if let cutoff = PrivacyWipe.standingTrim(answer: answer) {
+      // Totals only, between changes: the play times that have aged past 60 days since the last check-in
+      do {
+        try forgetPlayTimes(before: cutoff, context: storage.main.context)
+      } catch {
+        print("Cassette privacy: trim failed, tried again on the next check-in - \(error.localizedDescription)")
+      }
+    }
     guard action != .nothing else { return }
     do {
       try apply(action, storage: storage)

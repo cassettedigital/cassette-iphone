@@ -106,6 +106,10 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
   case cloudRecords4
   case cloudRecords5
   case cloudRecords6
+  // cassette 2026-12-18 (card #1822): New from artists you follow, the cloud's `new` row: catalog
+  // records the person doesn't have, each opening its page, nothing playing (as the Mac's window
+  // draws it). Never in the stand-in or the editor. Ordinal 32.
+  case newFromArtists
 
   /// The places for records rows this build has no row of its own for, in the order they fill.
   public static let cloudRecordsSlots: [HomeSection] = [
@@ -179,6 +183,7 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .saved: return "Saved"
     case .cloudRecords1, .cloudRecords2, .cloudRecords3, .cloudRecords4, .cloudRecords5, .cloudRecords6:
       return "Records"
+    case .newFromArtists: return "New From Artists"
     }
   }
 
@@ -216,6 +221,7 @@ public enum HomeSection: Int, Sendable, CaseIterable, Codable {
     case .saved: return false
     case .cloudRecords1, .cloudRecords2, .cloudRecords3, .cloudRecords4, .cloudRecords5, .cloudRecords6:
       return false
+    case .newFromArtists: return false
     }
   }
 }

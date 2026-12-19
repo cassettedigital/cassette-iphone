@@ -39,7 +39,7 @@ class HomeLineUpTest: XCTestCase {
     let placed = HomeLineUp.place(try decode(lineUp).rows)
     XCTAssertEqual(placed.map(\.id), [
       "resume", "on-repeat", "recently-added", "playlists", "made-for-you", "deeper-near", "deeper-far",
-      "a-while", "from-your-mixes", "never-played", "artists", "all-shelves", "radio",
+      "a-while", "from-your-mixes", "never-played", "new", "artists", "all-shelves", "radio",
     ])
     let section = Dictionary(uniqueKeysWithValues: placed.map { ($0.id, $0.section) })
     XCTAssertEqual(section["resume"], .resume)
@@ -62,8 +62,46 @@ class HomeLineUpTest: XCTestCase {
   }
 
   func testAKindThisBuildDoesntKnowIsLeftOut() throws {
-    let placed = HomeLineUp.place(try decode(lineUp).rows)
+    let json = lineUp.replacingOccurrences(of: #""kind":"new""#, with: #""kind":"something-newer""#)
+    let placed = HomeLineUp.place(try decode(json).rows)
     XCTAssertFalse(placed.contains { $0.id == "new" })
+  }
+
+  // MARK: - New from artists you follow
+
+  let newRow = #"""
+  {"version":1,"madeAt":"2026-12-18T22:00:00Z","day":"2026-12-18","slot":"weekday-evening","madeOn":"2026-12-18","shelves":[],
+   "rows":[{"id":"new","kind":"new","shout":"New from","answer":"artists you follow","records":[
+    {"id":41,"slug":"a-new-one","title":"A New One","artist":"Some Band","artistSlug":"some-band",
+     "cover":"https://media.cassette.digital/covers/41.jpg",
+     "coverRef":{"src":"https://media.cassette.digital/i/{rung}/c/41","kind":"cover","w":1200,"h":1200},
+     "released":"2026-12-12"},
+    {"id":42,"title":"No slug, so it can't be opened"},
+    {"id":43,"slug":"no-cover","title":"No Cover","artist":"Other Band","artistSlug":null,"cover":null,"coverRef":null,
+     "released":"2026-12-01"}
+   ]}]}
+  """#
+
+  func testTheNewRowIsDrawnInItsOwnPlace() throws {
+    // the Mac's window draws it (Shelves.tsx `case "new"`); the phone did not, so the line-up differed
+    let placed = HomeLineUp.place(try decode(newRow).rows)
+    XCTAssertEqual(placed, [.init(id: "new", section: .newFromArtists, joins: nil)])
+  }
+
+  func testANewRecordReadsFromItsOwnFieldsAndOneThatDoesntIsLeftOut() throws {
+    guard case let .newRecords(records) = try decode(newRow).rows.first?.content else {
+      return XCTFail("the new row did not read")
+    }
+    XCTAssertEqual(records.map(\.id), [41, 43])
+    XCTAssertEqual(records[0].slug, "a-new-one")
+    XCTAssertEqual(records[0].artist, "Some Band")
+    XCTAssertEqual(records[0].coverRef?.url(rung: 240), "https://media.cassette.digital/i/240/c/41")
+    XCTAssertNil(records[1].coverRef)
+  }
+
+  func testTheNewRowSurvivesTheKeptCopy() throws {
+    let answer = try decode(newRow)
+    XCTAssertEqual(try JSONDecoder().decode(HomeAnswer.self, from: JSONEncoder().encode(answer)), answer)
   }
 
   func testLatelyAndPlaylistsAreEachDrawnAsOneRow() throws {
@@ -136,6 +174,8 @@ class HomeLineUpTest: XCTestCase {
     XCTAssertEqual(HomeSection.saved.rawValue, 25)
     XCTAssertEqual(HomeSection.cloudRecords1.rawValue, 26)
     XCTAssertEqual(HomeSection.cloudRecords6.rawValue, 31)
+    XCTAssertEqual(HomeSection.newFromArtists.rawValue, 32)
+    XCTAssertFalse(HomeSection.defaultValue.contains(.newFromArtists))
     XCTAssertFalse(HomeSection.defaultValue.contains { HomeSection.cloudRecordsSlots.contains($0) })
   }
 

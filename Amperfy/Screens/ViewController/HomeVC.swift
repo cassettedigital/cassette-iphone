@@ -717,6 +717,7 @@ final class HomeVC: UICollectionViewController {
       forCellWithReuseIdentifier: DeepDiveCardCell.typeName
     )
     collectionView.register(ReachMixCell.self, forCellWithReuseIdentifier: ReachMixCell.typeName)
+    collectionView.register(NewRecordCell.self, forCellWithReuseIdentifier: NewRecordCell.typeName)
   }
 
   // MARK: - Data Source
@@ -730,6 +731,15 @@ final class HomeVC: UICollectionViewController {
       // phone-taste: every cover plays in one tap (approved phone mock 2026-10-20). The
       // Resume card's disc resumes; each album, playlist and artist tile below carries the
       // 34pt play disc, and its body still opens the page. Radio tiles tune in on a tap.
+      // New from artists you follow (card #1822): a catalog record, its page on a tap, nothing to play
+      if let record = item.newRecord {
+        let cell = collectionView.dequeueReusableCell(
+          withReuseIdentifier: NewRecordCell.typeName,
+          for: indexPath
+        ) as! NewRecordCell
+        cell.display(record: record)
+        return cell
+      }
       // Resume's card (the wide one, or Lately's first tile); the records after it in Lately are
       // album tiles, below
       if section == .resume, item.section == .resume {
@@ -750,7 +760,7 @@ final class HomeVC: UICollectionViewController {
           }
           return cell
         }
-        let containable = item.playableContainable
+        let containable: PlayableContainable = item.playableContainable
         cell.display(container: containable)
         // Reflect an in-flight pull-to-refresh: the card shows "Checking for
         // updates" in place instead of a height-changing pull spinner.
@@ -830,7 +840,7 @@ final class HomeVC: UICollectionViewController {
         withReuseIdentifier: AlbumCollectionCell.typeName,
         for: indexPath
       ) as! AlbumCollectionCell
-      let container = item.playableContainable
+      let container: PlayableContainable = item.playableContainable
       // Set before display(): the tile reads them while it binds, and prepareForReuse
       // clears them. The disc plays an album from the top and a playlist in order, and
       // Home stays put (the mini player appears).
@@ -1306,7 +1316,14 @@ final class HomeVC: UICollectionViewController {
       if let mix = sharedHome.mix(id: mixID) { openMadeForYou(mix) }
       return
     }
-    let playableContainer = selectedItem.playableContainable
+    // New from artists you follow: the record's page, or the person's own copy when the phone has it
+    if let record = selectedItem.newRecord {
+      RecordOpener.open(albumSlug: record.slug, title: record.title, placeholder: nil, account: account) { [weak self] vc in
+        self?.navigationController?.pushViewController(vc, animated: true)
+      }
+      return
+    }
+    let playableContainer: PlayableContainable = selectedItem.playableContainable
 
     // cassette (Forgotten Albums): "opened from shelf" intent stamp (hot-log row
     // only; Home navigates on tap, so this is not a confirmed play — play-origin
@@ -1396,8 +1413,10 @@ extension HomeVC {
     point: CGPoint
   )
     -> UIContextMenuConfiguration? {
-    guard let item = dataSource.itemIdentifier(for: indexPath), item.mixID == nil else { return nil }
-    let containable = item.playableContainable
+    // a mix, and a catalog record (nothing of it plays), have no play menu
+    guard let item = dataSource.itemIdentifier(for: indexPath), item.mixID == nil, item.newRecord == nil
+    else { return nil }
+    let containable: PlayableContainable = item.playableContainable
     let homeChoices = dataSource.snapshot().sectionIdentifiers.element(at: indexPath.section)
       .map { albumHomeChoices(item: item, section: $0) } ?? []
 

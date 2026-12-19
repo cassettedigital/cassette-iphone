@@ -53,7 +53,9 @@ extension CarPlaySceneDelegate {
     var sections = [HomeSection]()
     // card #1822: a row drawn inside another (made for you in Playlists, On repeat in Lately) is
     // that row's second half, as on the phone
-    for row in cloudHome.rows where row.joins == nil || row.joins == .resume {
+    // New from artists you follow holds records the person doesn't have, which open a web page:
+    // nothing there plays, so the car leaves it out
+    for row in cloudHome.rows where (row.joins == nil || row.joins == .resume) && row.section != .newFromArtists {
       let section = row.section == .resume || row.joins == .resume ? HomeSection.onRepeat : row.section
       if !sections.contains(section) { sections.append(section) }
     }
@@ -407,7 +409,9 @@ extension CarPlaySceneDelegate {
         return
       }
       let liveItem = carPlayItems(section)?.first { $0.stableID == tappedID }
-      let selectedPlayable = (liveItem ?? renderedItems[index]).playableContainable
+      // the car draws no catalog record (carPlayHomeRows), so every item here has a container
+      guard let selectedPlayable: PlayableContainable = (liveItem ?? renderedItems[index]).playableContainable
+      else { completion(); return }
       Task { @MainActor in
         self.playFromHome(selectedPlayable)
         completion()
@@ -509,7 +513,7 @@ extension CarPlaySceneDelegate {
     let items = (carPlayItems(section) ?? []).prefix(carPlayBrowseItemBudget)
     var rows = [CPListItem]()
     for item in items {
-      let containable = item.playableContainable
+      let containable: PlayableContainable? = item.playableContainable
       if let mixID = item.mixID {
         // Resume's mix resumes here too, as its tile does (ResumePlay), not from its first song
         if let mix = carMix(mixID) {
@@ -529,7 +533,7 @@ extension CarPlaySceneDelegate {
         // Reached by no CarPlay shelf today (albums, artists, playlists and stations have
         // their own rows); exists so nothing is ever silently skipped if a shelf of another
         // kind is added.
-        rows.append(makePlayContainableRow(containable))
+        if let containable { rows.append(makePlayContainableRow(containable)) }
       }
     }
     let template = CPListTemplate(title: carPlayTitle(section), sections: [CPListSection(items: rows)])

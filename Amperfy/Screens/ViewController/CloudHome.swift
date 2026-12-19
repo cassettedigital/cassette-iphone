@@ -54,6 +54,8 @@ final class CloudHome: NSObject {
     var shelf: Shelf?
     /// All shelves: how many of today's shelves the phone holds records of.
     var shelfCount = 0
+    /// New from artists you follow: catalog records, drawn whether or not the phone holds them.
+    var newRecords: [HomeAnswer.NewRecord] = []
 
     /// Whether the phone holds anything of the row.
     var isFilled: Bool {
@@ -61,6 +63,7 @@ final class CloudHome: NSObject {
       case .moodDoors: return !mixes.isEmpty
       case .reach: return shelf.map(CloudHome.isDrawable) ?? false
       case .allShelves: return shelfCount > 0
+      case .newFromArtists: return !newRecords.isEmpty
       default: return !items.isEmpty
       }
     }
@@ -237,7 +240,8 @@ final class CloudHome: NSObject {
       ([row.id, row.shout, row.answer, row.song?.id ?? "", String(row.shelfCount), "\(row.joins?.rawValue ?? -1)"]
         + row.items.map(HomeManager.stableID(for:))
         + row.mixes.map { ([$0.id, $0.title, $0.coverVariant ?? ""] + $0.songs.map(\.id)).joined(separator: ",") }
-        + (row.shelf.map { [$0.id] + $0.albums.map(\.id) } ?? []))
+        + (row.shelf.map { [$0.id] + $0.albums.map(\.id) } ?? [])
+        + row.newRecords.map { "new-\($0.id)" })
         .joined(separator: "|")
     } + shelves.map { ([$0.id, $0.mix?.id ?? ""] + $0.albums.map(\.id)).joined(separator: ",") }
   }
@@ -377,6 +381,7 @@ final class CloudHome: NSObject {
       case let .stations(slugs): row.items = stations(slugs, radios: radios)
       case let .reach(cloudShelf): row.shelf = shelf(cloudShelf)
       case let .artists(cloudArtists): row.items = artists(cloudArtists)
+      case let .newRecords(records): row.newRecords = records
       default: break
       }
       rows.append(row)

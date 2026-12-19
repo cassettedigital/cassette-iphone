@@ -36,11 +36,30 @@ import UIKit
 struct HomeItem: Hashable, @unchecked Sendable {
   let section: HomeSection
   let stableID: String
-  var playableContainable: PlayableContainable
+  /// What the item plays and opens. Nil only on a catalog record (`newRecord`), which is not on
+  /// the phone: every other item has one.
+  var playableContainable: PlayableContainable!
   /// One Home: a made-for-you style playlist drawn among a row's records (the reaching row's
   /// Nostalgia mix), or on Resume while its queue plays (BUG-1382), by its id;
   /// `playableContainable` is then its first record, for its art.
   var mixID: String? = nil
+  /// New from artists you follow (card #1822): a record from the catalog, drawn from its own
+  /// fields and opening its page; it has no `playableContainable` and nothing of it plays.
+  var newRecord: HomeAnswer.NewRecord? = nil
+
+  init(section: HomeSection, stableID: String, playableContainable: PlayableContainable, mixID: String? = nil) {
+    self.section = section
+    self.stableID = stableID
+    self.playableContainable = playableContainable
+    self.mixID = mixID
+  }
+
+  init(section: HomeSection, newRecord: HomeAnswer.NewRecord) {
+    self.section = section
+    self.stableID = "new-\(newRecord.id)"
+    self.playableContainable = nil
+    self.newRecord = newRecord
+  }
 
   static func == (lhs: HomeItem, rhs: HomeItem) -> Bool {
     lhs.section == rhs.section && lhs.stableID == rhs.stableID
@@ -866,6 +885,8 @@ class HomeManager: NSObject {
         data[.reach] = Self.reachItems(shelf)
       case .allShelves:
         allShelvesCount = row.shelfCount
+      case .newFromArtists:
+        data[.newFromArtists] = row.newRecords.map { HomeItem(section: .newFromArtists, newRecord: $0) }
       default:
         data[row.section] = row.items.map {
           HomeItem(section: row.section, stableID: Self.stableID(for: $0), playableContainable: $0)

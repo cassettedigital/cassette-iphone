@@ -103,4 +103,57 @@ class PrivacyWipeTest: XCTestCase {
     let a = try answer(#"{"level":"totals","ready":true,"last":{"id":2,"from":"everything","to":"totals","at":"2026-12-18T20:15:03Z"}}"#)
     XCTAssertEqual(a.last?.isDone, false)
   }
+
+  // MARK: - Totals only, between changes
+
+  func testTotalsTrimsOnEveryCheckInNotOnlyAtTheChange() throws {
+    // the change was acted on long ago: decide has nothing to do, the standing trim still runs
+    let a = try answer(change(to: "totals"))
+    XCTAssertEqual(PrivacyWipe.decide(answer: a, actedOn: 7, now: now), .nothing)
+    XCTAssertEqual(PrivacyWipe.standingTrim(answer: a, now: now), now.addingTimeInterval(-60 * 24 * 3600))
+  }
+
+  func testNoStandingTrimAwayFromTotals() throws {
+    for level in ["everything", "clear", "library", "off", "somewhere-new"] {
+      let a = CassettePrivacyAnswer(level: level, ready: true, last: nil)
+      XCTAssertNil(PrivacyWipe.standingTrim(answer: a, now: now), level)
+    }
+    XCTAssertNil(PrivacyWipe.standingTrim(answer: nil, now: now))
+    XCTAssertNil(PrivacyWipe.standingTrim(answer: CassettePrivacyAnswer(level: "totals", ready: false, last: nil), now: now))
+  }
+
+  func testNoStandingTrimWhileAChangeRuns() {
+    // a change still running may be leaving Totals: the next check-in sees where it landed
+    let running = CassettePrivacyAnswer(
+      level: "totals",
+      ready: true,
+      last: .init(id: 8, from: "totals", to: "everything", at: "2026-12-18T20:15:03Z", isDone: false)
+    )
+    XCTAssertNil(PrivacyWipe.standingTrim(answer: running, now: now))
+  }
+
+  @MainActor
+  func testAPlayThatAgesPastSixtyDaysGoesAtALaterCheckIn() throws {
+    let context = CoreDataHelper().createInMemoryManagedObjectContext()
+    let day: TimeInterval = 24 * 3600
+    let recent = SongMO(context: context)
+    recent.id = "recent"
+    recent.lastPlayedDate = now.addingTimeInterval(-10 * day)
+    let ageing = SongMO(context: context)
+    ageing.id = "ageing"
+    ageing.lastPlayedDate = now.addingTimeInterval(-59 * day)
+    try context.save()
+    let a = CassettePrivacyAnswer(level: "totals", ready: true, last: nil)
+
+    // today: both inside 60 days
+    try CassettePrivacyCheck.forgetPlayTimes(before: PrivacyWipe.standingTrim(answer: a, now: now)!, context: context)
+    XCTAssertNotNil(ageing.lastPlayedDate)
+    XCTAssertNotNil(recent.lastPlayedDate)
+
+    // a check-in three days later: the 59-day-old play is now 62 days old and goes, the recent one stays
+    let later = now.addingTimeInterval(3 * day)
+    try CassettePrivacyCheck.forgetPlayTimes(before: PrivacyWipe.standingTrim(answer: a, now: later)!, context: context)
+    XCTAssertNil(ageing.lastPlayedDate)
+    XCTAssertNotNil(recent.lastPlayedDate)
+  }
 }

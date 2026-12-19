@@ -50,6 +50,20 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
     public let songs: [String]
   }
 
+  /// A record from the catalog, not the person's own: one of their followed artists' new records
+  /// (`HomeNewRecord`, the `new` row). It opens the record's page; nothing of it plays.
+  public struct NewRecord: Codable, Sendable, Equatable {
+    public let id: Int
+    public let slug: String
+    public let title: String
+    public let artist: String
+    public let artistSlug: String?
+    /// The stored cover's plain address; the phone draws `coverRef`, the image ladder's.
+    public let cover: String?
+    public let coverRef: CassetteImageRef?
+    public let released: String?
+  }
+
   /// A made-for-you playlist (or Nostalgia's mix of songs from its years), in the made-for-you
   /// route's own shape.
   public typealias Mix = MadeForYouFeed.Mix
@@ -86,6 +100,8 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
     /// What you played last, on any device: a record (and the song), or a playlist.
     case resume(record: Record?, song: String?, playlist: String?)
     case records([Record])
+    /// New from artists you follow: catalog records, newest first.
+    case newRecords([NewRecord])
     case mixes([Mix])
     case playlists([Playlist])
     /// Station slugs, in order.
@@ -132,6 +148,10 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
         )
       case "records":
         content = .records((try? c.decode([Record].self, forKey: .records)) ?? [])
+      case "new":
+        // one record that doesn't read leaves that record out, not the row
+        let lenient = (try? c.decode([Lenient<NewRecord>].self, forKey: .records)) ?? []
+        content = .newRecords(lenient.compactMap(\.value))
       case "mixes":
         content = .mixes((try? c.decode([Mix].self, forKey: .mixes)) ?? [])
       case "playlists":
@@ -167,6 +187,9 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
         try c.encodeIfPresent(playlist, forKey: .playlist)
       case let .records(records):
         try c.encode("records", forKey: .kind)
+        try c.encode(records, forKey: .records)
+      case let .newRecords(records):
+        try c.encode("new", forKey: .kind)
         try c.encode(records, forKey: .records)
       case let .mixes(mixes):
         try c.encode("mixes", forKey: .kind)
@@ -232,6 +255,14 @@ public struct HomeAnswer: Codable, Sendable, Equatable {
   }
 }
 
+/// Decodes one element of a list, or nil in its place when it doesn't read.
+struct Lenient<T: Decodable>: Decodable {
+  let value: T?
+  init(from decoder: Decoder) throws {
+    value = try? T(from: decoder)
+  }
+}
+
 // MARK: - HomeLineUp
 
 /// Where each of the cloud's rows is drawn on this phone (and in the car): its Home section, and
@@ -275,6 +306,7 @@ public enum HomeLineUp {
       case .reach: section = .reach
       case .artists: section = .recentlyPlayedArtists
       case .allShelves: section = .allShelves
+      case .newRecords: section = .newFromArtists
       case .records:
         if let own = ownRecordsRows[row.id] {
           section = own

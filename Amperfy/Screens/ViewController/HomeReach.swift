@@ -178,6 +178,109 @@ final class ReachMixCell: UICollectionViewCell {
   }
 }
 
+// MARK: - NewRecordCell
+
+/// New from artists you follow (card #1822): a record from the catalog, not the person's own. Laid
+/// out as a Home row's album tile (AlbumCollectionCell.xib: the cover centred over a 41pt words
+/// block, title 22, gap 4, artist 16) so the row reads like the others, with no play key: it opens
+/// the record's page (HomeVC, RecordOpener), where its Preview and Buy are, as the Mac's window does.
+/// The cover comes from the image ladder (`coverRef`), at the tile's rung.
+final class NewRecordCell: UICollectionViewCell {
+  /// The album tiles' rounded square (RoundedImage); sunken paper while no cover is here.
+  private let coverView: RoundedImage = {
+    let view = RoundedImage(frame: .zero)
+    view.translatesAutoresizingMaskIntoConstraints = false
+    view.contentMode = .scaleAspectFill
+    view.backgroundColor = UIColor.cassette(.surfaceSunken)
+    return view
+  }()
+
+  private let titleLabel: UILabel = {
+    let label = UILabel()
+    label.font = UIFont.cassette(.rowTitle)
+    label.textColor = UIColor.cassette(.textPrimary)
+    label.lineBreakMode = .byTruncatingTail
+    return label
+  }()
+
+  private let artistLabel: UILabel = {
+    let label = UILabel()
+    label.font = UIFont.cassette(.cardSubtitle)
+    label.textColor = UIColor.cassette(.textSecondary)
+    label.lineBreakMode = .byTruncatingTail
+    return label
+  }()
+
+  /// The record the cell shows, so a cover that lands after reuse is dropped.
+  private var showing: Int?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    let side = AlbumCarousel.mockItemWidth
+    let text = UIStackView(arrangedSubviews: [titleLabel, artistLabel])
+    text.axis = .vertical
+    text.spacing = 4
+    text.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(coverView)
+    contentView.addSubview(text)
+    let coverBox = UILayoutGuide()
+    contentView.addLayoutGuide(coverBox)
+    NSLayoutConstraint.activate([
+      coverBox.topAnchor.constraint(equalTo: contentView.topAnchor),
+      coverBox.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -41),
+      coverBox.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      coverBox.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      coverView.centerYAnchor.constraint(equalTo: coverBox.centerYAnchor),
+      coverView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      coverView.widthAnchor.constraint(equalToConstant: side),
+      coverView.heightAnchor.constraint(equalToConstant: side),
+      text.topAnchor.constraint(equalTo: coverBox.bottomAnchor),
+      text.leadingAnchor.constraint(equalTo: coverView.leadingAnchor),
+      text.trailingAnchor.constraint(equalTo: coverView.trailingAnchor),
+      titleLabel.heightAnchor.constraint(equalToConstant: 22),
+      artistLabel.heightAnchor.constraint(equalToConstant: 16),
+    ])
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    showing = nil
+    coverView.image = nil
+  }
+
+  func display(record: HomeAnswer.NewRecord) {
+    showing = record.id
+    titleLabel.text = record.title
+    artistLabel.text = record.artist
+    accessibilityLabel = "\(record.title), \(record.artist)"
+    accessibilityHint = "Opens the record's page"
+    // the plain address names the picture; the ladder reference says where its rungs are
+    guard let address = record.cover ?? record.coverRef?.src else {
+      coverView.image = nil
+      return
+    }
+    CassetteImageLoader.shared.register(address, record.coverRef)
+    let side = AlbumCarousel.mockItemWidth
+    if let ready = CassetteImageLoader.shared.cachedImage(for: address, maxPixel: CassetteImageLoader.rung(side: side)) {
+      coverView.image = ready
+      return
+    }
+    coverView.image = nil
+    let id = record.id
+    Task { @MainActor in
+      let image = await CassetteImageLoader.shared.image(for: address, side: side)
+      guard self.showing == id, let image else { return }
+      self.coverView.image = image
+    }
+  }
+}
+
 // MARK: - AllShelvesVC
 
 /// Every shelf made today that the phone holds a record of, the one on Home first: three of
